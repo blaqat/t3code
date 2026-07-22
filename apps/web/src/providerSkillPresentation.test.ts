@@ -53,5 +53,11 @@ describe("formatProviderSkillInstallSource", () => {
         scope: "project",
       }),
     ).toBe("Project");
+    expect(
+      formatProviderSkillInstallSource({
+        path: "/Users/demo/projects/sonata/.agents/skills/delegate/SKILL.md",
+        scope: "repo",
+      }),
+    ).toBe("Project");
   });
 });

@@ -544,6 +544,7 @@ const buildAppUnderTest = (options?: {
           getProviders: Effect.succeed([]),
           refresh: () => Effect.succeed([]),
           refreshInstance: () => Effect.succeed([]),
+          listSkills: () => Effect.succeed([]),
           getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
             Effect.succeed(
               makeManualOnlyProviderMaintenanceCapabilities({ provider, packageName: null }),
@@ -4063,6 +4064,50 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
         assert.equal(record.resourceAttributes["service.name"], "t3-web");
         assert.equal(record.status?.code, String(span.status.code));
       }).pipe(Effect.provide(NodeHttpServer.layerTest)),
+  );
+
+  it.effect("routes websocket rpc server.listProviderSkills", () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("cursor");
+      const skills = [
+        {
+          name: "delegate",
+          path: "/Users/demo/projects/sonata/.agents/skills/delegate/SKILL.md",
+          scope: "repo",
+          enabled: true,
+        },
+      ] as const;
+      let receivedInput: { readonly instanceId: ProviderInstanceId; readonly cwd: string } | null =
+        null;
+
+      yield* buildAppUnderTest({
+        layers: {
+          providerRegistry: {
+            listSkills: (input) =>
+              Effect.sync(() => {
+                receivedInput = input;
+                return [...skills];
+              }),
+          },
+        },
+      });
+
+      const wsUrl = yield* getWsServerUrl("/ws");
+      const response = yield* Effect.scoped(
+        withWsRpcClient(wsUrl, (client) =>
+          client[WS_METHODS.serverListProviderSkills]({
+            instanceId,
+            cwd: "/Users/demo/projects/sonata",
+          }),
+        ),
+      );
+
+      assert.deepEqual(receivedInput, {
+        instanceId,
+        cwd: "/Users/demo/projects/sonata",
+      });
+      assert.deepEqual(response.skills, skills);
+    }).pipe(Effect.provide(NodeHttpServer.layerTest)),
   );
 
   it.effect("routes websocket rpc server.upsertKeybinding", () =>

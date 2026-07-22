@@ -1110,10 +1110,11 @@ export const checkCursorProviderStatus = Effect.fn("checkCursorProviderStatus")(
       discoveredModels = discoveryExit.value;
     }
   }
-  // Soft-fail FS skill discovery for the `$` menu snapshot.
-  // Provider status is process-wide: this `cwd` is ServerConfig.cwd (via driver).
-  // Send-apply also scans session cwd + this same ServerConfig.cwd so listed
-  // skills remain applicable when a thread/worktree cwd diverges.
+  // Soft-fail FS skill discovery for the process-wide provider snapshot.
+  // This `cwd` is ServerConfig.cwd (via driver) — useful as a fallback inventory,
+  // but the composer `$` menu uses cwd-scoped `listSkills` (active project /
+  // worktree) so skills from the selected workspace appear correctly.
+  // Send-apply also scans session cwd + ServerConfig.cwd for injection.
   const discoveredSkills = yield* discoverCursorSkills({
     projectCwd: cwd,
   }).pipe(Effect.orElseSucceed(() => [] as const));

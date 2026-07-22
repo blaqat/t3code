@@ -442,10 +442,11 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
     DEFAULT_OPENCODE_MODEL_CAPABILITIES,
   );
 
-  // Skills for `$` menu: prefer SDK inventory rows (external server path).
-  // Local CLI inventory has no skills command — FS-scan OpenCode roots.
-  // Soft-fail FS discovery so a missing skills dir never marks the provider error.
-  // Listing uses ServerConfig.cwd (via driver); send-apply merges session cwd.
+  // Skills for process-wide snapshot: prefer SDK inventory rows (external
+  // server path). Local CLI inventory has no skills command — FS-scan OpenCode
+  // roots under ServerConfig.cwd. Soft-fail FS discovery so a missing skills
+  // dir never marks the provider error. Composer `$` uses cwd-scoped
+  // `listSkills` for the active project; send-apply merges session cwd.
   let skills: ReadonlyArray<ServerProviderSkill> = flattenOpenCodeSkillRows(
     inventoryExit.value.skills,
   );

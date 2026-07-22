@@ -50,6 +50,7 @@ import {
   makeProviderSnapshotSettingsSource,
   type ProviderSnapshotSettings,
 } from "../providerUpdateSettings.ts";
+import { discoverCursorSkills, toServerProviderSkills } from "../cursorSkillDiscovery.ts";
 const decodeCursorSettings = Schema.decodeSync(CursorSettings);
 
 const DRIVER_KIND = ProviderDriverKind.make("cursor");
@@ -179,6 +180,17 @@ export const CursorDriver: ProviderDriver<CursorSettings, CursorDriverEnv> = {
         ),
       );
 
+      // Composer `$` menu: scan the active project/thread cwd (not process-wide
+      // ServerConfig.cwd) so project skills under `.cursor/skills` /
+      // `.agents/skills` appear for the selected workspace.
+      const listSkills = (cwd: string) =>
+        discoverCursorSkills({ projectCwd: cwd }).pipe(
+          Effect.map(toServerProviderSkills),
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+          Effect.orElseSucceed(() => [] as const),
+        );
+
       return {
         instanceId,
         driverKind: DRIVER_KIND,
@@ -189,6 +201,7 @@ export const CursorDriver: ProviderDriver<CursorSettings, CursorDriverEnv> = {
         snapshot,
         adapter,
         textGeneration,
+        listSkills,
       } satisfies ProviderInstance;
     }),
 };

@@ -33,6 +33,7 @@ import {
 } from "../Layers/OpenCodeProvider.ts";
 import { ProviderEventLoggers } from "../Layers/ProviderEventLoggers.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
+import { discoverOpenCodeSkills, toServerProviderSkills } from "../opencodeSkillDiscovery.ts";
 import { OpenCodeRuntime } from "../opencodeRuntime.ts";
 import {
   defaultProviderContinuationIdentity,
@@ -187,6 +188,17 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
         ),
       );
 
+      // Composer `$` menu: FS-scan the active project/thread cwd so
+      // `.opencode` / `.claude` / `.agents` project skills appear for the
+      // selected workspace (not only ServerConfig.cwd from the provider probe).
+      const listSkills = (cwd: string) =>
+        discoverOpenCodeSkills({ projectCwd: cwd }).pipe(
+          Effect.map(toServerProviderSkills),
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+          Effect.orElseSucceed(() => [] as const),
+        );
+
       return {
         instanceId,
         driverKind: DRIVER_KIND,
@@ -197,6 +209,7 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
         snapshot,
         adapter,
         textGeneration,
+        listSkills,
       } satisfies ProviderInstance;
     }),
 };
