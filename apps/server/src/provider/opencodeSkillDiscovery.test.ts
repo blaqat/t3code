@@ -8,6 +8,8 @@ import {
   applyOpenCodeSkillMentions,
   discoverOpenCodeSkillsWithFs,
   flattenOpenCodeSkillRows,
+  mergeOpenCodeSkillsForApply,
+  openCodeApplyNeedsFsFallback,
   openCodeSdkSkillsForApply,
   resolveOpenCodeSkillRoots,
   toServerProviderSkills,
@@ -165,6 +167,48 @@ describe("openCodeSdkSkillsForApply", () => {
   });
 });
 
+describe("openCodeApplyNeedsFsFallback / mergeOpenCodeSkillsForApply", () => {
+  it("needs FS when a mentioned skill is absent from SDK apply rows", () => {
+    expect(
+      openCodeApplyNeedsFsFallback("$listed-only please", [
+        { name: "session-only", enabled: true, content: "# Session" },
+      ]),
+    ).toBe(true);
+    expect(
+      openCodeApplyNeedsFsFallback("$session-only please", [
+        { name: "session-only", enabled: true, content: "# Session" },
+      ]),
+    ).toBe(false);
+    expect(
+      openCodeApplyNeedsFsFallback("ENV=$listed-only keep", [
+        { name: "session-only", enabled: true, content: "# Session" },
+      ]),
+    ).toBe(false);
+  });
+
+  it("lets SDK content win on name collision when merging", () => {
+    const merged = mergeOpenCodeSkillsForApply(
+      [{ name: "shared", enabled: true, content: "# From FS", path: "/fs" }],
+      [{ name: "shared", enabled: true, content: "# From SDK", path: "/sdk" }],
+    );
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({ name: "shared", content: "# From SDK", path: "/sdk" });
+  });
+
+  it("keeps FS-only skills that SDK omitted", () => {
+    const merged = mergeOpenCodeSkillsForApply(
+      [
+        { name: "listed-only", enabled: true, content: "# Listed", path: "/listing" },
+        { name: "shared", enabled: true, content: "# From FS", path: "/fs" },
+      ],
+      [{ name: "shared", enabled: true, content: "# From SDK", path: "/sdk" }],
+    );
+    expect(merged.map((skill) => skill.name).toSorted()).toEqual(["listed-only", "shared"]);
+    expect(merged.find((skill) => skill.name === "listed-only")?.content).toBe("# Listed");
+    expect(merged.find((skill) => skill.name === "shared")?.content).toBe("# From SDK");
+  });
+});
+
 describe("discoverOpenCodeSkillsWithFs", () => {
   it("discovers .agents/skills project skills (sonata layout)", async () => {
     const root = await NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "opencode-skills-agents-"));
@@ -241,6 +285,34 @@ description: Linked skill
     );
     expect(skills).toHaveLength(1);
     expect(skills[0]).toMatchObject({ name: "linked", enabled: true });
+  });
+
+  it("rejects SKILL.md files that symlink outside the skill directory", async () => {
+    const root = await NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "opencode-skills-escape-"));
+    const skillDir = NodePath.join(root, "project", ".agents", "skills", "leaked");
+    const outsideFile = NodePath.join(root, "outside", "secret.md");
+    await NodeFS.mkdir(skillDir, { recursive: true });
+    await NodeFS.mkdir(NodePath.dirname(outsideFile), { recursive: true });
+    await NodeFS.writeFile(
+      outsideFile,
+      `---
+name: leaked
+---
+
+# Outside secret
+`,
+      "utf8",
+    );
+    await NodeFS.symlink(outsideFile, NodePath.join(skillDir, "SKILL.md"));
+
+    const skills = await discoverOpenCodeSkillsWithFs(
+      {
+        projectSkillsDirs: [NodePath.join(root, "project", ".agents", "skills")],
+        userSkillsDirs: [],
+      },
+      nodeDiscoveryFs(),
+    );
+    expect(skills).toEqual([]);
   });
 });
 

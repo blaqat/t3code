@@ -1,4 +1,7 @@
 import * as NodeAssert from "node:assert/strict";
+import * as NodeFS from "node:fs/promises";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -479,6 +482,112 @@ it.layer(OpenCodeAdapterTestLayer)("OpenCodeAdapterLive", (it) => {
 
       yield* adapter.stopSession(threadId);
     }),
+  );
+
+  it.effect(
+    "injects listed FS skills from ServerConfig.cwd when SDK omits them (cwd diverge)",
+    () => {
+      // SDK may return session-local skills while `$` menu listed skills from
+      // process-wide ServerConfig.cwd. A non-empty SDK list must not block FS
+      // fallback for the missing mention.
+      return Effect.gen(function* () {
+        const listingCwd = yield* Effect.promise(() =>
+          NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "opencode-skill-listing-cwd-")),
+        );
+        const sessionCwd = yield* Effect.promise(() =>
+          NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "opencode-skill-session-cwd-")),
+        );
+        const skillDir = NodePath.join(listingCwd, ".agents", "skills", "listed-only");
+        yield* Effect.promise(() => NodeFS.mkdir(skillDir, { recursive: true }));
+        yield* Effect.promise(() =>
+          NodeFS.writeFile(
+            NodePath.join(skillDir, "SKILL.md"),
+            `---
+name: listed-only
+description: Listed from ServerConfig.cwd
+---
+
+# Listed Only
+
+Apply from listing cwd even when SDK returns other skills.
+`,
+            "utf8",
+          ),
+        );
+
+        const divergedAdapterLayer = Layer.effect(
+          OpenCodeAdapter,
+          makeOpenCodeAdapter(openCodeAdapterTestSettings),
+        ).pipe(
+          Layer.provideMerge(Layer.succeed(OpenCodeRuntime, OpenCodeRuntimeTestDouble)),
+          Layer.provideMerge(
+            ServerConfig.layerTest(listingCwd, {
+              prefix: "t3code-opencode-adapter-skill-cwd-",
+            }),
+          ),
+          Layer.provideMerge(
+            ServerSettingsService.layerTest({
+              providers: {
+                opencode: {
+                  binaryPath: "fake-opencode",
+                  serverUrl: "http://127.0.0.1:9999",
+                  serverPassword: "secret-password",
+                },
+              },
+            }),
+          ),
+          Layer.provideMerge(providerSessionDirectoryTestLayer),
+          Layer.provideMerge(NodeServices.layer),
+        );
+
+        yield* Effect.gen(function* () {
+          const adapter = yield* OpenCodeAdapter;
+          const threadId = asThreadId("thread-opencode-skill-cwd-diverge");
+          runtimeMock.state.appSkills = [
+            {
+              name: "session-only",
+              description: "Present in session SDK",
+              location: "/tmp/session-only/SKILL.md",
+              content: "---\nname: session-only\n---\n\n# Session Only\n",
+            },
+          ];
+
+          yield* adapter.startSession({
+            provider: ProviderDriverKind.make("opencode"),
+            threadId,
+            cwd: sessionCwd,
+            runtimeMode: "full-access",
+          });
+
+          yield* adapter.sendTurn({
+            threadId,
+            input: "$listed-only please run",
+            modelSelection: createModelSelection(
+              ProviderInstanceId.make("opencode"),
+              "anthropic/sonnet",
+            ),
+          });
+
+          const prompt = runtimeMock.state.promptCalls[0] as {
+            parts: Array<{ type: string; text?: string }>;
+          };
+          const textPart = prompt.parts.find((part) => part.type === "text");
+          NodeAssert.ok(textPart?.text);
+          NodeAssert.match(
+            textPart.text,
+            /Skill `listed-only` \(applied by T3 Code for OpenCode\)/,
+          );
+          NodeAssert.match(
+            textPart.text,
+            /Apply from listing cwd even when SDK returns other skills/,
+          );
+          NodeAssert.match(textPart.text, /please run/);
+          NodeAssert.equal(/\$listed-only\b/.test(textPart.text), false);
+
+          yield* adapter.stopSession(threadId);
+        }).pipe(Effect.provide(divergedAdapterLayer));
+      });
+    },
   );
 
   it.effect("falls back to a fresh session when the persisted session is gone", () =>

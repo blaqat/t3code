@@ -55,6 +55,8 @@ import {
 import {
   applyOpenCodeSkillMentions,
   discoverOpenCodeSkills,
+  mergeOpenCodeSkillsForApply,
+  openCodeApplyNeedsFsFallback,
   openCodeSdkSkillsForApply,
 } from "../opencodeSkillDiscovery.ts";
 import * as Option from "effect/Option";
@@ -1445,8 +1447,9 @@ export function makeOpenCodeAdapter(
 
       const rawText = input.input?.trim();
       // OpenCode does not interpret Codex-style `$name`. Prefer session SDK
-      // skills (cwd-aware), then FS scan session cwd + ServerConfig.cwd so
-      // listed `$` menu skills still apply when roots diverge.
+      // skills (cwd-aware). When a mentioned `$skill` is missing from SDK
+      // (empty inventory, soft-fail, or cwd divergence vs process-wide `$`
+      // listing), FS-scan session cwd + ServerConfig.cwd and merge (SDK wins).
       let text = rawText;
       if (rawText?.includes("$")) {
         const sdkSkills = yield* runOpenCodeSdk("app.skills", () =>
@@ -1455,9 +1458,10 @@ export function makeOpenCodeAdapter(
           Effect.map((result) => (result.data ?? []) as ReadonlyArray<OpenCodeSkill>),
           Effect.orElseSucceed(() => [] as ReadonlyArray<OpenCodeSkill>),
         );
-        let skillsForApply = openCodeSdkSkillsForApply(sdkSkills);
-        if (skillsForApply.length === 0) {
-          skillsForApply = yield* discoverOpenCodeSkills({
+        const sdkForApply = openCodeSdkSkillsForApply(sdkSkills);
+        let skillsForApply = sdkForApply;
+        if (openCodeApplyNeedsFsFallback(rawText, sdkForApply)) {
+          const fsSkills = yield* discoverOpenCodeSkills({
             projectCwd: context.session.cwd ?? context.directory,
             additionalProjectCwds: [serverConfig.cwd],
           }).pipe(
@@ -1465,6 +1469,7 @@ export function makeOpenCodeAdapter(
             Effect.provideService(Path.Path, path),
             Effect.orElseSucceed(() => [] as const),
           );
+          skillsForApply = mergeOpenCodeSkillsForApply(fsSkills, sdkForApply);
         }
         text = applyOpenCodeSkillMentions(rawText, skillsForApply);
       }

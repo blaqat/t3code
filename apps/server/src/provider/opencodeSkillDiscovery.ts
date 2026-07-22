@@ -24,6 +24,7 @@ import * as Effect from "effect/Effect";
 
 import {
   applyFsSkillMentions,
+  collectFsSkillMentions,
   discoverFsSkills,
   discoverFsSkillsWithFs,
   normalizeProjectCwds,
@@ -151,6 +152,42 @@ export function openCodeSdkSkillsForApply(
     });
   }
   return out;
+}
+
+/**
+ * True when the prompt mentions a `$skill` that is not covered by SDK apply rows.
+ * Used to decide whether send-path should FS-scan (session cwd + ServerConfig.cwd).
+ */
+export function openCodeApplyNeedsFsFallback(
+  prompt: string,
+  sdkSkills: ReadonlyArray<Pick<DiscoveredOpenCodeSkill, "name" | "content" | "enabled">>,
+): boolean {
+  const mentioned = collectFsSkillMentions(prompt);
+  if (mentioned.length === 0) {
+    return false;
+  }
+  const sdkNames = new Set(
+    sdkSkills.filter((skill) => skill.enabled !== false).map((skill) => skill.name.toLowerCase()),
+  );
+  return mentioned.some((name) => !sdkNames.has(name));
+}
+
+/**
+ * Merge FS + SDK apply rows. SDK wins on name collision so session inventory
+ * stays authoritative when both sources have the same skill.
+ */
+export function mergeOpenCodeSkillsForApply(
+  fsSkills: ReadonlyArray<DiscoveredOpenCodeSkill>,
+  sdkSkills: ReadonlyArray<DiscoveredOpenCodeSkill>,
+): ReadonlyArray<DiscoveredOpenCodeSkill> {
+  const byName = new Map<string, DiscoveredOpenCodeSkill>();
+  for (const skill of fsSkills) {
+    byName.set(skill.name.toLowerCase(), skill);
+  }
+  for (const skill of sdkSkills) {
+    byName.set(skill.name.toLowerCase(), skill);
+  }
+  return [...byName.values()];
 }
 
 export async function discoverOpenCodeSkillsWithFs(
