@@ -1,12 +1,12 @@
 # Cursor + OpenCode Skill Discovery — Development Plan
 
-> **Status (2026-07-22):** **Phase 1 Cursor FS list + apply — DONE** on `feat/cursor-fs-skill-discovery` (tip `82c445ede`).  
-> Snapshot `$` skills from `.cursor/skills` + `~/.cursor/skills`; send-path injects matched SKILL.md bodies under Cursor ACP. Hardened (symlink containment, `$` mention boundary, 64KiB body cap).
+> **Status (2026-07-22):** **Phase 1 Cursor FS + Phase 4 OpenCode `$` — DONE** on `feat/cursor-fs-skill-discovery`.  
+> Cursor: snapshot `$` from `.cursor/skills` + `.agents/skills` + `~/.cursor/skills`; send-path injects SKILL.md under ACP.  
+> OpenCode: SDK `app.skills()` soft-fail into inventory; CLI/empty → FS scan (`.opencode` / `.claude` / `.agents` project + global roots); send-path prefers session `app.skills({ directory })` then FS, injects like Cursor (OpenCode does **not** honor `$name`). Shared helpers in `fsSkillDiscovery.ts`.
 >
 > **Residuals (not blocking ship):**
 >
 > - **Per-thread / per-worktree `$` menu** — provider snapshot remains process-wide (`ServerConfig.cwd`); send-apply already merges session cwd + server cwd so listed skills still inject when roots diverge. True per-thread menu listing is a follow-up.
-> - **OpenCode `$`** — deferred until human unblocks.
 > - **Cursor ACP `/` (slashCommands)** — deferred follow-up after FS `$`.
 >
 > Nested Task model allowlist: only `composer-2.5-fast` or `cursor-grok-4.5-high-fast`. Solo agents: **Cursor only** (`agent_tool_id: 8`).
@@ -283,33 +283,35 @@ Plain language:
 
 ---
 
-### Phase 4 — OpenCode skills into snapshot (DEFERRED)
+### Phase 4 — OpenCode skills into snapshot + send-apply (DONE)
 
-**Intent:** Second provider; do not start until human unblocks after Cursor FS `$`.
+**Intent:** Second provider; list in `$` and apply on send (OpenCode uses `skill` tool, not `$name`).
 
-**Work (when unblocked)**
+**Work completed**
 
-1. Extend `OpenCodeInventory` in `opencodeRuntime.ts` with `skills`.
-2. **SDK path:** `client.app.skills()` (or current SDK method); soft-fail skills errors.
-3. **CLI path:** CLI skills command if stable, else documented FS fallback (#3154 ideas).
-4. Map → `ServerProviderSkill`; thread into `buildServerProvider`.
-5. Unit tests for SDK-shaped and CLI/FS-shaped skills.
-6. Revisit OpenCode select→send the same way as Cursor (listing vs provider interpretation).
+1. Extended `OpenCodeInventory` with `skills`; SDK `app.skills()` soft-fails to `[]` (does not fail whole inventory).
+2. CLI inventory returns `skills: []`; provider FS-scans OpenCode roots when inventory skills empty.
+3. FS roots: project `.opencode/skills`, `.claude/skills`, `.agents/skills`; global `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`.
+4. Shared `fsSkillDiscovery.ts`; Cursor/OpenCode thin wrappers. Symlink-safe skill-dir links + `$` mention boundary + 64KiB cap.
+5. `OpenCodeAdapter.sendTurn` prefers `context.client.app.skills({ directory })`, else FS (session cwd + `ServerConfig.cwd`), then injects/strips `$` mentions.
+6. Unit tests: discovery, SDK flatten, provider snapshot skills, adapter inject.
 
 **Acceptance criteria**
 
-- [ ] Human explicitly unblocked OpenCode work.
-- [ ] With OpenCode enabled and at least one skill available, snapshot `skills.length > 0` on SDK **and** local path (or tested fallback).
-- [ ] Composer `$` returns those skills.
-- [ ] Skills-only inventory failure does not mark whole provider `error`.
-- [ ] `:typecheck` + focused OpenCode tests green.
+- [x] Human explicitly unblocked OpenCode work.
+- [x] With OpenCode enabled and at least one skill available, snapshot `skills.length > 0` on SDK **and** local FS path.
+- [x] Composer `$` returns those skills (snapshot-driven).
+- [x] Skills-only inventory failure does not mark whole provider `error`.
+- [x] Send-path applies skill content (inject; not Codex-native `$`).
+- [x] Focused OpenCode + shared discovery tests + typecheck for touched code.
 
 **Estimated file touch list**
 
+- `apps/server/src/provider/fsSkillDiscovery.ts` (+ Cursor refactor)
+- `apps/server/src/provider/opencodeSkillDiscovery.ts`(+test)
 - `apps/server/src/provider/opencodeRuntime.ts`
-- `apps/server/src/provider/Layers/OpenCodeProvider.ts`
-- `apps/server/src/provider/Layers/OpenCodeProvider.test.ts`
-- Fixtures under `apps/server/src/provider/**`
+- `apps/server/src/provider/Layers/OpenCodeProvider.ts`(+test)
+- `apps/server/src/provider/Layers/OpenCodeAdapter.ts`(+test)
 
 ---
 
@@ -389,7 +391,7 @@ Plain language:
 | 1     | Cursor FS `$` lists skills **and** select→send is useful for Cursor                     |
 | 2     | Cursor `$` semantics correct; ACP `/` still deferred; Codex/Claude unchanged            |
 | 3     | Optional ACP `/` follow-up                                                              |
-| 4     | OpenCode `$` (SDK + local) — **deferred until human unblocks**                          |
+| 4     | OpenCode `$` (SDK soft-fail + FS CLI + send inject) — **DONE**                          |
 | 5     | Cwd/workspace scoping correct or explicitly deferred with reason                        |
 | 6     | Full test + QA matrix for shipped phases                                                |
 
@@ -539,7 +541,7 @@ Resolved and removed from this section: Cursor-first priority; FS before ACP; So
 
 1. ~~**Cursor skill roots**~~ — **Resolved:** project `.cursor/skills`, user `~/.cursor/skills` (not `skills-cursor` built-ins).
 2. ~~**Cursor insert token if `$name` is inert**~~ — **Resolved:** keep `$name` insert UX; inject SKILL.md body on send (see §10).
-3. **OpenCode CLI skills (when unblocked):** Stable CLI command vs FS fallback for local mode? _(deferred)_
+3. ~~**OpenCode CLI skills**~~ — **Resolved:** no CLI skills command; FS scan of OpenCode roots when inventory skills empty.
 4. ~~**Project-scoped skills / cwd**~~ — **Partially resolved:** listing uses `ServerConfig.cwd`; send-apply merges session cwd + server cwd. **Residual:** per-thread `$` menu still process-wide.
 5. **Presentation:** `scope` / install badges for Cursor in the web skill picker (Codex has presentation heuristics)?
 6. **Staleness:** Cache TTL / re-probe when user adds a skill while the app is running?
@@ -555,7 +557,7 @@ Resolved and removed from this section: Cursor-first priority; FS before ACP; So
 | **1** | `CursorProvider.ts`, new `cursorSkillDiscovery.ts`(+test); maybe `ChatComposer.tsx` for insert-form fix                  |
 | **2** | Cursor provider; possibly `ChatComposer.tsx`, `ThreadComposer.tsx`, `providerSkillSearch.ts`, presentation tests         |
 | **3** | Cursor ACP helpers + `CursorProvider` (optional follow-up)                                                               |
-| **4** | `opencodeRuntime.ts`, `OpenCodeProvider.ts`(+test), fixtures — **deferred**                                              |
+| **4** | `fsSkillDiscovery.ts`, `opencodeSkillDiscovery.ts`(+test), `opencodeRuntime.ts`, `OpenCodeProvider`/`Adapter`(+tests)    |
 | **5** | Discovery helpers + provider probe cwd threading; maybe `providerStatusCache.ts`                                         |
 | **6** | Tests across server/web; optional `docs/providers/cursor.md`                                                             |
 
@@ -578,7 +580,7 @@ Resolved and removed from this section: Cursor-first priority; FS before ACP; So
 2. `feat(cursor): discover FS skills into provider snapshot` — Phase 1 (+ send-path fix if needed)
 3. `fix(composer): align Cursor $ semantics` — Phase 2
 4. `feat(cursor): ACP slash commands into snapshot` — Phase 3 (optional follow-up)
-5. `feat(opencode): populate provider skills in snapshot (sdk + cli)` — Phase 4 (**deferred**)
+5. `feat(opencode): populate provider skills + inject on send` — Phase 4
 6. `feat(providers): workspace-scope Cursor skills` — Phase 5 (optional)
 7. Tests-only follow-up only if Phase 6 spills
 
@@ -591,7 +593,7 @@ _Completed during Cursor FS skill implementation:_
 - Cursor selected → `$` → empty before this work (`skills: []`); after → FS skills from `.cursor/skills` + `~/.cursor/skills`
 - Select skill (once listed) inserts → `$skillName ` (unchanged composer UX)
 - Cursor send path → `CursorAdapter.sendTurn` injects matched SKILL.md bodies (Codex-style `$name` is inert under ACP; `/name` not relied on)
-- OpenCode selected → `$` → still empty (implementation deferred)
+- OpenCode selected → `$` → FS/SDK skills; send injects SKILL.md (OpenCode `skill` tool ≠ `$name`)
 - Snapshot evidence: `buildCursorProviderSnapshot({ skills })` + `cursorSkillDiscovery.test.ts`
 - Date / commit SHA: see `feat/cursor-fs-skill-discovery`
 

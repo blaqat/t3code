@@ -50,7 +50,13 @@ import {
   toOpenCodePermissionReply,
   toOpenCodeQuestionAnswers,
   type OpenCodeServerConnection,
+  type OpenCodeSkill,
 } from "../opencodeRuntime.ts";
+import {
+  applyOpenCodeSkillMentions,
+  discoverOpenCodeSkills,
+  openCodeSdkSkillsForApply,
+} from "../opencodeSkillDiscovery.ts";
 import * as Option from "effect/Option";
 
 const PROVIDER = ProviderDriverKind.make("opencode");
@@ -1437,7 +1443,31 @@ export function makeOpenCodeAdapter(
         });
       }
 
-      const text = input.input?.trim();
+      const rawText = input.input?.trim();
+      // OpenCode does not interpret Codex-style `$name`. Prefer session SDK
+      // skills (cwd-aware), then FS scan session cwd + ServerConfig.cwd so
+      // listed `$` menu skills still apply when roots diverge.
+      let text = rawText;
+      if (rawText?.includes("$")) {
+        const sdkSkills = yield* runOpenCodeSdk("app.skills", () =>
+          context.client.app.skills({ directory: context.directory }),
+        ).pipe(
+          Effect.map((result) => (result.data ?? []) as ReadonlyArray<OpenCodeSkill>),
+          Effect.orElseSucceed(() => [] as ReadonlyArray<OpenCodeSkill>),
+        );
+        let skillsForApply = openCodeSdkSkillsForApply(sdkSkills);
+        if (skillsForApply.length === 0) {
+          skillsForApply = yield* discoverOpenCodeSkills({
+            projectCwd: context.session.cwd ?? context.directory,
+            additionalProjectCwds: [serverConfig.cwd],
+          }).pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, path),
+            Effect.orElseSucceed(() => [] as const),
+          );
+        }
+        text = applyOpenCodeSkillMentions(rawText, skillsForApply);
+      }
       const fileParts = toOpenCodeFileParts({
         attachments: input.attachments,
         resolveAttachmentPath: (attachment) =>

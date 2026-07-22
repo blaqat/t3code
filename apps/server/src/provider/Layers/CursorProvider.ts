@@ -991,7 +991,8 @@ export const checkCursorProviderStatus = Effect.fn("checkCursorProviderStatus")(
   cursorSettings: CursorSettings,
   /**
    * Active workspace cwd (same source as session start / OpenCode status).
-   * Project skills are discovered under `<cwd>/.cursor/skills`.
+   * Project skills are discovered under `<cwd>/.cursor/skills` and
+   * `<cwd>/.agents/skills`.
    */
   cwd: string,
   environment?: NodeJS.ProcessEnv,

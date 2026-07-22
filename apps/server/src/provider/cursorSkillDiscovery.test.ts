@@ -69,7 +69,10 @@ describe("resolveCursorSkillRoots", () => {
         userHome: "/Users/demo",
       }),
     ).toEqual({
-      projectSkillsDirs: [NodePath.join(NodePath.resolve("/tmp/project"), ".cursor", "skills")],
+      projectSkillsDirs: [
+        NodePath.join(NodePath.resolve("/tmp/project"), ".cursor", "skills"),
+        NodePath.join(NodePath.resolve("/tmp/project"), ".agents", "skills"),
+      ],
       userSkillsDir: NodePath.join("/Users/demo", ".cursor", "skills"),
     });
   });
@@ -90,6 +93,7 @@ describe("resolveCursorSkillRoots", () => {
     ).toEqual({
       projectSkillsDirs: [
         NodePath.join(NodePath.resolve("/workspace/active-project"), ".cursor", "skills"),
+        NodePath.join(NodePath.resolve("/workspace/active-project"), ".agents", "skills"),
       ],
       userSkillsDir: NodePath.join("/Users/demo", ".cursor", "skills"),
     });
@@ -107,7 +111,9 @@ describe("resolveCursorSkillRoots", () => {
     ).toEqual({
       projectSkillsDirs: [
         NodePath.join(NodePath.resolve(sessionCwd), ".cursor", "skills"),
+        NodePath.join(NodePath.resolve(sessionCwd), ".agents", "skills"),
         NodePath.join(NodePath.resolve(listingCwd), ".cursor", "skills"),
+        NodePath.join(NodePath.resolve(listingCwd), ".agents", "skills"),
       ],
       userSkillsDir: NodePath.join("/Users/demo", ".cursor", "skills"),
     });
@@ -420,32 +426,39 @@ description: Ships the thing
     });
   });
 
-  it("rejects skill directories that symlink outside the skills root", async () => {
-    const root = await NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "cursor-skills-escape-dir-"));
+  it("allows skill directories that symlink outside the skills root (skills-manager)", async () => {
+    const root = await NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "cursor-skills-symlink-dir-"));
     const skillsRoot = NodePath.join(root, "project", ".cursor", "skills");
-    const outsideDir = NodePath.join(root, "outside", "leaked");
+    const outsideDir = NodePath.join(root, "skills-manager", "linked");
     await NodeFS.mkdir(skillsRoot, { recursive: true });
     await NodeFS.mkdir(outsideDir, { recursive: true });
     await NodeFS.writeFile(
       NodePath.join(outsideDir, "SKILL.md"),
       `---
-name: leaked
+name: linked
+description: Installed via symlink
 ---
 
-# Outside
+# Linked skill
 `,
       "utf8",
     );
-    await NodeFS.symlink(outsideDir, NodePath.join(skillsRoot, "leaked"));
+    await NodeFS.symlink(outsideDir, NodePath.join(skillsRoot, "linked"));
 
     const skills = await discoverCursorSkillsWithFs(
       { projectSkillsDirs: [skillsRoot], userSkillsDir: null },
       nodeDiscoveryFs(),
     );
-    expect(skills).toEqual([]);
+    expect(skills).toHaveLength(1);
+    expect(skills[0]).toMatchObject({
+      name: "linked",
+      path: await NodeFS.realpath(NodePath.join(outsideDir, "SKILL.md")),
+      scope: "repo",
+      enabled: true,
+    });
   });
 
-  it("rejects SKILL.md files that symlink outside the skills root", async () => {
+  it("rejects SKILL.md files that symlink outside the skill directory", async () => {
     const root = await NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "cursor-skills-escape-file-"));
     const skillDir = NodePath.join(root, "project", ".cursor", "skills", "leaked");
     const outsideFile = NodePath.join(root, "outside", "secret.md");
@@ -471,6 +484,41 @@ name: leaked
       nodeDiscoveryFs(),
     );
     expect(skills).toEqual([]);
+  });
+
+  it("discovers project skills under .agents/skills", async () => {
+    const root = await NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "cursor-skills-agents-"));
+    const agentsSkillDir = NodePath.join(root, "project", ".agents", "skills", "agents-only");
+    await NodeFS.mkdir(agentsSkillDir, { recursive: true });
+    await NodeFS.writeFile(
+      NodePath.join(agentsSkillDir, "SKILL.md"),
+      `---
+name: agents-only
+description: Agent Skills layout
+---
+
+# Agents only
+`,
+      "utf8",
+    );
+
+    const roots = resolveCursorSkillRoots({
+      projectCwd: NodePath.join(root, "project"),
+      userHome: NodePath.join(root, "nouser"),
+    });
+    const skills = await discoverCursorSkillsWithFs(
+      {
+        projectSkillsDirs: roots.projectSkillsDirs,
+        userSkillsDir: roots.userSkillsDir,
+      },
+      nodeDiscoveryFs(),
+    );
+    expect(skills).toHaveLength(1);
+    expect(skills[0]).toMatchObject({
+      name: "agents-only",
+      scope: "repo",
+      enabled: true,
+    });
   });
 
   it("skips oversized skill files during discovery", async () => {

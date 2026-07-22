@@ -2,11 +2,14 @@ import {
   type ModelCapabilities,
   type OpenCodeSettings,
   type ServerProviderModel,
+  type ServerProviderSkill,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { compareSemverVersions } from "@t3tools/shared/semver";
@@ -22,6 +25,11 @@ import {
   openCodeRuntimeErrorDetail,
   type OpenCodeInventory,
 } from "../opencodeRuntime.ts";
+import {
+  discoverOpenCodeSkills,
+  flattenOpenCodeSkillRows,
+  toServerProviderSkills,
+} from "../opencodeSkillDiscovery.ts";
 import type { Agent, ProviderListResponse } from "@opencode-ai/sdk/v2";
 
 const OPENCODE_PRESENTATION = {
@@ -299,7 +307,11 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
   openCodeSettings: OpenCodeSettings,
   cwd: string,
   environment?: NodeJS.ProcessEnv,
-): Effect.fn.Return<ServerProviderDraft, never, OpenCodeRuntime> {
+): Effect.fn.Return<
+  ServerProviderDraft,
+  never,
+  OpenCodeRuntime | FileSystem.FileSystem | Path.Path
+> {
   const openCodeRuntime = yield* OpenCodeRuntime;
   const resolvedEnvironment = environment ?? process.env;
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
@@ -429,12 +441,28 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
     customModels,
     DEFAULT_OPENCODE_MODEL_CAPABILITIES,
   );
+
+  // Skills for `$` menu: prefer SDK inventory rows (external server path).
+  // Local CLI inventory has no skills command — FS-scan OpenCode roots.
+  // Soft-fail FS discovery so a missing skills dir never marks the provider error.
+  // Listing uses ServerConfig.cwd (via driver); send-apply merges session cwd.
+  let skills: ReadonlyArray<ServerProviderSkill> = flattenOpenCodeSkillRows(
+    inventoryExit.value.skills,
+  );
+  if (skills.length === 0) {
+    const discoveredSkills = yield* discoverOpenCodeSkills({
+      projectCwd: cwd,
+    }).pipe(Effect.orElseSucceed(() => [] as const));
+    skills = toServerProviderSkills(discoveredSkills);
+  }
+
   const connectedCount = inventoryExit.value.providerList.connected.length;
   return buildServerProvider({
     presentation: OPENCODE_PRESENTATION,
     enabled: true,
     checkedAt,
     models,
+    skills,
     probe: {
       installed: true,
       version,

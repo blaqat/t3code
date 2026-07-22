@@ -74,6 +74,14 @@ const runtimeMock = {
     sessionDirectoryById: new Map<string, string>(),
     sessionUpdateCalls: [] as Array<{ sessionID: string; permission: unknown }>,
     forkCalls: [] as Array<{ sessionID: string; directory?: string }>,
+    appSkillsCalls: [] as Array<{ directory?: string }>,
+    appSkills: [] as Array<{
+      name: string;
+      description?: string;
+      location: string;
+      content: string;
+    }>,
+    appSkillsError: null as Error | null,
   },
   reset() {
     this.state.startCalls.length = 0;
@@ -94,6 +102,9 @@ const runtimeMock = {
     this.state.sessionDirectoryById.clear();
     this.state.sessionUpdateCalls.length = 0;
     this.state.forkCalls.length = 0;
+    this.state.appSkillsCalls.length = 0;
+    this.state.appSkills = [];
+    this.state.appSkillsError = null;
   },
 };
 
@@ -211,6 +222,15 @@ const OpenCodeRuntimeTestDouble: OpenCodeRuntimeShape = {
             }
           })(),
         }),
+      },
+      app: {
+        skills: async (parameters?: { directory?: string }) => {
+          runtimeMock.state.appSkillsCalls.push(parameters ?? {});
+          if (runtimeMock.state.appSkillsError) {
+            throw runtimeMock.state.appSkillsError;
+          }
+          return { data: runtimeMock.state.appSkills };
+        },
       },
     }) as unknown as ReturnType<OpenCodeRuntimeShape["createOpenCodeSdkClient"]>,
   loadOpenCodeInventory: () =>
@@ -383,6 +403,79 @@ it.layer(OpenCodeAdapterTestLayer)("OpenCodeAdapterLive", (it) => {
         schemaVersion: 1,
         sessionId: "ses_persisted",
       });
+
+      yield* adapter.stopSession(threadId);
+    }),
+  );
+
+  it.effect("injects matched $skill mentions from app.skills before promptAsync", () =>
+    Effect.gen(function* () {
+      const adapter = yield* OpenCodeAdapter;
+      const threadId = asThreadId("thread-opencode-skill-inject");
+      runtimeMock.state.appSkills = [
+        {
+          name: "delegate",
+          description: "Orchestrate via subagents",
+          location: "/tmp/.agents/skills/delegate/SKILL.md",
+          content: "---\nname: delegate\n---\n\n# Delegate body\n",
+        },
+      ];
+
+      yield* adapter.startSession({
+        provider: ProviderDriverKind.make("opencode"),
+        threadId,
+        runtimeMode: "full-access",
+      });
+
+      yield* adapter.sendTurn({
+        threadId,
+        input: "$delegate please run",
+        modelSelection: createModelSelection(
+          ProviderInstanceId.make("opencode"),
+          "anthropic/sonnet",
+        ),
+      });
+
+      NodeAssert.equal(runtimeMock.state.appSkillsCalls.length, 1);
+      const prompt = runtimeMock.state.promptCalls[0] as {
+        parts: Array<{ type: string; text?: string }>;
+      };
+      const textPart = prompt.parts.find((part) => part.type === "text");
+      NodeAssert.ok(textPart?.text);
+      NodeAssert.match(textPart.text, /Skill `delegate` \(applied by T3 Code for OpenCode\)/);
+      NodeAssert.match(textPart.text, /# Delegate body/);
+      NodeAssert.match(textPart.text, /please run/);
+      NodeAssert.equal(/\$delegate\b/.test(textPart.text), false);
+
+      yield* adapter.stopSession(threadId);
+    }),
+  );
+
+  it.effect("leaves prompts without $ mentions unchanged and skips app.skills", () =>
+    Effect.gen(function* () {
+      const adapter = yield* OpenCodeAdapter;
+      const threadId = asThreadId("thread-opencode-no-skill");
+
+      yield* adapter.startSession({
+        provider: ProviderDriverKind.make("opencode"),
+        threadId,
+        runtimeMode: "full-access",
+      });
+
+      yield* adapter.sendTurn({
+        threadId,
+        input: "plain prompt",
+        modelSelection: createModelSelection(
+          ProviderInstanceId.make("opencode"),
+          "anthropic/sonnet",
+        ),
+      });
+
+      NodeAssert.equal(runtimeMock.state.appSkillsCalls.length, 0);
+      const prompt = runtimeMock.state.promptCalls[0] as {
+        parts: Array<{ type: string; text?: string }>;
+      };
+      NodeAssert.equal(prompt.parts.find((part) => part.type === "text")?.text, "plain prompt");
 
       yield* adapter.stopSession(threadId);
     }),
