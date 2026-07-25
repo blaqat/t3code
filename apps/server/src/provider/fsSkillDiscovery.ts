@@ -53,24 +53,35 @@ export function isPathInsideRoot(root: string, candidate: string): boolean {
   );
 }
 
+/**
+ * Split a leading YAML frontmatter block delimited by complete `---` lines.
+ * Opening/closing delimiters must be exactly `---` (optionally followed by a
+ * newline), so Markdown horizontal rules like `---not-frontmatter` and
+ * mid-body `---` lines that are not full delimiter lines are ignored.
+ */
+function splitYamlFrontmatter(content: string): { frontmatter: string; body: string } | null {
+  const normalized = content.replace(/^\uFEFF/, "");
+  const open = normalized.match(/^---\r?\n/);
+  if (!open) {
+    return null;
+  }
+  const rest = normalized.slice(open[0].length);
+  // Closing delimiter: a full line that is exactly `---` (or EOS after ---).
+  const close = rest.match(/^---\r?\n|^---$/m);
+  if (!close || close.index === undefined) {
+    return null;
+  }
+  return {
+    frontmatter: rest.slice(0, close.index),
+    body: rest.slice(close.index + close[0].length),
+  };
+}
+
 /** Strip leading YAML frontmatter; returns body only (trimmed). */
 export function stripYamlFrontmatter(content: string): string {
   const normalized = content.replace(/^\uFEFF/, "");
-  if (!normalized.startsWith("---")) {
-    return normalized.trim();
-  }
-  const endIdx = normalized.indexOf("\n---", 3);
-  if (endIdx === -1) {
-    return normalized.trim();
-  }
-  let bodyStart = endIdx + "\n---".length;
-  if (normalized[bodyStart] === "\r") {
-    bodyStart += 1;
-  }
-  if (normalized[bodyStart] === "\n") {
-    bodyStart += 1;
-  }
-  return normalized.slice(bodyStart).trim();
+  const split = splitYamlFrontmatter(normalized);
+  return (split?.body ?? normalized).trim();
 }
 
 function utf8ByteLength(value: string): number {
@@ -121,18 +132,9 @@ export function parseFsSkillMarkdown(
   scope?: "user" | "repo",
 ): DiscoveredFsSkill | null {
   const content = raw.replace(/^\uFEFF/, "");
-  let frontmatter = "";
-  let body = content;
-
-  if (content.startsWith("---")) {
-    const endIdx = content.indexOf("\n---", 3);
-    if (endIdx !== -1) {
-      frontmatter = content.slice(3, endIdx).replace(/^\r?\n/, "");
-      body = stripYamlFrontmatter(content);
-    }
-  } else {
-    body = content.trim();
-  }
+  const split = splitYamlFrontmatter(content);
+  const frontmatter = split?.frontmatter ?? "";
+  const body = (split?.body ?? content).trim();
 
   const nameFromFm = frontmatter.match(/^name:\s*['"]?([a-z0-9-]+)['"]?\s*$/im)?.[1];
   const name = normalizeSkillName(nameFromFm, directoryName);
@@ -170,6 +172,12 @@ export type FsSkillDiscoveryFs = {
   readonly realPath?: (path: string) => Promise<string | null>;
   /** `lstat`-based regular-file check (rejects symlinks). Defaults to true. */
   readonly lstatIsRegularFile?: (path: string) => Promise<boolean>;
+  /**
+   * Byte length of a regular file via `stat` (or equivalent) without reading
+   * contents. When provided, discovery skips files over the content cap before
+   * materializing them. Return null when size cannot be determined.
+   */
+  readonly fileByteLength?: (path: string) => Promise<number | null>;
 };
 
 export function normalizeProjectCwds(
@@ -212,6 +220,7 @@ export async function discoverFsSkillsWithFs(
   const seenNames = new Set<string>();
   const realPath = fs.realPath ?? (async (path: string) => path);
   const lstatIsRegularFile = fs.lstatIsRegularFile ?? (async () => true);
+  const fileByteLength = fs.fileByteLength;
 
   const scanRoot = async (skillsRoot: string | null | undefined, scope: "user" | "repo") => {
     if (!skillsRoot) {
@@ -247,6 +256,12 @@ export async function discoverFsSkillsWithFs(
       const realSkillPath = await realPath(skillPath);
       if (!realSkillPath || !isPathInsideRoot(realSkillDir, realSkillPath)) {
         continue;
+      }
+      if (fileByteLength) {
+        const byteLength = await fileByteLength(realSkillPath);
+        if (byteLength !== null && byteLength > MAX_FS_SKILL_CONTENT_BYTES) {
+          continue;
+        }
       }
       const raw = await fs.readFile(realSkillPath);
       if (raw === null) {
@@ -328,6 +343,12 @@ export const discoverFsSkills = Effect.fn("discoverFsSkills")(function* (roots: 
         .catch(() => false),
     );
 
+  const fileByteLength = (filePath: string) =>
+    fileSystem.stat(filePath).pipe(
+      Effect.map((stat) => (stat.type === "File" ? Number(stat.size) : null)),
+      Effect.orElseSucceed(() => null as number | null),
+    );
+
   const discovered: Array<DiscoveredFsSkill> = [];
   const seenNames = new Set<string>();
 
@@ -364,6 +385,10 @@ export const discoverFsSkills = Effect.fn("discoverFsSkills")(function* (roots: 
         }
         const realSkillPath = yield* realPath(skillPath);
         if (!realSkillPath || !isPathInsideRoot(realSkillDir, realSkillPath)) {
+          continue;
+        }
+        const byteLength = yield* fileByteLength(realSkillPath);
+        if (byteLength !== null && byteLength > MAX_FS_SKILL_CONTENT_BYTES) {
           continue;
         }
         const raw = yield* readFile(realSkillPath);
@@ -406,15 +431,40 @@ function formatInjectedSkillBlock(
   skill: Pick<DiscoveredFsSkill, "name" | "content">,
   appliedByLabel: string,
 ): string {
-  const body = skillBodyForInjection(skill.content) ?? "";
+  // `skill.content` is already the injection body (frontmatter stripped at
+  // discovery / SDK mapping). Do not re-strip — bodies may legitimately start
+  // with `---` (examples, horizontal rules).
+  const body = skill.content;
   return [`Skill \`${skill.name}\` (applied by T3 Code for ${appliedByLabel}):`, "", body].join(
     "\n",
   );
 }
 
 /**
+ * Remove applied `$skill` tokens, collapsing only the whitespace immediately
+ * around each removed token so indented code / tables elsewhere are preserved.
+ */
+function stripAppliedSkillMentions(prompt: string, appliedNames: ReadonlySet<string>): string {
+  const withSentinels = prompt.replace(FS_SKILL_MENTION_RE, (full, name: string) =>
+    appliedNames.has(name.toLowerCase()) ? "\0" : full,
+  );
+  return withSentinels
+    .replace(/[ \t]*\0[ \t]*/g, (matched) => {
+      const left = matched.match(/^[ \t]+/)?.[0] ?? "";
+      const right = matched.match(/[ \t]+$/)?.[0] ?? "";
+      // Mention had spaces on both sides → keep a single separator space.
+      return left && right ? " " : "";
+    })
+    .replace(/[ \t]+\n/g, "\n")
+    .trim();
+}
+
+/**
  * Expand Codex-style `$skill` mentions into SKILL.md body injections.
  * Unknown mentions are left unchanged.
+ *
+ * Skill `content` must already be the injection body (frontmatter stripped).
+ * This path size-checks and injects without re-stripping.
  */
 export function applyFsSkillMentions(
   prompt: string,
@@ -441,24 +491,19 @@ export function applyFsSkillMentions(
     if (!skill) {
       continue;
     }
-    const body = skillBodyForInjection(skill.content);
-    if (body === null) {
+    // Content is the already-stripped body from discovery/SDK mapping.
+    // Size-check only — do not re-run frontmatter strip.
+    if (utf8ByteLength(skill.content) > MAX_FS_SKILL_CONTENT_BYTES) {
       continue;
     }
-    applied.push({ name: skill.name, content: body });
+    applied.push({ name: skill.name, content: skill.content });
   }
   if (applied.length === 0) {
     return prompt;
   }
 
   const appliedNames = new Set(applied.map((skill) => skill.name.toLowerCase()));
-  const withoutMentions = prompt
-    .replace(FS_SKILL_MENTION_RE, (full, name: string) =>
-      appliedNames.has(name.toLowerCase()) ? "" : full,
-    )
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/[ \t]+\n/g, "\n")
-    .trim();
+  const withoutMentions = stripAppliedSkillMentions(prompt, appliedNames);
 
   const blocks = applied
     .map((skill) => formatInjectedSkillBlock(skill, options.appliedByLabel))

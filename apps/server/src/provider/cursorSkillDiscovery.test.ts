@@ -58,6 +58,14 @@ function nodeDiscoveryFs(): CursorSkillDiscoveryFs {
         return false;
       }
     },
+    fileByteLength: async (path) => {
+      try {
+        const stat = await NodeFS.stat(path);
+        return stat.isFile() ? stat.size : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -208,6 +216,24 @@ name: demo
 # Body
 `),
     ).toBe("# Body");
+  });
+
+  it("requires complete --- delimiter lines (not ---foo or mid-body HR prefixes)", () => {
+    expect(stripYamlFrontmatter("---not-frontmatter\n\n# Body\n")).toBe(
+      "---not-frontmatter\n\n# Body",
+    );
+    expect(
+      stripYamlFrontmatter(`# Title
+
+---
+
+Still body, not frontmatter.
+`),
+    ).toBe(`# Title
+
+---
+
+Still body, not frontmatter.`);
   });
 
   it("returns null for oversized injection bodies", () => {
@@ -521,12 +547,13 @@ description: Agent Skills layout
     });
   });
 
-  it("skips oversized skill files during discovery", async () => {
+  it("skips oversized skill files during discovery without reading contents", async () => {
     const root = await NodeFS.mkdtemp(NodePath.join(NodeOS.tmpdir(), "cursor-skills-huge-"));
     const skillDir = NodePath.join(root, "project", ".cursor", "skills", "huge");
+    const skillPath = NodePath.join(skillDir, "SKILL.md");
     await NodeFS.mkdir(skillDir, { recursive: true });
     await NodeFS.writeFile(
-      NodePath.join(skillDir, "SKILL.md"),
+      skillPath,
       `---
 name: huge
 ---
@@ -536,14 +563,23 @@ ${"x".repeat(MAX_CURSOR_SKILL_CONTENT_BYTES + 1)}
       "utf8",
     );
 
+    let readFileCalls = 0;
+    const base = nodeDiscoveryFs();
     const skills = await discoverCursorSkillsWithFs(
       {
         projectSkillsDirs: [NodePath.join(root, "project", ".cursor", "skills")],
         userSkillsDir: null,
       },
-      nodeDiscoveryFs(),
+      {
+        ...base,
+        readFile: async (path) => {
+          readFileCalls += 1;
+          return base.readFile(path);
+        },
+      },
     );
     expect(skills).toEqual([]);
+    expect(readFileCalls).toBe(0);
   });
 });
 
@@ -565,20 +601,37 @@ describe("applyCursorSkillMentions", () => {
       {
         name: "ship-it",
         enabled: true,
-        content: `---
-name: ship-it
----
-
-# Ship it instructions
-`,
+        // Apply expects already-stripped bodies (discovery/SDK mapping strips once).
+        content: "# Ship it instructions",
       },
     ]);
 
     expect(applied).toContain("Skill `ship-it` (applied by T3 Code for Cursor ACP):");
     expect(applied).toContain("# Ship it instructions");
     expect(applied).toContain("do the thing");
-    expect(applied).not.toContain("name: ship-it");
     expect(applied).not.toMatch(/\$ship-it\b/);
+  });
+
+  it("does not re-strip bodies that start with --- after discovery", () => {
+    const body = `---
+example: keep
+---
+
+# Still here`;
+    const applied = applyCursorSkillMentions("$keep-dash please", [
+      { name: "keep-dash", enabled: true, content: body },
+    ]);
+    expect(applied).toContain("example: keep");
+    expect(applied).toContain("# Still here");
+    expect(applied).toContain("please");
+  });
+
+  it("preserves indented code when expanding a $skill mention", () => {
+    const applied = applyCursorSkillMentions("$ship-it run this:\n\n```\n  indented\n\tmore\n```", [
+      { name: "ship-it", enabled: true, content: "# Ship" },
+    ]);
+    expect(applied).toContain("```\n  indented\n\tmore\n```");
+    expect(applied).toContain("# Ship");
   });
 
   it("leaves ENV=$name unchanged while still applying a leading $name mention", () => {

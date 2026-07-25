@@ -1,0 +1,45 @@
+name: t3code
+icon: null
+processes:
+  :dev:
+    command: pnpm run dev
+    working_dir: null
+    auto_start: false
+    auto_restart: false
+    restart_when_changed: []
+    env: {}
+  :dev:server:
+    command: pnpm run dev:server
+    working_dir: null
+    auto_start: false
+    auto_restart: false
+    restart_when_changed: []
+    env: {}
+  :dev:web:
+    command: pnpm run dev:web
+    working_dir: null
+    auto_start: false
+    auto_restart: false
+    restart_when_changed: []
+    env: {}
+  :typecheck:
+    command: pnpm run typecheck
+    working_dir: null
+    auto_start: false
+    auto_restart: false
+    restart_when_changed: []
+    env: {}
+  :lint:
+    command: pnpm run lint
+    working_dir: null
+    auto_start: false
+    auto_restart: false
+    restart_when_changed: []
+    env: {}
+  :test:
+    command: pnpm run test
+    working_dir: null
+    auto_start: false
+    auto_restart: false
+    restart_when_changed: []
+    env: {}

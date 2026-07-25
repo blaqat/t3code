@@ -87,7 +87,9 @@ exec ${mockAgentCommand} "$@"
   return wrapperPath;
 });
 
-const makeMockAgentWithAboutWrapper = Effect.fn("makeMockAgentWithAboutWrapper")(function* () {
+const makeMockAgentWithAboutWrapper = Effect.fn("makeMockAgentWithAboutWrapper")(function* (
+  aboutVersion = "2026.04.09-f2b0fcd",
+) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const mockAgentPath = yield* resolveMockAgentPath();
@@ -99,7 +101,7 @@ const makeMockAgentWithAboutWrapper = Effect.fn("makeMockAgentWithAboutWrapper")
   const mockAgentCommand = ["node", mockAgentPath].map((arg) => JSON.stringify(arg)).join(" ");
   const script = `#!/bin/sh
 if [ "$1" = "about" ]; then
-  printf 'CLI Version         2026.04.09-f2b0fcd\\n'
+  printf 'CLI Version         ${aboutVersion}\\n'
   printf 'User Email          cursor@example.com\\n'
   exit 0
 fi
@@ -576,6 +578,60 @@ description: Ships changes carefully
       ),
     );
     expect(withOtherCwd.skills.some((skill) => skill.name === "ship-it")).toBe(false);
+  });
+
+  it("still discovers FS skills when the parameterized model-picker gate fails", async () => {
+    // Older Agent CLI triggers an early return before ACP model discovery;
+    // skill inventory for the `$` menu must still populate.
+    const wrapperPath = await runNode(makeMockAgentWithAboutWrapper("2026.04.07-c4e73a3"));
+
+    const projectCwd = await runNode(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* fileSystem.makeTempDirectory({
+          directory: NodeOS.tmpdir(),
+          prefix: "cursor-skills-early-exit-",
+        });
+        const skillDir = path.join(cwd, ".cursor", "skills", "ship-it");
+        yield* fileSystem.makeDirectory(skillDir, { recursive: true });
+        yield* fileSystem.writeFileString(
+          path.join(skillDir, "SKILL.md"),
+          `---
+name: ship-it
+description: Ships changes carefully
+---
+
+# Ship It
+`,
+        );
+        return cwd;
+      }),
+    );
+
+    const provider = await runNode(
+      checkCursorProviderStatus(
+        {
+          enabled: true,
+          binaryPath: wrapperPath,
+          apiEndpoint: "",
+          customModels: [],
+        },
+        projectCwd,
+      ),
+    );
+
+    expect(provider.status).toBe("error");
+    expect(provider.message).toContain("too old");
+    expect(provider.skills).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "ship-it",
+          scope: "repo",
+          enabled: true,
+        }),
+      ]),
+    );
   });
 });
 

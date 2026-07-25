@@ -1066,6 +1066,18 @@ export const checkCursorProviderStatus = Effect.fn("checkCursorProviderStatus")(
 
   const parsed = parseCursorAboutOutput(aboutProbe.success.value);
   const cursorCliConfigChannel = yield* readCursorCliConfigChannel();
+  // Soft-fail FS skill discovery for the process-wide provider snapshot.
+  // Run before the parameterized model-picker gate so the composer `$` menu
+  // still populates when non-lab / older Agent CLIs return early.
+  // This `cwd` is ServerConfig.cwd (via driver) — useful as a fallback inventory,
+  // but the composer `$` menu uses cwd-scoped `listSkills` (active project /
+  // worktree) so skills from the selected workspace appear correctly.
+  // Send-apply also scans session cwd + ServerConfig.cwd for injection.
+  const discoveredSkills = yield* discoverCursorSkills({
+    projectCwd: cwd,
+  }).pipe(Effect.orElseSucceed(() => [] as const));
+  const skills = toServerProviderSkills(discoveredSkills);
+
   const parameterizedModelPickerUnsupportedMessage =
     getCursorParameterizedModelPickerUnsupportedMessage({
       version: parsed.version,
@@ -1077,6 +1089,7 @@ export const checkCursorProviderStatus = Effect.fn("checkCursorProviderStatus")(
       enabled: cursorSettings.enabled,
       checkedAt,
       models: fallbackModels,
+      skills,
       probe: {
         installed: true,
         version: parsed.version,
@@ -1110,14 +1123,6 @@ export const checkCursorProviderStatus = Effect.fn("checkCursorProviderStatus")(
       discoveredModels = discoveryExit.value;
     }
   }
-  // Soft-fail FS skill discovery for the process-wide provider snapshot.
-  // This `cwd` is ServerConfig.cwd (via driver) — useful as a fallback inventory,
-  // but the composer `$` menu uses cwd-scoped `listSkills` (active project /
-  // worktree) so skills from the selected workspace appear correctly.
-  // Send-apply also scans session cwd + ServerConfig.cwd for injection.
-  const discoveredSkills = yield* discoverCursorSkills({
-    projectCwd: cwd,
-  }).pipe(Effect.orElseSucceed(() => [] as const));
 
   return buildCursorProviderSnapshot({
     checkedAt,
@@ -1127,7 +1132,7 @@ export const checkCursorProviderStatus = Effect.fn("checkCursorProviderStatus")(
       Option.filter(discoveredModels, (models) => models.length > 0),
       () => [] as const,
     ),
-    skills: toServerProviderSkills(discoveredSkills),
+    skills,
     ...(discoveryWarning ? { discoveryWarning } : {}),
   });
 });

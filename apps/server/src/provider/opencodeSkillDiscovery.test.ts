@@ -322,12 +322,8 @@ describe("applyOpenCodeSkillMentions", () => {
       {
         name: "delegate",
         enabled: true,
-        content: `---
-name: delegate
----
-
-# Delegate instructions
-`,
+        // Apply expects already-stripped bodies (discovery/SDK mapping strips once).
+        content: "# Delegate instructions",
       },
     ]);
 

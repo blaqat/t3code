@@ -1496,6 +1496,67 @@ Always verify tests before shipping.
     }),
   );
 
+  it.effect("does not inject Cursor FS skills when sendTurn has no $skill mention", () =>
+    Effect.gen(function* () {
+      const adapter = yield* CursorAdapter;
+      const serverSettings = yield* ServerSettingsService;
+      const threadId = ThreadId.make("cursor-skill-no-mention");
+
+      const projectDir = yield* Effect.promise(() =>
+        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "cursor-skill-no-mention-")),
+      );
+      const skillDir = NodePath.join(projectDir, ".cursor", "skills", "ship-it");
+      yield* Effect.promise(() => NodeFSP.mkdir(skillDir, { recursive: true }));
+      yield* Effect.promise(() =>
+        NodeFSP.writeFile(
+          NodePath.join(skillDir, "SKILL.md"),
+          `---
+name: ship-it
+---
+
+# Ship It
+`,
+          "utf8",
+        ),
+      );
+
+      const tempDir = yield* Effect.promise(() =>
+        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "cursor-acp-no-mention-")),
+      );
+      const requestLogPath = NodePath.join(tempDir, "requests.ndjson");
+      const argvLogPath = NodePath.join(tempDir, "argv.txt");
+      yield* Effect.promise(() => NodeFSP.writeFile(requestLogPath, "", "utf8"));
+      const wrapperPath = yield* Effect.promise(() =>
+        makeProbeWrapper(requestLogPath, argvLogPath),
+      );
+      yield* serverSettings.updateSettings({ providers: { cursor: { binaryPath: wrapperPath } } });
+
+      yield* adapter.startSession({
+        threadId,
+        provider: ProviderDriverKind.make("cursor"),
+        cwd: projectDir,
+        runtimeMode: "full-access",
+        modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "default" },
+      });
+
+      yield* adapter.sendTurn({
+        threadId,
+        input: "prepare the release without skills",
+        attachments: [],
+      });
+      yield* adapter.stopSession(threadId);
+
+      const requests = yield* Effect.promise(() => readJsonLines(requestLogPath));
+      const promptRequest = requests.find((entry) => entry.method === "session/prompt");
+      assert.isDefined(promptRequest);
+      const prompt = (promptRequest?.params as { prompt?: Array<{ type?: string; text?: string }> })
+        ?.prompt;
+      const textPart = prompt?.find((part) => part.type === "text")?.text ?? "";
+      assert.equal(textPart, "prepare the release without skills");
+      assert.notInclude(textPart, "Skill `ship-it`");
+    }),
+  );
+
   it.effect("applies listed Cursor skills from ServerConfig.cwd when session cwd diverges", () => {
     // Provider `$` listing uses ServerConfig.cwd; threads/worktrees may use a
     // different session cwd. Send-apply must still resolve skills that the

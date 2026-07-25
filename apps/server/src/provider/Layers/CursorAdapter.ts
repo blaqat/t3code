@@ -77,7 +77,11 @@ import {
 import { type CursorAdapterShape } from "../Services/CursorAdapter.ts";
 import { resolveCursorAcpBaseModelId } from "./CursorProvider.ts";
 import { type EventNdjsonLogger, makeEventNdjsonLogger } from "./EventNdjsonLogger.ts";
-import { applyCursorSkillMentions, discoverCursorSkills } from "../cursorSkillDiscovery.ts";
+import {
+  applyCursorSkillMentions,
+  collectCursorSkillMentions,
+  discoverCursorSkills,
+} from "../cursorSkillDiscovery.ts";
 const encodeUnknownJsonStringExit = Schema.encodeUnknownExit(Schema.UnknownFromJsonString);
 
 const PROVIDER = ProviderDriverKind.make("cursor");
@@ -963,21 +967,26 @@ export function makeCursorAdapter(
 
           const promptParts: Array<EffectAcpSchema.ContentBlock> = [];
           if (input.input?.trim()) {
-            // Codex-style `$name` is inert under Cursor ACP. Rediscover FS skills
-            // and inject matched SKILL.md bodies before prompt.
+            // Codex-style `$name` is inert under Cursor ACP. Only FS-scan when
+            // the turn actually contains a `$skill` mention that could match;
+            // inject matched SKILL.md bodies before prompt.
             // Scan session cwd first (thread/worktree), then ServerConfig.cwd
             // (provider `$` snapshot source) so listed skills still apply when
             // those roots diverge. Snapshot listing stays process-wide until
             // per-project capabilities exist.
-            const discoveredSkills = yield* discoverCursorSkills({
-              projectCwd: ctx.session.cwd,
-              additionalProjectCwds: [serverConfig.cwd],
-            }).pipe(
-              Effect.provideService(FileSystem.FileSystem, fileSystem),
-              Effect.provideService(Path.Path, path),
-              Effect.orElseSucceed(() => [] as const),
-            );
-            const promptText = applyCursorSkillMentions(input.input.trim(), discoveredSkills);
+            const trimmedInput = input.input.trim();
+            let promptText = trimmedInput;
+            if (collectCursorSkillMentions(trimmedInput).length > 0) {
+              const discoveredSkills = yield* discoverCursorSkills({
+                projectCwd: ctx.session.cwd,
+                additionalProjectCwds: [serverConfig.cwd],
+              }).pipe(
+                Effect.provideService(FileSystem.FileSystem, fileSystem),
+                Effect.provideService(Path.Path, path),
+                Effect.orElseSucceed(() => [] as const),
+              );
+              promptText = applyCursorSkillMentions(trimmedInput, discoveredSkills);
+            }
             promptParts.push({ type: "text", text: promptText });
           }
           if (input.attachments && input.attachments.length > 0) {
