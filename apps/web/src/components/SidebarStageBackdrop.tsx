@@ -1,10 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useId } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { primaryServerConfigAtom } from "../state/server";
 
 export type SidebarStageBackdropVariant = "nightly" | "dev" | "litter";
+export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
 
 // A wide viewBox keeps the 96-unit art height at a fixed scale while sidebar resizing reveals
 // more horizontal canvas instead of zooming the scene.
@@ -12,7 +14,9 @@ const STAGE_BACKDROP_VIEW_BOX = "0 0 8192 96";
 
 export function resolveSidebarStageBackdropVariant(
   stageLabel: string,
+  enabled = true,
 ): SidebarStageBackdropVariant | null {
+  if (!enabled) return null;
   const normalized = stageLabel.trim().toLowerCase();
   if (normalized === "litter" || normalized === "local") return "litter";
   if (normalized === "nightly") return "nightly";
@@ -20,16 +24,27 @@ export function resolveSidebarStageBackdropVariant(
   return null;
 }
 
-export function useSidebarStageBackdropVariant(): SidebarStageBackdropVariant | null {
+export function resolveEnvironmentIdentificationPillLabel(
+  stageLabel: string,
+): EnvironmentIdentificationPillLabel | null {
+  const normalized = stageLabel.trim().toLowerCase();
+  if (normalized === "dev") return "Dev";
+  if (normalized === "nightly") return "Nightly";
+  return null;
+}
+
+export function useEnvironmentStageLabel(): string {
   const primaryServerVersion =
     useAtomValue(primaryServerConfigAtom)?.environment.serverVersion ?? null;
 
-  return resolveSidebarStageBackdropVariant(
-    resolveServerBackedAppStageLabel({
-      primaryServerVersion,
-      fallbackStageLabel: APP_STAGE_LABEL,
-    }),
-  );
+  return resolveServerBackedAppStageLabel({
+    primaryServerVersion,
+    fallbackStageLabel: APP_STAGE_LABEL,
+  });
+}
+
+export function useSidebarStageBackdropVariant(enabled = true): SidebarStageBackdropVariant | null {
+  return resolveSidebarStageBackdropVariant(useEnvironmentStageLabel(), enabled);
 }
 
 /** Stage-channel header art; palettes mirror the per-channel app icons in `assets/`. */
@@ -48,6 +63,12 @@ export function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVar
   if (variant === "litter") return <BlueprintArt tone="litter" />;
   if (variant === "nightly") return <NightlySkyArt />;
   return <BlueprintArt tone="dev" />;
+}
+
+export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "litter") return <BlueprintArt tone="litter" compact />;
+  if (variant === "nightly") return <NightlySkyArt compact />;
+  return <BlueprintArt tone="dev" compact />;
 }
 
 const NIGHTLY_STARS: ReadonlyArray<{
@@ -81,18 +102,26 @@ const NIGHTLY_SPARKLES: ReadonlyArray<{ x: number; y: number }> = [
   { x: 246, y: 26 },
 ];
 
-function NightlySkyArt() {
+function NightlySkyArt({ compact = false }: { compact?: boolean }) {
+  const idPrefix = useId().replaceAll(":", "");
+  const skyId = `${idPrefix}-stage-night-sky`;
+  const glowId = `${idPrefix}-stage-night-glow`;
+  const cloudId = `${idPrefix}-stage-night-cloud`;
+  const softId = `${idPrefix}-stage-night-soft`;
+  const starsId = `${idPrefix}-stage-night-stars`;
+  const glowsId = `${idPrefix}-stage-night-glows`;
+
   return (
     <svg
       className="h-full w-full"
       fill="none"
       preserveAspectRatio="xMinYMin slice"
-      viewBox={STAGE_BACKDROP_VIEW_BOX}
+      viewBox={compact ? "96 0 8192 96" : STAGE_BACKDROP_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >
       <defs>
         <linearGradient
-          id="stage-night-sky"
+          id={skyId}
           x1="24"
           y1="0"
           x2="264"
@@ -105,7 +134,7 @@ function NightlySkyArt() {
           <stop offset="1" stopColor="#32155B" />
         </linearGradient>
         <radialGradient
-          id="stage-night-glow"
+          id={glowId}
           cx="0"
           cy="0"
           r="1"
@@ -116,29 +145,15 @@ function NightlySkyArt() {
           <stop offset="0.5" stopColor="#283075" stopOpacity="0.16" />
           <stop offset="1" stopColor="#111635" stopOpacity="0" />
         </radialGradient>
-        <linearGradient
-          id="stage-night-cloud"
-          x1="0"
-          y1="60"
-          x2="288"
-          y2="96"
-          gradientUnits="userSpaceOnUse"
-        >
+        <linearGradient id={cloudId} x1="0" y1="60" x2="288" y2="96" gradientUnits="userSpaceOnUse">
           <stop stopColor="#4EA4FF" stopOpacity="0.5" />
           <stop offset="0.52" stopColor="#696FEA" stopOpacity="0.62" />
           <stop offset="1" stopColor="#A85BEA" stopOpacity="0.5" />
         </linearGradient>
-        <filter
-          id="stage-night-soft"
-          x="-24"
-          y="-24"
-          width="336"
-          height="144"
-          filterUnits="userSpaceOnUse"
-        >
+        <filter id={softId} x="-24" y="-24" width="336" height="144" filterUnits="userSpaceOnUse">
           <feGaussianBlur stdDeviation="4" />
         </filter>
-        <pattern id="stage-night-stars" width="288" height="96" patternUnits="userSpaceOnUse">
+        <pattern id={starsId} width="288" height="96" patternUnits="userSpaceOnUse">
           <g fill="#E4EAFF">
             {NIGHTLY_STARS.map((star) => (
               <circle
@@ -159,25 +174,25 @@ function NightlySkyArt() {
             ))}
           </g>
         </pattern>
-        <pattern id="stage-night-glows" width="640" height="96" patternUnits="userSpaceOnUse">
-          <rect width="640" height="96" fill="url(#stage-night-glow)" />
+        <pattern id={glowsId} width="640" height="96" patternUnits="userSpaceOnUse">
+          <rect width="640" height="96" fill={`url(#${glowId})`} />
         </pattern>
       </defs>
 
-      <rect width="100%" height="96" fill="url(#stage-night-sky)" />
-      <rect width="100%" height="96" fill="url(#stage-night-glows)" />
-      <rect width="100%" height="96" fill="url(#stage-night-stars)" />
+      <rect width="100%" height="96" fill={`url(#${skyId})`} />
+      <rect width="100%" height="96" fill={`url(#${glowsId})`} />
+      <rect width="100%" height="96" fill={`url(#${starsId})`} />
 
-      <g filter="url(#stage-night-soft)">
+      <g filter={`url(#${softId})`}>
         <path
           d="M-12 88C-12 74 0 63 14 63C18 50 30 41 44 41C58 41 70 49 74 62C79 57 86 54 94 54C110 54 123 66 124 82C132 83 138 88 141 96H-12V88Z"
-          fill="url(#stage-night-cloud)"
+          fill={`url(#${cloudId})`}
         />
       </g>
-      <g filter="url(#stage-night-soft)">
+      <g filter={`url(#${softId})`}>
         <path
           d="M150 96C151 84 161 75 173 75C176 64 186 57 198 57C210 57 220 64 223 75C231 75 238 80 241 87C250 87 257 91 260 96H150Z"
-          fill="url(#stage-night-cloud)"
+          fill={`url(#${cloudId})`}
           fillOpacity="0.8"
         />
       </g>
@@ -206,16 +221,17 @@ const BLUEPRINT_PALETTE = {
   },
 } as const;
 
-function BlueprintArt({ tone }: { tone: "dev" | "litter" }) {
+function BlueprintArt({ tone, compact = false }: { tone: "dev" | "litter"; compact?: boolean }) {
   const palette = BLUEPRINT_PALETTE[tone];
-  const id = (suffix: string) => `${palette.idPrefix}-${suffix}`;
+  const idPrefix = useId().replaceAll(":", "");
+  const id = (suffix: string) => `${idPrefix}-${palette.idPrefix}-${suffix}`;
 
   return (
     <svg
       className={`${palette.className} h-full w-full`}
       fill="none"
       preserveAspectRatio="xMinYMin slice"
-      viewBox={STAGE_BACKDROP_VIEW_BOX}
+      viewBox={compact ? "64 0 8192 96" : STAGE_BACKDROP_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >
       <defs>
