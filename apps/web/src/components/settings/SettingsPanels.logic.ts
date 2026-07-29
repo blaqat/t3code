@@ -4,9 +4,14 @@ import type {
   ProviderInstanceId,
   ServerSettings,
   SidebarProjectGroupingMode,
-  UnifiedSettings,
 } from "@t3tools/contracts";
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_UNIFIED_SETTINGS,
+  type ClientSettingsPatch,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
+
+type UnifiedSettingsPatch = ServerSettingsPatch & ClientSettingsPatch;
 
 export function isProjectGroupingEnabled(mode: SidebarProjectGroupingMode): boolean {
   return mode !== "separate";
@@ -98,7 +103,7 @@ export function buildProviderInstanceUpdatePatch(input: {
   readonly textGenerationModelSelection?:
     | ServerSettings["textGenerationModelSelection"]
     | undefined;
-}): Partial<UnifiedSettings> {
+}): UnifiedSettingsPatch {
   type LegacyProviderSettings = ServerSettings["providers"][keyof ServerSettings["providers"]];
   const legacyProviderDefaults = DEFAULT_UNIFIED_SETTINGS.providers as Record<
     string,

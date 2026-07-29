@@ -532,7 +532,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
       confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
-      forkUpdateRepoRoot: DEFAULT_UNIFIED_SETTINGS.forkUpdateRepoRoot,
+      forkUpdateRepoRoot: DEFAULT_UNIFIED_SETTINGS.forkUpdateRepoRoot ?? "",
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
     });
     onRestored?.();
@@ -568,13 +568,13 @@ function ForkUpdateRepoRootSetting() {
     async (next: string) => {
       const bridge = window.desktopBridge;
       if (!bridge?.validateForkUpdateRepoRoot) {
-        updateSettings({ forkUpdateRepoRoot: next.trim().length > 0 ? next.trim() : undefined });
+        updateSettings({ forkUpdateRepoRoot: next.trim() });
         return;
       }
 
       const trimmed = next.trim();
       if (trimmed.length === 0) {
-        updateSettings({ forkUpdateRepoRoot: undefined });
+        updateSettings({ forkUpdateRepoRoot: "" });
         return;
       }
 
