@@ -4,7 +4,7 @@ import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { primaryServerConfigAtom } from "../state/server";
 
-export type SidebarStageBackdropVariant = "nightly" | "dev";
+export type SidebarStageBackdropVariant = "nightly" | "dev" | "litter";
 
 // A wide viewBox keeps the 96-unit art height at a fixed scale while sidebar resizing reveals
 // more horizontal canvas instead of zooming the scene.
@@ -14,6 +14,7 @@ export function resolveSidebarStageBackdropVariant(
   stageLabel: string,
 ): SidebarStageBackdropVariant | null {
   const normalized = stageLabel.trim().toLowerCase();
+  if (normalized === "litter" || normalized === "local") return "litter";
   if (normalized === "nightly") return "nightly";
   if (normalized === "dev") return "dev";
   return null;
@@ -44,7 +45,9 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
 }
 
 export function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
+  if (variant === "litter") return <BlueprintArt tone="litter" />;
+  if (variant === "nightly") return <NightlySkyArt />;
+  return <BlueprintArt tone="dev" />;
 }
 
 const NIGHTLY_STARS: ReadonlyArray<{
@@ -182,10 +185,34 @@ function NightlySkyArt() {
   );
 }
 
-function DevBlueprintArt() {
+const BLUEPRINT_PALETTE = {
+  dev: {
+    className: "stage-blueprint",
+    idPrefix: "stage-bp",
+    line: "#EAF6FF",
+    accent: "#DDF7FF",
+    glowA: ["#D4F6FF", "#65C8FF", "#276AF1"] as const,
+    glowB: ["#D2FFFF", "#48DCF5", "#277EF1"] as const,
+    glowC: ["#D9D8FF", "#7C8BFF", "#3155DF"] as const,
+  },
+  litter: {
+    className: "stage-blueprint-litter",
+    idPrefix: "stage-litter-bp",
+    line: "#FFE4EF",
+    accent: "#FFD0E0",
+    glowA: ["#FFD6E6", "#E72F71", "#8B1840"] as const,
+    glowB: ["#FFC2D7", "#F0457F", "#9C1A4A"] as const,
+    glowC: ["#FFB8E0", "#C42A8A", "#6B1548"] as const,
+  },
+} as const;
+
+function BlueprintArt({ tone }: { tone: "dev" | "litter" }) {
+  const palette = BLUEPRINT_PALETTE[tone];
+  const id = (suffix: string) => `${palette.idPrefix}-${suffix}`;
+
   return (
     <svg
-      className="stage-blueprint h-full w-full"
+      className={`${palette.className} h-full w-full`}
       fill="none"
       preserveAspectRatio="xMinYMin slice"
       viewBox={STAGE_BACKDROP_VIEW_BOX}
@@ -193,7 +220,7 @@ function DevBlueprintArt() {
     >
       <defs>
         <linearGradient
-          id="stage-bp-paper"
+          id={id("paper")}
           x1="60"
           y1="0"
           x2="220"
@@ -206,62 +233,62 @@ function DevBlueprintArt() {
           <stop offset="1" style={{ stopColor: "var(--stage-bp-top)" }} />
         </linearGradient>
         <radialGradient
-          id="stage-bp-glow"
+          id={id("glow")}
           cx="0"
           cy="0"
           r="1"
           gradientTransform="translate(216 14) rotate(137) scale(120 84)"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#D4F6FF" stopOpacity="0.4" />
-          <stop offset="0.52" stopColor="#65C8FF" stopOpacity="0.16" />
-          <stop offset="1" stopColor="#276AF1" stopOpacity="0" />
+          <stop stopColor={palette.glowA[0]} stopOpacity="0.4" />
+          <stop offset="0.52" stopColor={palette.glowA[1]} stopOpacity="0.16" />
+          <stop offset="1" stopColor={palette.glowA[2]} stopOpacity="0" />
         </radialGradient>
         <radialGradient
-          id="stage-bp-glow-celeste"
+          id={id("glow-celeste")}
           cx="0"
           cy="0"
           r="1"
           gradientTransform="translate(474 44) rotate(166) scale(156 92)"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#D2FFFF" stopOpacity="0.34" />
-          <stop offset="0.5" stopColor="#48DCF5" stopOpacity="0.18" />
-          <stop offset="1" stopColor="#277EF1" stopOpacity="0" />
+          <stop stopColor={palette.glowB[0]} stopOpacity="0.34" />
+          <stop offset="0.5" stopColor={palette.glowB[1]} stopOpacity="0.18" />
+          <stop offset="1" stopColor={palette.glowB[2]} stopOpacity="0" />
         </radialGradient>
         <radialGradient
-          id="stage-bp-glow-violet"
+          id={id("glow-violet")}
           cx="0"
           cy="0"
           r="1"
           gradientTransform="translate(704 18) rotate(145) scale(132 88)"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#D9D8FF" stopOpacity="0.3" />
-          <stop offset="0.52" stopColor="#7C8BFF" stopOpacity="0.14" />
-          <stop offset="1" stopColor="#3155DF" stopOpacity="0" />
+          <stop stopColor={palette.glowC[0]} stopOpacity="0.3" />
+          <stop offset="0.52" stopColor={palette.glowC[1]} stopOpacity="0.14" />
+          <stop offset="1" stopColor={palette.glowC[2]} stopOpacity="0" />
         </radialGradient>
-        <pattern id="stage-bp-grid-minor" width="8" height="8" patternUnits="userSpaceOnUse">
-          <path d="M8 0H0V8" stroke="#EAF6FF" strokeOpacity="0.14" strokeWidth="0.5" />
+        <pattern id={id("grid-minor")} width="8" height="8" patternUnits="userSpaceOnUse">
+          <path d="M8 0H0V8" stroke={palette.line} strokeOpacity="0.14" strokeWidth="0.5" />
         </pattern>
-        <pattern id="stage-bp-grid-major" width="32" height="32" patternUnits="userSpaceOnUse">
-          <path d="M32 0H0V32" stroke="#EAF6FF" strokeOpacity="0.26" strokeWidth="0.6" />
+        <pattern id={id("grid-major")} width="32" height="32" patternUnits="userSpaceOnUse">
+          <path d="M32 0H0V32" stroke={palette.line} strokeOpacity="0.26" strokeWidth="0.6" />
         </pattern>
-        <pattern id="stage-bp-ruler" width="32" height="6" patternUnits="userSpaceOnUse">
+        <pattern id={id("ruler")} width="32" height="6" patternUnits="userSpaceOnUse">
           <path
             d="M4 0V2.5M12 0V2.5M20 0V4M28 0V2.5"
-            stroke="#DDF7FF"
+            stroke={palette.accent}
             strokeOpacity="0.5"
             strokeWidth="0.5"
           />
         </pattern>
-        <pattern id="stage-bp-glows" width="768" height="96" patternUnits="userSpaceOnUse">
-          <rect width="768" height="96" fill="url(#stage-bp-glow)" />
-          <rect width="768" height="96" fill="url(#stage-bp-glow-celeste)" />
-          <rect width="768" height="96" fill="url(#stage-bp-glow-violet)" />
+        <pattern id={id("glows")} width="768" height="96" patternUnits="userSpaceOnUse">
+          <rect width="768" height="96" fill={`url(#${id("glow")})`} />
+          <rect width="768" height="96" fill={`url(#${id("glow-celeste")})`} />
+          <rect width="768" height="96" fill={`url(#${id("glow-violet")})`} />
         </pattern>
-        <pattern id="stage-bp-annotations" width="768" height="96" patternUnits="userSpaceOnUse">
-          <g stroke="#DDF7FF" strokeLinecap="round" strokeOpacity="0.6" strokeWidth="0.7">
+        <pattern id={id("annotations")} width="768" height="96" patternUnits="userSpaceOnUse">
+          <g stroke={palette.accent} strokeLinecap="round" strokeOpacity="0.6" strokeWidth="0.7">
             <path d="M180 64H264" strokeDasharray="5 4" />
             <path d="M180 61V67M264 61V67" />
             <path d="M276 10V44" strokeDasharray="4 4" strokeOpacity="0.5" />
@@ -274,7 +301,7 @@ function DevBlueprintArt() {
             <path d="M590 67V73M724 67V73" strokeOpacity="0.55" />
           </g>
 
-          <g stroke="#DDF7FF" strokeLinecap="round" strokeOpacity="0.55" strokeWidth="0.6">
+          <g stroke={palette.accent} strokeLinecap="round" strokeOpacity="0.55" strokeWidth="0.6">
             <g>
               <path d="M34 60L38 64M38 60L34 64" />
             </g>
@@ -298,7 +325,7 @@ function DevBlueprintArt() {
             </g>
           </g>
 
-          <g stroke="#DDF7FF" strokeOpacity="0.35" strokeWidth="0.6">
+          <g stroke={palette.accent} strokeOpacity="0.35" strokeWidth="0.6">
             <circle cx="196" cy="38" r="13" strokeDasharray="3.5 4" />
             <path d="M196 33V43M191 38H201" strokeOpacity="0.6" strokeWidth="0.4" />
             <circle cx="414" cy="64" r="10" strokeDasharray="2.5 3.5" />
@@ -309,12 +336,12 @@ function DevBlueprintArt() {
         </pattern>
       </defs>
 
-      <rect width="100%" height="96" fill="url(#stage-bp-paper)" />
-      <rect width="100%" height="96" fill="url(#stage-bp-glows)" />
-      <rect width="100%" height="96" fill="url(#stage-bp-grid-minor)" />
-      <rect width="100%" height="96" fill="url(#stage-bp-grid-major)" />
-      <rect width="100%" height="6" fill="url(#stage-bp-ruler)" />
-      <rect width="100%" height="96" fill="url(#stage-bp-annotations)" />
+      <rect width="100%" height="96" fill={`url(#${id("paper")})`} />
+      <rect width="100%" height="96" fill={`url(#${id("glows")})`} />
+      <rect width="100%" height="96" fill={`url(#${id("grid-minor")})`} />
+      <rect width="100%" height="96" fill={`url(#${id("grid-major")})`} />
+      <rect width="100%" height="6" fill={`url(#${id("ruler")})`} />
+      <rect width="100%" height="96" fill={`url(#${id("annotations")})`} />
     </svg>
   );
 }

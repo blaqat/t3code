@@ -28,6 +28,19 @@
           const chromeColor = isDark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
           document.documentElement.style.backgroundColor = chromeColor;
           themeColorMeta?.setAttribute("content", chromeColor);
+
+          const storedPrimaryHue = window.localStorage.getItem("t3code:primary-hue");
+          if (storedPrimaryHue != null) {
+            const parsedHue = Number(storedPrimaryHue.trim());
+            if (Number.isFinite(parsedHue)) {
+              const wrapped = ((parsedHue % 360) + 360) % 360;
+              const rounded = Math.round(wrapped * 10) / 10;
+              document.documentElement.style.setProperty(
+                "--primary-hue",
+                String(rounded === 360 ? 0 : rounded),
+              );
+            }
+          }
         } catch {
           document.documentElement.classList.add("dark");
           document.documentElement.style.backgroundColor = DARK_BACKGROUND;
