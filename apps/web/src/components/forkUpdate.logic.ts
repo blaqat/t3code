@@ -153,7 +153,7 @@ export function getForkUpdatePillLabel(state: ForkUpdateState): string {
 export function getForkUpdatePillTooltip(state: ForkUpdateState): string {
   switch (state.status) {
     case "behind":
-      return `Merge ${state.behindCount} upstream commit${state.behindCount === 1 ? "" : "s"} into ${state.branch} and build an update`;
+      return `Merge ${state.behindCount} upstream commit${state.behindCount === 1 ? "" : "s"} and build an update`;
     case "awaiting-close":
       return "Install the built update to /Applications/T3Code.app and relaunch";
     case "error":

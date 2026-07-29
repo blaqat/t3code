@@ -208,6 +208,13 @@ describe("forkUpdate.logic", () => {
     ).toBe("Relaunch");
     expect(
       getForkUpdatePillTooltip({
+        status: "behind",
+        behindCount: 3,
+        branch: "feat/local-branch",
+      }),
+    ).toBe("Merge 3 upstream commits and build an update");
+    expect(
+      getForkUpdatePillTooltip({
         status: "awaiting-close",
         behindCount: 0,
         branch: "main",
