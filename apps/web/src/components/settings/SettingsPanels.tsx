@@ -1,6 +1,13 @@
-import { ArchiveIcon, ArchiveX, LoaderIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArchiveX,
+  FolderOpenIcon,
+  LoaderIcon,
+  PlusIcon,
+  RefreshCwIcon,
+} from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   defaultInstanceIdForDriver,
@@ -434,6 +441,10 @@ export function useSettingsRestore(onRestored?: () => void) {
       ...(settings.confirmThreadDelete !== DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete
         ? ["Delete confirmation"]
         : []),
+      ...(isElectron &&
+      (settings.forkUpdateRepoRoot ?? "") !== (DEFAULT_UNIFIED_SETTINGS.forkUpdateRepoRoot ?? "")
+        ? ["Fork update repository"]
+        : []),
       ...(isGitWritingModelDirty ? ["Git writing model"] : []),
     ],
     [
@@ -442,6 +453,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.autoOpenPlanSidebar,
       settings.confirmThreadArchive,
       settings.confirmThreadDelete,
+      settings.forkUpdateRepoRoot,
       settings.addProjectBaseDirectory,
       settings.defaultThreadEnvMode,
       settings.newWorktreesStartFromOrigin,
@@ -482,6 +494,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
       confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
+      forkUpdateRepoRoot: DEFAULT_UNIFIED_SETTINGS.forkUpdateRepoRoot,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
     });
     onRestored?.();
@@ -491,6 +504,105 @@ export function useSettingsRestore(onRestored?: () => void) {
     changedSettingLabels,
     restoreDefaults,
   };
+}
+
+function ForkUpdateRepoRootSetting() {
+  const settings = usePrimarySettings();
+  const updateSettings = useUpdatePrimarySettings();
+  const [embeddedDefault, setEmbeddedDefault] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isElectron || !window.desktopBridge?.getForkUpdateDefaults) {
+      return;
+    }
+    let cancelled = false;
+    void window.desktopBridge.getForkUpdateDefaults().then((defaults) => {
+      if (!cancelled) {
+        setEmbeddedDefault(defaults?.embeddedRepoRoot ?? null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const commitForkUpdateRepoRoot = useCallback(
+    async (next: string) => {
+      const bridge = window.desktopBridge;
+      if (!bridge?.validateForkUpdateRepoRoot) {
+        updateSettings({ forkUpdateRepoRoot: next.trim().length > 0 ? next.trim() : undefined });
+        return;
+      }
+
+      const trimmed = next.trim();
+      if (trimmed.length === 0) {
+        updateSettings({ forkUpdateRepoRoot: undefined });
+        return;
+      }
+
+      const result = await bridge.validateForkUpdateRepoRoot(trimmed);
+      if (!result.valid) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: "Invalid fork update repository",
+            description: result.error ?? "Choose a path inside a Git checkout.",
+          }),
+        );
+        return;
+      }
+
+      updateSettings({ forkUpdateRepoRoot: result.resolvedRoot ?? trimmed });
+    },
+    [updateSettings],
+  );
+
+  const pickForkUpdateRepoRoot = useCallback(async () => {
+    const api = readLocalApi();
+    if (!api) return;
+    const pickedPath = await api.dialogs.pickFolder({
+      initialPath: settings.forkUpdateRepoRoot ?? embeddedDefault ?? undefined,
+    });
+    if (pickedPath === null) return;
+    await commitForkUpdateRepoRoot(pickedPath);
+  }, [commitForkUpdateRepoRoot, embeddedDefault, settings.forkUpdateRepoRoot]);
+
+  return (
+    <SettingsRow
+      title="Fork update repository"
+      description="Path to your local t3code Git checkout. Used for upstream sync checks and desktop rebuilds."
+      resetAction={
+        (settings.forkUpdateRepoRoot ?? "") !==
+        (DEFAULT_UNIFIED_SETTINGS.forkUpdateRepoRoot ?? "") ? (
+          <SettingResetButton
+            label="fork update repository"
+            onClick={() => void commitForkUpdateRepoRoot("")}
+          />
+        ) : null
+      }
+      control={
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-96">
+          <DraftInput
+            className="min-w-0 flex-1"
+            value={settings.forkUpdateRepoRoot ?? ""}
+            onCommit={(next) => void commitForkUpdateRepoRoot(next)}
+            placeholder={embeddedDefault ?? "Path to your t3code git checkout"}
+            spellCheck={false}
+            aria-label="Fork update repository"
+          />
+          <Button
+            size="icon-xs"
+            variant="outline"
+            type="button"
+            aria-label="Choose fork update repository"
+            onClick={() => void pickForkUpdateRepoRoot()}
+          >
+            <FolderOpenIcon className="size-3.5" />
+          </Button>
+        </div>
+      }
+    />
+  );
 }
 
 export function GeneralSettingsPanel() {
@@ -980,6 +1092,12 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      {isElectron ? (
+        <SettingsSection title="Desktop updates">
+          <ForkUpdateRepoRootSetting />
+        </SettingsSection>
+      ) : null}
 
       <SettingsSection title="About">
         {isElectron || HOSTED_APP_CHANNEL ? (

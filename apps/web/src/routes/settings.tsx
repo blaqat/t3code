@@ -1,4 +1,4 @@
-import { RotateCcwIcon } from "lucide-react";
+import { HammerIcon, LoaderIcon, RotateCcwIcon } from "lucide-react";
 import {
   Outlet,
   createFileRoute,
@@ -11,8 +11,14 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
 import { Button } from "../components/ui/button";
+import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { SidebarInset } from "../components/ui/sidebar";
 import { isElectron } from "../env";
+import {
+  getForkUpdateRebuildButtonLabel,
+  isForkUpdateInProgress,
+} from "../components/forkUpdate.logic";
+import { useForkUpdateState } from "../state/forkUpdate";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
@@ -28,6 +34,37 @@ function RestoreDefaultsButton({ onRestored }: { onRestored: () => void }) {
     >
       <RotateCcwIcon className="mx-1 size-3.5" />
       Restore defaults
+    </Button>
+  );
+}
+
+function RebuildDesktopButton() {
+  const forkUpdateState = useForkUpdateState();
+  const inProgress = isForkUpdateInProgress(forkUpdateState?.status);
+  const label = getForkUpdateRebuildButtonLabel(forkUpdateState);
+
+  const handleRebuild = () => {
+    const bridge = window.desktopBridge;
+    if (!bridge) return;
+    void bridge.rebuildForkUpdate().catch((error: unknown) => {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: "Could not start rebuild",
+          description: error instanceof Error ? error.message : "An unexpected error occurred.",
+        }),
+      );
+    });
+  };
+
+  return (
+    <Button size="xs" variant="default" disabled={inProgress} onClick={handleRebuild}>
+      {inProgress ? (
+        <LoaderIcon className="mx-1 size-3.5 animate-spin" />
+      ) : (
+        <HammerIcon className="mx-1 size-3.5" />
+      )}
+      {label}
     </Button>
   );
 }
@@ -76,6 +113,7 @@ function SettingsContentLayout() {
               <span className="text-sm font-medium text-foreground">Settings</span>
               {showRestoreDefaults ? (
                 <div className="ms-auto flex items-center gap-2">
+                  {isElectron ? <RebuildDesktopButton /> : null}
                   <RestoreDefaultsButton onRestored={handleRestored} />
                 </div>
               ) : null}
@@ -95,6 +133,7 @@ function SettingsContentLayout() {
             </span>
             {showRestoreDefaults ? (
               <div className="ms-auto flex items-center gap-2">
+                <RebuildDesktopButton />
                 <RestoreDefaultsButton onRestored={handleRestored} />
               </div>
             ) : null}

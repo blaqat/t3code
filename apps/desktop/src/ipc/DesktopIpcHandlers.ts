@@ -31,6 +31,15 @@ import {
   setUpdateChannel,
 } from "./methods/updates.ts";
 import {
+  checkForkUpdate,
+  finalizeForkUpdate,
+  getForkUpdateDefaults,
+  getForkUpdateState,
+  rebuildForkUpdate,
+  startForkUpdate,
+  validateForkUpdateRepoRoot,
+} from "./methods/forkUpdate.ts";
+import {
   confirm,
   getAppBranding,
   getLocalEnvironmentBootstraps,
@@ -88,6 +97,13 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(downloadUpdate);
   yield* ipc.handle(installUpdate);
   yield* ipc.handle(checkForUpdate);
+  yield* ipc.handle(getForkUpdateState);
+  yield* ipc.handle(getForkUpdateDefaults);
+  yield* ipc.handle(validateForkUpdateRepoRoot);
+  yield* ipc.handle(checkForkUpdate);
+  yield* ipc.handle(startForkUpdate);
+  yield* ipc.handle(rebuildForkUpdate);
+  yield* ipc.handle(finalizeForkUpdate);
   for (const previewMethod of PreviewIpc.methods) {
     yield* ipc.handle(previewMethod);
   }

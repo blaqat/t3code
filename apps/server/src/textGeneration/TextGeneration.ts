@@ -67,6 +67,18 @@ export interface ThreadTitleGenerationResult {
   title: string;
 }
 
+export interface MergeConflictSummaryInput {
+  cwd: string;
+  conflictedFiles: ReadonlyArray<string>;
+  diffStat: string;
+  /** What model and provider to use for generation. */
+  modelSelection: ModelSelection;
+}
+
+export interface MergeConflictSummaryResult {
+  summary: string;
+}
+
 export interface TextGenerationService {
   generateCommitMessage(
     input: CommitMessageGenerationInput,
@@ -74,6 +86,7 @@ export interface TextGenerationService {
   generatePrContent(input: PrContentGenerationInput): Promise<PrContentGenerationResult>;
   generateBranchName(input: BranchNameGenerationInput): Promise<BranchNameGenerationResult>;
   generateThreadTitle(input: ThreadTitleGenerationInput): Promise<ThreadTitleGenerationResult>;
+  summarizeMergeConflicts(input: MergeConflictSummaryInput): Promise<MergeConflictSummaryResult>;
 }
 
 /**
@@ -109,6 +122,13 @@ export class TextGeneration extends Context.Service<
     readonly generateThreadTitle: (
       input: ThreadTitleGenerationInput,
     ) => Effect.Effect<ThreadTitleGenerationResult, TextGenerationError>;
+
+    /**
+     * Summarize merge conflicts from a failed git merge.
+     */
+    readonly summarizeMergeConflicts: (
+      input: MergeConflictSummaryInput,
+    ) => Effect.Effect<MergeConflictSummaryResult, TextGenerationError>;
   }
 >()("t3/textGeneration/TextGeneration") {}
 
@@ -119,7 +139,8 @@ type TextGenerationOp =
   | "generateCommitMessage"
   | "generatePrContent"
   | "generateBranchName"
-  | "generateThreadTitle";
+  | "generateThreadTitle"
+  | "summarizeMergeConflicts";
 
 const resolveInstance = (
   registry: ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
@@ -158,6 +179,10 @@ export const makeTextGenerationFromRegistry = (
     generateThreadTitle: (input) =>
       resolveInstance(registry, "generateThreadTitle", input.modelSelection.instanceId).pipe(
         Effect.flatMap((textGeneration) => textGeneration.generateThreadTitle(input)),
+      ),
+    summarizeMergeConflicts: (input) =>
+      resolveInstance(registry, "summarizeMergeConflicts", input.modelSelection.instanceId).pipe(
+        Effect.flatMap((textGeneration) => textGeneration.summarizeMergeConflicts(input)),
       ),
   });
 

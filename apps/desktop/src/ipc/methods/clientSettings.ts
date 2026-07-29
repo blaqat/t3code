@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import * as ForkUpdater from "../../updates/ForkUpdater.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
@@ -23,6 +24,13 @@ export const setClientSettings = DesktopIpc.makeIpcMethod({
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.clientSettings.set")(function* (settings) {
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
+    const previous = yield* clientSettings.get;
     yield* clientSettings.set(settings);
+    const previousRoot = Option.getOrNull(previous)?.forkUpdateRepoRoot ?? undefined;
+    const nextRoot = settings.forkUpdateRepoRoot ?? undefined;
+    if (previousRoot !== nextRoot) {
+      const forkUpdater = yield* ForkUpdater.ForkUpdater;
+      yield* forkUpdater.refreshRepoRoot;
+    }
   }),
 });

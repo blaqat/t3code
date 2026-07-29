@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
+  buildMergeConflictSummaryPrompt,
   buildPrContentPrompt,
   buildThreadTitlePrompt,
 } from "./TextGenerationPrompts.ts";
@@ -133,6 +134,24 @@ describe("buildThreadTitlePrompt", () => {
     expect(result.prompt).toContain("thread.png");
     expect(result.prompt).toContain("image/png");
     expect(result.prompt).toContain("67890 bytes");
+  });
+});
+
+describe("buildMergeConflictSummaryPrompt", () => {
+  it("includes conflicted files and diff stat in the prompt", () => {
+    const result = buildMergeConflictSummaryPrompt({
+      conflictedFiles: ["apps/web/src/App.tsx", "packages/contracts/src/rpc.ts"],
+      diffStat:
+        "apps/web/src/App.tsx | 12 +++++-------\n2 files changed, 6 insertions(+), 6 deletions(-)",
+    });
+
+    expect(result.prompt).toContain("Conflicted files:");
+    expect(result.prompt).toContain("- apps/web/src/App.tsx");
+    expect(result.prompt).toContain("- packages/contracts/src/rpc.ts");
+    expect(result.prompt).toContain("Diff stat:");
+    expect(result.prompt).toContain("2 files changed");
+    expect(result.prompt).toContain("Return a JSON object with key: summary.");
+    expect(result.prompt).toContain("1-3 plain-text sentences");
   });
 });
 

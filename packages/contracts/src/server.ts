@@ -418,6 +418,17 @@ export const ServerSignalProcessResult = Schema.Struct({
 });
 export type ServerSignalProcessResult = typeof ServerSignalProcessResult.Type;
 
+export const ServerSummarizeMergeConflictsInput = Schema.Struct({
+  conflictedFiles: Schema.Array(Schema.String),
+  diffStat: Schema.String,
+});
+export type ServerSummarizeMergeConflictsInput = typeof ServerSummarizeMergeConflictsInput.Type;
+
+export const ServerSummarizeMergeConflictsResult = Schema.Struct({
+  summary: Schema.String,
+});
+export type ServerSummarizeMergeConflictsResult = typeof ServerSummarizeMergeConflictsResult.Type;
+
 export const ServerConfig = Schema.Struct({
   environment: ExecutionEnvironmentDescriptor,
   auth: ServerAuthDescriptor,

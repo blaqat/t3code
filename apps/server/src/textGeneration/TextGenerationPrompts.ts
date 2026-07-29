@@ -187,6 +187,38 @@ export function buildBranchNamePrompt(input: BranchNamePromptInput) {
 }
 
 // ---------------------------------------------------------------------------
+// Merge conflict summary
+// ---------------------------------------------------------------------------
+
+export interface MergeConflictSummaryPromptInput {
+  conflictedFiles: ReadonlyArray<string>;
+  diffStat: string;
+}
+
+export function buildMergeConflictSummaryPrompt(input: MergeConflictSummaryPromptInput) {
+  const prompt = [
+    "You summarize git merge conflicts.",
+    "Return a JSON object with key: summary.",
+    "Rules:",
+    "- summary must be 1-3 plain-text sentences",
+    "- explain which files conflict and why the conflict likely happened (both sides changed the same files)",
+    "- no markdown, no bullet points, no code fences",
+    "",
+    "Conflicted files:",
+    limitSection(input.conflictedFiles.map((file) => `- ${file}`).join("\n"), 6_000),
+    "",
+    "Diff stat:",
+    limitSection(input.diffStat, 12_000),
+  ].join("\n");
+
+  const outputSchema = Schema.Struct({
+    summary: Schema.String,
+  });
+
+  return { prompt, outputSchema };
+}
+
+// ---------------------------------------------------------------------------
 // Thread title
 // ---------------------------------------------------------------------------
 

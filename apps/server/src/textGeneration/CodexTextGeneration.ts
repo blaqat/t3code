@@ -20,6 +20,7 @@ import * as TextGeneration from "./TextGeneration.ts";
 import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
+  buildMergeConflictSummaryPrompt,
   buildPrContentPrompt,
   buildThreadTitlePrompt,
 } from "./TextGenerationPrompts.ts";
@@ -98,7 +99,8 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       | "generateCommitMessage"
       | "generatePrContent"
       | "generateBranchName"
-      | "generateThreadTitle",
+      | "generateThreadTitle"
+      | "summarizeMergeConflicts",
     value: unknown,
   ): Effect.Effect<string, TextGenerationError> =>
     encodeJsonString(value).pipe(
@@ -159,7 +161,8 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       | "generateCommitMessage"
       | "generatePrContent"
       | "generateBranchName"
-      | "generateThreadTitle";
+      | "generateThreadTitle"
+      | "summarizeMergeConflicts";
     cwd: string;
     prompt: string;
     outputSchemaJson: S;
@@ -398,10 +401,31 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       } satisfies TextGeneration.ThreadTitleGenerationResult;
     });
 
+  const summarizeMergeConflicts: TextGeneration.TextGeneration["Service"]["summarizeMergeConflicts"] =
+    Effect.fn("CodexTextGeneration.summarizeMergeConflicts")(function* (input) {
+      const { prompt, outputSchema } = buildMergeConflictSummaryPrompt({
+        conflictedFiles: input.conflictedFiles,
+        diffStat: input.diffStat,
+      });
+
+      const generated = yield* runCodexJson({
+        operation: "summarizeMergeConflicts",
+        cwd: input.cwd,
+        prompt,
+        outputSchemaJson: outputSchema,
+        modelSelection: input.modelSelection,
+      });
+
+      return {
+        summary: generated.summary.trim(),
+      } satisfies TextGeneration.MergeConflictSummaryResult;
+    });
+
   return {
     generateCommitMessage,
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
+    summarizeMergeConflicts,
   } satisfies TextGeneration.TextGeneration["Service"];
 });

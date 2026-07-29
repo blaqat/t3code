@@ -31,6 +31,7 @@ const clientSettings: ClientSettings = {
   sidebarV2Enabled: false,
   timestampFormat: "24-hour",
   wordWrap: true,
+  forkUpdateRepoRoot: undefined,
 };
 
 const decodeClientSettingsJson = Schema.decodeEffect(Schema.fromJsonString(ClientSettingsSchema));

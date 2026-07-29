@@ -14,6 +14,7 @@ import * as TextGeneration from "./TextGeneration.ts";
 import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
+  buildMergeConflictSummaryPrompt,
   buildPrContentPrompt,
   buildThreadTitlePrompt,
 } from "./TextGenerationPrompts.ts";
@@ -54,7 +55,8 @@ export const makeCursorTextGeneration = Effect.fn("makeCursorTextGeneration")(fu
       | "generateCommitMessage"
       | "generatePrContent"
       | "generateBranchName"
-      | "generateThreadTitle";
+      | "generateThreadTitle"
+      | "summarizeMergeConflicts";
     cwd: string;
     prompt: string;
     outputSchemaJson: S;
@@ -255,10 +257,31 @@ export const makeCursorTextGeneration = Effect.fn("makeCursorTextGeneration")(fu
       } satisfies TextGeneration.ThreadTitleGenerationResult;
     });
 
+  const summarizeMergeConflicts: TextGeneration.TextGeneration["Service"]["summarizeMergeConflicts"] =
+    Effect.fn("CursorTextGeneration.summarizeMergeConflicts")(function* (input) {
+      const { prompt, outputSchema } = buildMergeConflictSummaryPrompt({
+        conflictedFiles: input.conflictedFiles,
+        diffStat: input.diffStat,
+      });
+
+      const generated = yield* runCursorJson({
+        operation: "summarizeMergeConflicts",
+        cwd: input.cwd,
+        prompt,
+        outputSchemaJson: outputSchema,
+        modelSelection: input.modelSelection,
+      });
+
+      return {
+        summary: generated.summary.trim(),
+      } satisfies TextGeneration.MergeConflictSummaryResult;
+    });
+
   return {
     generateCommitMessage,
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
+    summarizeMergeConflicts,
   } satisfies TextGeneration.TextGeneration["Service"];
 });

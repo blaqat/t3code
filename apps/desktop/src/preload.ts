@@ -146,6 +146,31 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.UPDATE_STATE_CHANNEL, wrappedListener);
     };
   },
+  getForkUpdateState: () => ipcRenderer.invoke(IpcChannels.FORK_UPDATE_GET_STATE_CHANNEL),
+  getForkUpdateDefaults: async () => {
+    const result = await ipcRenderer.invoke(IpcChannels.FORK_UPDATE_GET_DEFAULTS_CHANNEL);
+    if (typeof result !== "object" || result === null) {
+      return null;
+    }
+    return result as Awaited<ReturnType<DesktopBridge["getForkUpdateDefaults"]>>;
+  },
+  validateForkUpdateRepoRoot: (path) =>
+    ipcRenderer.invoke(IpcChannels.FORK_UPDATE_VALIDATE_REPO_ROOT_CHANNEL, path),
+  checkForkUpdate: () => ipcRenderer.invoke(IpcChannels.FORK_UPDATE_CHECK_CHANNEL),
+  startForkUpdate: () => ipcRenderer.invoke(IpcChannels.FORK_UPDATE_START_CHANNEL),
+  rebuildForkUpdate: () => ipcRenderer.invoke(IpcChannels.FORK_UPDATE_REBUILD_CHANNEL),
+  finalizeForkUpdate: () => ipcRenderer.invoke(IpcChannels.FORK_UPDATE_FINALIZE_CHANNEL),
+  onForkUpdateState: (listener) => {
+    const wrappedListener = (_event: Electron.IpcRendererEvent, state: unknown) => {
+      if (typeof state !== "object" || state === null) return;
+      listener(state as Parameters<typeof listener>[0]);
+    };
+
+    ipcRenderer.on(IpcChannels.FORK_UPDATE_STATE_CHANNEL, wrappedListener);
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.FORK_UPDATE_STATE_CHANNEL, wrappedListener);
+    };
+  },
   preview: {
     createTab: (tabId) => ipcRenderer.invoke(IpcChannels.PREVIEW_CREATE_TAB_CHANNEL, { tabId }),
     closeTab: (tabId) => ipcRenderer.invoke(IpcChannels.PREVIEW_CLOSE_TAB_CHANNEL, { tabId }),

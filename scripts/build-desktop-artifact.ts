@@ -566,6 +566,7 @@ interface StagePackageJson {
   readonly version: string;
   readonly buildVersion: string;
   readonly t3codeCommitHash: string;
+  readonly t3codeRepoRoot: string;
   readonly private: true;
   readonly packageManager: string;
   readonly description: string;
@@ -1758,6 +1759,7 @@ const buildDesktopArtifact = Effect.fn("buildDesktopArtifact")(function* (
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,
+    t3codeRepoRoot: repoRoot,
     private: true,
     packageManager: rootPackageJson.packageManager,
     description: "T3 Code desktop build",

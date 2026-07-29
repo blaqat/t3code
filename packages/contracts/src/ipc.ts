@@ -271,6 +271,61 @@ export const DesktopUpdateCheckResultSchema = Schema.Struct({
   state: DesktopUpdateStateSchema,
 });
 
+export type ForkUpdateStatus =
+  | "idle"
+  | "behind"
+  | "merging"
+  | "building"
+  | "awaiting-close"
+  | "error";
+
+export const ForkUpdateStatusSchema = Schema.Literals([
+  "idle",
+  "behind",
+  "merging",
+  "building",
+  "awaiting-close",
+  "error",
+]);
+
+export interface ForkUpdateState {
+  status: ForkUpdateStatus;
+  behindCount: number;
+  branch: string;
+  stageLabel?: string;
+  error?: string;
+  conflictedFiles?: ReadonlyArray<string>;
+}
+
+export const ForkUpdateStateSchema = Schema.Struct({
+  status: ForkUpdateStatusSchema,
+  behindCount: Schema.Number,
+  branch: Schema.String,
+  stageLabel: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.String),
+  conflictedFiles: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+export interface ForkUpdateRepoRootValidationResult {
+  valid: boolean;
+  resolvedRoot?: string;
+  error?: string;
+}
+
+export const ForkUpdateRepoRootValidationResultSchema = Schema.Struct({
+  valid: Schema.Boolean,
+  resolvedRoot: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.String),
+});
+
+export interface ForkUpdateDefaults {
+  embeddedRepoRoot: string | null;
+}
+
+export const ForkUpdateDefaultsSchema = Schema.Struct({
+  embeddedRepoRoot: Schema.NullOr(Schema.String),
+});
+
 // Stable id for the Windows-native primary backend. Desktop side wraps
 // this with a brand inside DesktopBackendManager; web side keeps it as
 // a plain string so the env-runtime can compare against it without
@@ -1014,6 +1069,14 @@ export interface DesktopBridge {
   downloadUpdate: () => Promise<DesktopUpdateActionResult>;
   installUpdate: () => Promise<DesktopUpdateActionResult>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
+  getForkUpdateState: () => Promise<ForkUpdateState>;
+  getForkUpdateDefaults: () => Promise<ForkUpdateDefaults | null>;
+  validateForkUpdateRepoRoot: (path: string) => Promise<ForkUpdateRepoRootValidationResult>;
+  checkForkUpdate: () => Promise<ForkUpdateState>;
+  startForkUpdate: () => Promise<ForkUpdateState>;
+  rebuildForkUpdate: () => Promise<ForkUpdateState>;
+  finalizeForkUpdate: () => Promise<ForkUpdateState>;
+  onForkUpdateState: (listener: (state: ForkUpdateState) => void) => () => void;
   /**
    * Desktop-only preview surface. Present iff the renderer is hosted by the
    * Electron desktop build; web builds have `preview === undefined`.

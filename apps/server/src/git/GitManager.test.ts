@@ -364,6 +364,8 @@ function createTextGeneration(
             }),
         ),
       ),
+    summarizeMergeConflicts: () =>
+      Effect.die("summarizeMergeConflicts stub not configured for this test"),
   };
 }
 
