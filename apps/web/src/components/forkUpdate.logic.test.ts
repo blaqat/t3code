@@ -3,9 +3,12 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import {
   formatForkUpdateProgressCaption,
+  FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE,
+  getForkUpdateBuildCompleteToast,
   getForkUpdateMergeFixUnavailableReason,
   getForkUpdatePillLabel,
   getForkUpdatePillTone,
+  getForkUpdatePillTooltip,
   getForkUpdateProgress,
   getForkUpdateRebuildButtonLabel,
   getForkUpdateRebuildSettledFailureToast,
@@ -202,7 +205,21 @@ describe("forkUpdate.logic", () => {
         behindCount: 0,
         branch: "main",
       }),
-    ).toBe("Click to install & restart");
+    ).toBe("Relaunch");
+    expect(
+      getForkUpdatePillTooltip({
+        status: "awaiting-close",
+        behindCount: 0,
+        branch: "main",
+      }),
+    ).toContain("relaunch");
+    expect(
+      getForkUpdateRebuildButtonLabel({
+        status: "awaiting-close",
+        behindCount: 0,
+        branch: "main",
+      }),
+    ).toBe("Relaunch");
     expect(
       getForkUpdateRebuildButtonLabel({
         status: "building",
@@ -218,6 +235,11 @@ describe("forkUpdate.logic", () => {
         stepLabel: "Merging upstream/main",
       }),
     ).toBe("Step 2 of 3");
+    expect(getForkUpdateBuildCompleteToast()).toEqual({
+      title: "Build complete",
+      description: "Click Relaunch to install and relaunch T3 Code.",
+    });
+    expect(FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE).toContain("relaunch");
   });
 
   it("describes Settings Rebuild settled failures for toasts", () => {

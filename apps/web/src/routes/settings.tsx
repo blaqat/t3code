@@ -1,4 +1,4 @@
-import { HammerIcon, LoaderIcon, RotateCcwIcon } from "lucide-react";
+import { CircleCheckIcon, HammerIcon, LoaderIcon, RotateCcwIcon } from "lucide-react";
 import {
   Outlet,
   createFileRoute,
@@ -15,6 +15,8 @@ import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { SidebarInset } from "../components/ui/sidebar";
 import { isElectron } from "../env";
 import {
+  FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE,
+  getForkUpdateBuildCompleteToast,
   getForkUpdateRebuildButtonLabel,
   getForkUpdateRebuildSettledFailureToast,
   isForkUpdateInProgress,
@@ -39,9 +41,14 @@ function RestoreDefaultsButton({ onRestored }: { onRestored: () => void }) {
   );
 }
 
+function unexpectedErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "An unexpected error occurred.";
+}
+
 function RebuildDesktopButton() {
   const forkUpdateState = useForkUpdateState();
   const [starting, setStarting] = useState(false);
+  const awaitingRelaunch = forkUpdateState?.status === "awaiting-close";
   const statusInProgress = isForkUpdateInProgress(forkUpdateState?.status);
   const inProgress = starting || statusInProgress;
   const label = starting
@@ -54,14 +61,40 @@ function RebuildDesktopButton() {
     }
   }, [statusInProgress]);
 
+  const promptFinalize = useCallback(() => {
+    const bridge = window.desktopBridge;
+    if (!bridge) return;
+    if (!window.confirm(FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE)) return;
+    void bridge.finalizeForkUpdate().catch((error: unknown) => {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: "Could not install update",
+          description: unexpectedErrorMessage(error),
+        }),
+      );
+    });
+  }, []);
+
   const handleRebuild = () => {
     const bridge = window.desktopBridge;
     if (!bridge || inProgress) return;
+    if (awaitingRelaunch) {
+      promptFinalize();
+      return;
+    }
     setStarting(true);
     void bridge
       .rebuildForkUpdate()
       .then((state) => {
         setStarting(false);
+        if (state.status === "awaiting-close") {
+          toastManager.add({
+            type: "success",
+            ...getForkUpdateBuildCompleteToast(),
+          });
+          return;
+        }
         const failure = getForkUpdateRebuildSettledFailureToast(state);
         if (failure === null) return;
         toastManager.add(
@@ -78,16 +111,28 @@ function RebuildDesktopButton() {
           stackedThreadToast({
             type: "error",
             title: "Could not start rebuild",
-            description: error instanceof Error ? error.message : "An unexpected error occurred.",
+            description: unexpectedErrorMessage(error),
           }),
         );
       });
   };
 
   return (
-    <Button size="xs" variant="default" disabled={inProgress} onClick={handleRebuild}>
+    <Button
+      size="xs"
+      variant="default"
+      className={
+        awaitingRelaunch
+          ? "bg-success/15 text-success hover:bg-success/22 hover:text-success"
+          : undefined
+      }
+      disabled={inProgress}
+      onClick={handleRebuild}
+    >
       {inProgress ? (
         <LoaderIcon className="mx-1 size-3.5 animate-spin" />
+      ) : awaitingRelaunch ? (
+        <CircleCheckIcon className="mx-1 size-3.5" />
       ) : (
         <HammerIcon className="mx-1 size-3.5" />
       )}

@@ -142,7 +142,7 @@ export function getForkUpdatePillLabel(state: ForkUpdateState): string {
     case "behind":
       return `Update available${state.behindCount > 0 ? ` (${state.behindCount})` : ""}`;
     case "awaiting-close":
-      return "Click to install & restart";
+      return "Relaunch";
     case "error":
       return "Update failed";
     default:
@@ -155,7 +155,7 @@ export function getForkUpdatePillTooltip(state: ForkUpdateState): string {
     case "behind":
       return `Merge ${state.behindCount} upstream commit${state.behindCount === 1 ? "" : "s"} into ${state.branch} and build an update`;
     case "awaiting-close":
-      return "Install the built update to /Applications/T3Code.app and close T3 Code";
+      return "Install the built update to /Applications/T3Code.app and relaunch";
     case "error":
       return "The fork update failed. Click to retry.";
     default:
@@ -163,7 +163,11 @@ export function getForkUpdatePillTooltip(state: ForkUpdateState): string {
   }
 }
 
+export const FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE =
+  "Update built. Save your work, then confirm to install it to /Applications/T3Code.app and relaunch T3 Code.";
+
 export function getForkUpdateRebuildButtonLabel(state: ForkUpdateState | null): string {
+  if (state?.status === "awaiting-close") return "Relaunch";
   if (!state || !isForkUpdateInProgress(state.status)) return "Rebuild";
   return state.stageLabel ?? (state.status === "merging" ? "Merging…" : "Building…");
 }
@@ -186,6 +190,14 @@ export function getForkUpdateRebuildSettledFailureToast(
     };
   }
   return null;
+}
+
+/** Toast when rebuild/update build lands on awaiting-close (green Relaunch). */
+export function getForkUpdateBuildCompleteToast(): { title: string; description: string } {
+  return {
+    title: "Build complete",
+    description: "Click Relaunch to install and relaunch T3 Code.",
+  };
 }
 
 export function formatForkUpdateProgressCaption(progress: ForkUpdateProgress): string {

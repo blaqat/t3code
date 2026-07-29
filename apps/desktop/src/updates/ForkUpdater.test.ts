@@ -146,6 +146,7 @@ function makeHarness(options: {
     setAboutPanelOptions: () => Effect.void,
     setAppUserModelId: () => Effect.void,
     requestSingleInstanceLock: Effect.succeed(true),
+    getAppMetrics: Effect.succeed([]),
     isDefaultProtocolClient: () => Effect.succeed(false),
     setAsDefaultProtocolClient: () => Effect.succeed(true),
     setDesktopName: () => Effect.void,
@@ -412,6 +413,11 @@ describe("ForkUpdater", () => {
 
           const rebuilt = yield* forkUpdater.rebuild;
           assert.equal(rebuilt.status, "awaiting-close");
+          assert.equal(harness.sentStates.at(-1)?.status, "awaiting-close");
+
+          // A later behind-check must not clear the sticky relaunch state.
+          const checked = yield* forkUpdater.check("test-after-rebuild");
+          assert.equal(checked.status, "awaiting-close");
           assert.equal(harness.sentStates.at(-1)?.status, "awaiting-close");
         }).pipe(Effect.provide(harness.layer));
       }),

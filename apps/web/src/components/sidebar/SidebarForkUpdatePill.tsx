@@ -12,6 +12,8 @@ import { summarizeMergeConflicts, useForkUpdateState } from "../../state/forkUpd
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   formatForkUpdateProgressCaption,
+  FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE,
+  getForkUpdateBuildCompleteToast,
   getForkUpdateMergeFixUnavailableReason,
   getForkUpdatePillLabel,
   getForkUpdatePillTone,
@@ -25,9 +27,6 @@ import {
 } from "../forkUpdate.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-
-const INSTALL_CONFIRMATION_MESSAGE =
-  "Update built. Save your work, then confirm to install it to /Applications/T3Code.app and close T3 Code.";
 
 const VISIBLE_STATUSES: ReadonlySet<ForkUpdateStatus> = new Set([
   "behind",
@@ -128,7 +127,7 @@ export function SidebarForkUpdatePill() {
   const promptFinalize = useCallback(() => {
     const bridge = window.desktopBridge;
     if (!bridge) return;
-    if (!window.confirm(INSTALL_CONFIRMATION_MESSAGE)) return;
+    if (!window.confirm(FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE)) return;
     void bridge.finalizeForkUpdate().catch((error: unknown) => {
       toastManager.add(
         stackedThreadToast({
@@ -172,8 +171,7 @@ export function SidebarForkUpdatePill() {
     if (status === "awaiting-close" && previousStatus === "building") {
       toastManager.add({
         type: "success",
-        title: "Build complete",
-        description: "Click the sidebar pill to install and restart.",
+        ...getForkUpdateBuildCompleteToast(),
       });
       return;
     }

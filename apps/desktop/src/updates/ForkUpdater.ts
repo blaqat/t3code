@@ -360,7 +360,14 @@ export const make = Effect.gen(function* () {
     }
 
     const state = yield* Ref.get(stateRef);
-    if (state.status === "merging" || state.status === "building") {
+    // Keep awaiting-close sticky until the user finalizes (install + relaunch).
+    // A post-build check used to overwrite it to idle/behind and snap Settings
+    // back to "Rebuild" with no green Relaunch affordance.
+    if (
+      state.status === "merging" ||
+      state.status === "building" ||
+      state.status === "awaiting-close"
+    ) {
       yield* logForkUpdaterInfo("skipping fork update check while update is active", {
         reason,
         status: state.status,
@@ -520,6 +527,55 @@ export const make = Effect.gen(function* () {
       : Option.some(`${releaseDir}/${newest.name}`);
   });
 
+  const scheduleInstallAndRelaunch = Effect.fn("desktop.forkUpdater.scheduleInstallAndRelaunch")(
+    function* (stagedAppPath: string) {
+      // Do not replace the live /Applications bundle under a running process —
+      // that races the embedded backend and surfaces Internal Server Error on
+      // GET /. Quit cleanly first; a detached helper waits for this PID, swaps
+      // the bundle, then opens the new app via Launch Services.
+      const tempDir = yield* fileSystem.makeTempDirectory({
+        prefix: "t3code-fork-update-relaunch-",
+      });
+      const scriptPath = `${tempDir}/install-and-relaunch.sh`;
+      const script = [
+        "#!/bin/sh",
+        "set -eu",
+        'pid="$1"',
+        'staged="$2"',
+        `dest="${INSTALLED_APP_PATH}"`,
+        'backup="$dest.previous"',
+        'while kill -0 "$pid" 2>/dev/null; do',
+        "  sleep 0.2",
+        "done",
+        "sleep 0.5",
+        'if [ -e "$dest" ]; then',
+        '  rm -rf "$backup"',
+        '  mv "$dest" "$backup"',
+        "fi",
+        'mv "$staged" "$dest"',
+        'open "$dest"',
+        'rm -rf "$backup" || true',
+        "",
+      ].join("\n");
+      yield* fileSystem.writeFileString(scriptPath, script);
+
+      yield* spawner
+        .spawn(
+          ChildProcess.make("/bin/sh", [scriptPath, String(process.pid), stagedAppPath], {
+            detached: true,
+            stdin: "ignore",
+            stdout: "ignore",
+            stderr: "ignore",
+          }),
+        )
+        .pipe(
+          Effect.flatMap((handle) => handle.unref),
+          Effect.asVoid,
+          Effect.scoped,
+        );
+    },
+  );
+
   const finalizeForkUpdate = Effect.gen(function* () {
     const repoRoot = yield* Ref.get(repoRootRef);
     if (Option.isNone(repoRoot)) {
@@ -566,32 +622,19 @@ export const make = Effect.gen(function* () {
       return yield* failFinalize(`No .app bundle found inside ${zipPath.value}.`);
     }
 
-    const destinationExists = yield* fileSystem
-      .exists(INSTALLED_APP_PATH)
+    const stagedAppPath = `${tempDir}/${appBundle}`;
+    const stagedExists = yield* fileSystem
+      .exists(stagedAppPath)
       .pipe(Effect.orElseSucceed(() => false));
-    if (destinationExists) {
-      yield* fileSystem
-        .rename(INSTALLED_APP_PATH, `${tempDir}/T3Code.app.backup`)
-        .pipe(Effect.catch(() => fileSystem.remove(INSTALLED_APP_PATH, { recursive: true })));
+    if (!stagedExists) {
+      return yield* failFinalize(`Staged app bundle missing at ${stagedAppPath}.`);
     }
 
-    const installed = yield* fileSystem.rename(`${tempDir}/${appBundle}`, INSTALLED_APP_PATH).pipe(
-      Effect.as(true),
-      Effect.orElseSucceed(() => false),
-    );
-    if (!installed) {
-      yield* fileSystem
-        .copy(`${tempDir}/${appBundle}`, INSTALLED_APP_PATH)
-        .pipe(Effect.andThen(fileSystem.remove(`${tempDir}/${appBundle}`, { recursive: true })));
-    }
-    const verifyInstalled = yield* fileSystem
-      .exists(INSTALLED_APP_PATH)
-      .pipe(Effect.orElseSucceed(() => false));
-    if (!verifyInstalled) {
-      return yield* failFinalize(`Failed to move the new bundle to ${INSTALLED_APP_PATH}.`);
-    }
-
-    yield* logForkUpdaterInfo("fork update installed; quitting app");
+    yield* scheduleInstallAndRelaunch(stagedAppPath);
+    yield* logForkUpdaterInfo("fork update install scheduled; quitting to relaunch", {
+      stagedAppPath,
+      destination: INSTALLED_APP_PATH,
+    });
     yield* electronApp.quit;
     return yield* Ref.get(stateRef);
   }).pipe(
