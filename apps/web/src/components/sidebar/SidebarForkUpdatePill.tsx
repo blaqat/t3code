@@ -180,6 +180,13 @@ export function SidebarForkUpdatePill() {
 
     if (status !== "error") return;
 
+    // Settings → Rebuild settles the IPC call and toasts terminal failures there.
+    // Skip a duplicate toast for rebuild-only failures (no merge phase). Still
+    // toast finalize failures (awaiting-close → error) and merge-path errors.
+    if (!includesMergePhaseRef.current && previousStatus !== "awaiting-close") {
+      return;
+    }
+
     const conflictedFiles = state.conflictedFiles;
     if (conflictedFiles !== undefined && conflictedFiles.length > 0) {
       void (async () => {

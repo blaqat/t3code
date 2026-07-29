@@ -151,6 +151,7 @@ function makeHarness(options: {
     setDesktopName: () => Effect.void,
     setDockIcon: () => Effect.void,
     appendCommandLineSwitch: () => Effect.void,
+    onBeforeQuitForUpdate: () => Effect.void,
     on: () => Effect.void,
   } satisfies ElectronApp.ElectronApp["Service"]);
 
@@ -375,11 +376,73 @@ describe("ForkUpdater", () => {
           assert.equal(harness.quitCount(), 0);
 
           const rebuilt = yield* forkUpdater.rebuild;
-          assert.equal(rebuilt.status, "idle");
+          assert.equal(rebuilt.status, "error");
+          assert.include(rebuilt.error ?? "", "repo root");
+          assert.equal(harness.sentStates.at(-1)?.status, "error");
           assert.equal(harness.quitCount(), 0);
         }).pipe(Effect.provide(harness.layer));
 
         yield* fileSystem.remove(nonGitDir, { recursive: true }).pipe(Effect.ignore);
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("rebuilds via checkout-local node_modules/.bin/vp", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fixture = yield* makeForkFixture;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const binDir = path.join(fixture.workDir, "node_modules", ".bin");
+        yield* fileSystem.makeDirectory(binDir, { recursive: true });
+        const localVp = path.join(binDir, "vp");
+        // Minimal shim: succeed for the rebuild spawn without running a real build.
+        yield* fileSystem.writeFileString(
+          localVp,
+          `#!/bin/sh\nprintf 'stub-vp %s\\n' "$*" >&2\nexit 0\n`,
+        );
+        yield* Effect.promise(() =>
+          import("node:fs/promises").then((fs) => fs.chmod(localVp, 0o755)),
+        );
+
+        const harness = makeHarness({ repoRoot: fixture.workDir });
+        yield* Effect.gen(function* () {
+          const forkUpdater = yield* ForkUpdater.ForkUpdater;
+          yield* forkUpdater.configure;
+
+          const rebuilt = yield* forkUpdater.rebuild;
+          assert.equal(rebuilt.status, "awaiting-close");
+          assert.equal(harness.sentStates.at(-1)?.status, "awaiting-close");
+        }).pipe(Effect.provide(harness.layer));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("reports a clear error when vp is missing from the checkout and PATH", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fixture = yield* makeForkFixture;
+        const harness = makeHarness({ repoRoot: fixture.workDir });
+        yield* Effect.gen(function* () {
+          const forkUpdater = yield* ForkUpdater.ForkUpdater;
+          yield* forkUpdater.configure;
+
+          // Ensure PATH cannot accidentally resolve a global vp during the test.
+          const previousPath = process.env.PATH;
+          process.env.PATH = "/usr/bin:/bin";
+          try {
+            const rebuilt = yield* forkUpdater.rebuild;
+            assert.equal(rebuilt.status, "error");
+            assert.include(rebuilt.error ?? "", "Could not find `vp`");
+            assert.include(rebuilt.error ?? "", "node_modules/.bin");
+          } finally {
+            if (previousPath === undefined) {
+              delete process.env.PATH;
+            } else {
+              process.env.PATH = previousPath;
+            }
+          }
+        }).pipe(Effect.provide(harness.layer));
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
   );

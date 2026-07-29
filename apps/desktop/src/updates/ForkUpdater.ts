@@ -1,5 +1,5 @@
 import { type ForkUpdateState } from "@t3tools/contracts";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { mergePathValues, resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -223,6 +223,69 @@ export const make = Effect.gen(function* () {
       result.exitCode === 0 && result.stdout.trim().length > 0 ? result.stdout.trim() : fallback,
     );
 
+  const NO_REPO_ROOT_REBUILD_ERROR =
+    "No fork checkout is configured. Set the repo root in Settings → General, then try Rebuild again.";
+
+  const BUILD_SCRIPT_ARGS = ["run", "dist:desktop:artifact"] as const;
+
+  // Packaged Electron rarely has `vp` on PATH. Prefer the checkout-local shim and
+  // always put node_modules/.bin first so nested `vp` calls from the artifact
+  // script keep working.
+  const resolveDesktopBuildSpawn = Effect.fn("desktop.forkUpdater.resolveBuildSpawn")(function* (
+    repoRoot: string,
+  ) {
+    const binDir = environment.path.join(repoRoot, "node_modules", ".bin");
+    const localCandidates =
+      environment.platform === "win32"
+        ? [
+            environment.path.join(binDir, "vp.cmd"),
+            environment.path.join(binDir, "vp.exe"),
+            environment.path.join(binDir, "vp"),
+          ]
+        : [environment.path.join(binDir, "vp")];
+
+    let resolvedCommand = Option.none<string>();
+    for (const candidate of localCandidates) {
+      const exists = yield* fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false));
+      if (exists) {
+        resolvedCommand = Option.some(candidate);
+        break;
+      }
+    }
+
+    if (Option.isNone(resolvedCommand)) {
+      resolvedCommand = yield* resolveCommandPath("vp").pipe(Effect.option);
+    }
+
+    if (Option.isNone(resolvedCommand)) {
+      return Option.none<{
+        command: string;
+        args: string[];
+        shell: boolean;
+        path: string;
+      }>();
+    }
+
+    const command = resolvedCommand.value;
+    const pathWithLocalBin =
+      mergePathValues(binDir, process.env.PATH ?? process.env.Path, environment.platform) ?? binDir;
+    const spawn = yield* resolveSpawnCommand(command, [...BUILD_SCRIPT_ARGS], {
+      env: { ...process.env, PATH: pathWithLocalBin },
+    }).pipe(
+      Effect.orElseSucceed(() => ({
+        command,
+        args: [...BUILD_SCRIPT_ARGS],
+        shell: false,
+      })),
+    );
+    return Option.some({
+      command: spawn.command,
+      args: spawn.args,
+      shell: spawn.shell,
+      path: pathWithLocalBin,
+    });
+  });
+
   const runDesktopArtifactBuild = Effect.fn("desktop.forkUpdater.build")(function* (
     repoRoot: string,
     branch: string,
@@ -233,22 +296,36 @@ export const make = Effect.gen(function* () {
       branch,
       stageLabel: "Building desktop app",
     });
-    const buildSpawn = yield* resolveSpawnCommand("vp", ["run", "dist:desktop:artifact"]).pipe(
-      Effect.orElseSucceed(() => ({
-        command: "vp",
-        args: ["run", "dist:desktop:artifact"],
-        shell: false,
-      })),
-    );
+    // Let the renderer paint Building… before a fast spawn failure collapses to error.
+    yield* Effect.yieldNow;
+
+    const buildSpawn = yield* resolveDesktopBuildSpawn(repoRoot);
+    if (Option.isNone(buildSpawn)) {
+      const binDir = environment.path.join(repoRoot, "node_modules", ".bin");
+      const error =
+        `Could not find \`vp\` in ${binDir} or on PATH.\n` +
+        `Run \`vp i\` in the fork checkout so node_modules/.bin/vp exists, then try Rebuild again.`;
+      yield* setState({ status: "error", behindCount: 0, branch, error });
+      yield* logForkUpdaterError("fork update build failed; vp not found", { repoRoot, binDir });
+      return yield* Ref.get(stateRef);
+    }
+
+    yield* logForkUpdaterInfo("fork update build starting", {
+      command: buildSpawn.value.command,
+      repoRoot,
+    });
     // The desktop artifact build routinely takes 15+ minutes; no timeout is
     // applied and output is collected as a bounded tail.
     const build = yield* run({
-      command: buildSpawn.command,
-      args: buildSpawn.args,
+      command: buildSpawn.value.command,
+      args: buildSpawn.value.args,
       cwd: repoRoot,
-      env: { T3CODE_DESKTOP_TARGET: "zip" },
+      env: {
+        T3CODE_DESKTOP_TARGET: "zip",
+        PATH: buildSpawn.value.path,
+      },
       extendEnv: true,
-      shell: buildSpawn.shell,
+      shell: buildSpawn.value.shell,
       tailLimit: 8_192,
     });
     if (build.exitCode !== 0) {
@@ -262,7 +339,11 @@ export const make = Effect.gen(function* () {
             ? `Desktop app build failed (exit code ${build.exitCode}).\n\n${tail}`
             : `Desktop app build failed (exit code ${build.exitCode}).`,
       });
-      yield* logForkUpdaterError("fork update build failed", { exitCode: build.exitCode });
+      yield* logForkUpdaterError("fork update build failed", {
+        exitCode: build.exitCode,
+        command: buildSpawn.value.command,
+        ...(tail.length > 0 ? { output: tail } : {}),
+      });
       return yield* Ref.get(stateRef);
     }
 
@@ -391,6 +472,13 @@ export const make = Effect.gen(function* () {
   const rebuildForkUpdate = Effect.gen(function* () {
     const repoRoot = yield* Ref.get(repoRootRef);
     if (Option.isNone(repoRoot)) {
+      yield* setState({
+        status: "error",
+        behindCount: 0,
+        branch: "",
+        error: NO_REPO_ROOT_REBUILD_ERROR,
+      });
+      yield* logForkUpdaterWarning("fork update rebuild skipped; no repo root");
       return yield* Ref.get(stateRef);
     }
     const root = repoRoot.value;
@@ -401,6 +489,7 @@ export const make = Effect.gen(function* () {
     }
 
     const branch = state.branch.length > 0 ? state.branch : yield* currentBranch(root, "");
+    yield* logForkUpdaterInfo("fork update rebuild started", { branch, repoRoot: root });
     return yield* runDesktopArtifactBuild(root, branch);
   }).pipe(Effect.withSpan("desktop.forkUpdater.rebuild"));
 

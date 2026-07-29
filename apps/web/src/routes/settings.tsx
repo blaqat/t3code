@@ -16,6 +16,7 @@ import { SidebarInset } from "../components/ui/sidebar";
 import { isElectron } from "../env";
 import {
   getForkUpdateRebuildButtonLabel,
+  getForkUpdateRebuildSettledFailureToast,
   isForkUpdateInProgress,
 } from "../components/forkUpdate.logic";
 import { useForkUpdateState } from "../state/forkUpdate";
@@ -40,21 +41,47 @@ function RestoreDefaultsButton({ onRestored }: { onRestored: () => void }) {
 
 function RebuildDesktopButton() {
   const forkUpdateState = useForkUpdateState();
-  const inProgress = isForkUpdateInProgress(forkUpdateState?.status);
-  const label = getForkUpdateRebuildButtonLabel(forkUpdateState);
+  const [starting, setStarting] = useState(false);
+  const statusInProgress = isForkUpdateInProgress(forkUpdateState?.status);
+  const inProgress = starting || statusInProgress;
+  const label = starting
+    ? (forkUpdateState?.stageLabel ?? "Building…")
+    : getForkUpdateRebuildButtonLabel(forkUpdateState);
+
+  useEffect(() => {
+    if (statusInProgress) {
+      setStarting(false);
+    }
+  }, [statusInProgress]);
 
   const handleRebuild = () => {
     const bridge = window.desktopBridge;
-    if (!bridge) return;
-    void bridge.rebuildForkUpdate().catch((error: unknown) => {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Could not start rebuild",
-          description: error instanceof Error ? error.message : "An unexpected error occurred.",
-        }),
-      );
-    });
+    if (!bridge || inProgress) return;
+    setStarting(true);
+    void bridge
+      .rebuildForkUpdate()
+      .then((state) => {
+        setStarting(false);
+        const failure = getForkUpdateRebuildSettledFailureToast(state);
+        if (failure === null) return;
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: failure.title,
+            description: failure.description,
+          }),
+        );
+      })
+      .catch((error: unknown) => {
+        setStarting(false);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: "Could not start rebuild",
+            description: error instanceof Error ? error.message : "An unexpected error occurred.",
+          }),
+        );
+      });
   };
 
   return (

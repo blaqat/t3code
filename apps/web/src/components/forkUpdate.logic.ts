@@ -168,6 +168,26 @@ export function getForkUpdateRebuildButtonLabel(state: ForkUpdateState | null): 
   return state.stageLabel ?? (state.status === "merging" ? "Merging…" : "Building…");
 }
 
+/** Toast payload when Settings Rebuild settles without success. Null for in-progress / success. */
+export function getForkUpdateRebuildSettledFailureToast(
+  state: ForkUpdateState,
+): { title: string; description: string } | null {
+  if (state.status === "error") {
+    return {
+      title: "Rebuild failed",
+      description: state.error?.trim() || "An unexpected error occurred.",
+    };
+  }
+  if (state.status === "idle" || state.status === "behind") {
+    return {
+      title: "Could not start rebuild",
+      description:
+        "No fork checkout is configured. Set the repo root in Settings → General, then try again.",
+    };
+  }
+  return null;
+}
+
 export function formatForkUpdateProgressCaption(progress: ForkUpdateProgress): string {
   return `Step ${progress.currentStep} of ${progress.totalSteps}`;
 }

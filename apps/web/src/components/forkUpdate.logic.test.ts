@@ -8,6 +8,7 @@ import {
   getForkUpdatePillTone,
   getForkUpdateProgress,
   getForkUpdateRebuildButtonLabel,
+  getForkUpdateRebuildSettledFailureToast,
   isForkUpdateClassicMergeConflict,
   isForkUpdateDirtyTreeMergeRefusal,
   isForkUpdateInProgress,
@@ -217,5 +218,45 @@ describe("forkUpdate.logic", () => {
         stepLabel: "Merging upstream/main",
       }),
     ).toBe("Step 2 of 3");
+  });
+
+  it("describes Settings Rebuild settled failures for toasts", () => {
+    expect(
+      getForkUpdateRebuildSettledFailureToast({
+        status: "error",
+        behindCount: 0,
+        branch: "main",
+        error: "Desktop app build failed (exit code -1).",
+      }),
+    ).toEqual({
+      title: "Rebuild failed",
+      description: "Desktop app build failed (exit code -1).",
+    });
+    expect(
+      getForkUpdateRebuildSettledFailureToast({
+        status: "idle",
+        behindCount: 0,
+        branch: "",
+      }),
+    ).toEqual({
+      title: "Could not start rebuild",
+      description:
+        "No fork checkout is configured. Set the repo root in Settings → General, then try again.",
+    });
+    expect(
+      getForkUpdateRebuildSettledFailureToast({
+        status: "awaiting-close",
+        behindCount: 0,
+        branch: "main",
+      }),
+    ).toBeNull();
+    expect(
+      getForkUpdateRebuildSettledFailureToast({
+        status: "building",
+        behindCount: 0,
+        branch: "main",
+        stageLabel: "Building desktop app",
+      }),
+    ).toBeNull();
   });
 });
