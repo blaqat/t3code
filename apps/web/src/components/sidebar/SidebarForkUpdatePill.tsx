@@ -1,28 +1,27 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { ForkUpdateState, ForkUpdateStatus } from "@t3tools/contracts";
-import {
-  CircleCheckIcon,
-  DownloadIcon,
-  LoaderIcon,
-  RotateCwIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react";
+import { CircleCheckIcon, DownloadIcon, LoaderIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isElectron } from "../../env";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { summarizeMergeConflicts, useForkUpdateState } from "../../state/forkUpdate";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   formatForkUpdateProgressCaption,
+  getForkUpdateMergeFixUnavailableReason,
   getForkUpdatePillLabel,
   getForkUpdatePillTone,
   getForkUpdatePillTooltip,
   getForkUpdateProgress,
+  isForkUpdateClassicMergeConflict,
+  isForkUpdateDirtyTreeMergeRefusal,
   isForkUpdateInProgress,
+  isForkUpdateMergeFixable,
+  resolveForkUpdateMergeFixProject,
 } from "../forkUpdate.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -55,16 +54,33 @@ export function buildForkMergeConflictTaskPrompt(
   state: Pick<ForkUpdateState, "branch" | "conflictedFiles" | "error">,
 ): string {
   const conflictedFiles = state.conflictedFiles ?? [];
-  const fileList =
-    conflictedFiles.length > 0
-      ? conflictedFiles.map((file) => `- ${file}`).join("\n")
-      : "- The updater could not identify individual conflicted files.";
   const conflictDetails = state.error?.trim();
+  const branchSuffix = state.branch ? ` (\`${state.branch}\`)` : "";
+
+  if (isForkUpdateDirtyTreeMergeRefusal({ status: "error", ...state })) {
+    return [
+      `Unblock merging \`upstream/main\` into the current branch${branchSuffix}.`,
+      "",
+      "The desktop fork updater could not start `git merge upstream/main --no-edit` because the working tree has local changes that would be overwritten. No merge was started, so there is nothing to abort.",
+      "Commit, stash, or otherwise reconcile those local changes while preserving intended work, then re-attempt merging `upstream/main` and run focused verification. Do not only describe the resolution.",
+      ...(conflictDetails ? ["", "Fork updater details:", conflictDetails] : []),
+    ].join("\n");
+  }
+
+  if (conflictedFiles.length === 0) {
+    return [
+      `Resolve the failed merge of \`upstream/main\` into the current branch${branchSuffix}.`,
+      "",
+      "The desktop fork updater attempted `git merge upstream/main --no-edit` and it failed. If a merge had started, it was aborted so the checkout should not be left mid-merge.",
+      "Inspect the updater details, reconcile the checkout with `upstream/main` while preserving intended local changes, and run focused verification. Do not only describe the resolution.",
+      ...(conflictDetails ? ["", "Fork updater details:", conflictDetails] : []),
+    ].join("\n");
+  }
+
+  const fileList = conflictedFiles.map((file) => `- ${file}`).join("\n");
 
   return [
-    `Resolve the aborted merge of \`upstream/main\` into the current branch${
-      state.branch ? ` (\`${state.branch}\`)` : ""
-    }.`,
+    `Resolve the aborted merge of \`upstream/main\` into the current branch${branchSuffix}.`,
     "",
     "The desktop fork updater attempted `git merge upstream/main --no-edit`, detected conflicts, and then ran `git merge --abort`. The checkout should not be left mid-merge.",
     "Re-attempt or otherwise reconcile `upstream/main` into the current branch, resolve the conflicts while preserving intended local changes, and run focused verification. Do not only describe the resolution.",
@@ -82,6 +98,7 @@ export function SidebarForkUpdatePill() {
   const environmentId = usePrimaryEnvironmentId();
   const projects = useProjects();
   const serverConfigs = useServerConfigs();
+  const forkUpdateRepoRoot = useClientSettings((settings) => settings.forkUpdateRepoRoot);
   const handleNewThread = useNewThreadHandler();
   const summarize = useAtomCommand(summarizeMergeConflicts, { reportFailure: false });
   const [dismissed, setDismissed] = useState(false);
@@ -91,17 +108,22 @@ export function SidebarForkUpdatePill() {
   const status = state?.status ?? null;
   const visible = isElectron && status !== null && VISIBLE_STATUSES.has(status) && !dismissed;
   const inProgress = isForkUpdateInProgress(status);
-  const mergeConflict = status === "error" && (state?.conflictedFiles?.length ?? 0) > 0;
-  const tone = status === null ? "primary" : getForkUpdatePillTone(status, mergeConflict);
+  const mergeFixable = isForkUpdateMergeFixable(state);
+  const classicMergeConflict = isForkUpdateClassicMergeConflict(state);
+  const tone = status === null ? "primary" : getForkUpdatePillTone(status, classicMergeConflict);
   const relevantProject = useMemo(() => {
-    if (environmentId === null) return null;
-    const cwd = serverConfigs.get(environmentId)?.cwd;
-    return (
-      projects.find(
-        (project) => project.environmentId === environmentId && project.workspaceRoot === cwd,
-      ) ?? null
-    );
-  }, [environmentId, projects, serverConfigs]);
+    const serverCwd = environmentId === null ? undefined : serverConfigs.get(environmentId)?.cwd;
+    return resolveForkUpdateMergeFixProject({
+      projects,
+      environmentId,
+      serverCwd,
+      forkUpdateRepoRoot,
+    });
+  }, [environmentId, forkUpdateRepoRoot, projects, serverConfigs]);
+  const mergeFixUnavailableReason = getForkUpdateMergeFixUnavailableReason({
+    environmentId,
+    project: relevantProject,
+  });
 
   const promptFinalize = useCallback(() => {
     const bridge = window.desktopBridge;
@@ -217,17 +239,19 @@ export function SidebarForkUpdatePill() {
   }, [promptFinalize, state]);
 
   const handleStartMergeConflictTask = useCallback(() => {
-    if (environmentId === null || relevantProject === null || state === null) {
+    if (relevantProject === null || state === null) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: "Could not open merge-fix task",
-          description: "The local T3 Code project for this checkout is unavailable.",
+          description:
+            mergeFixUnavailableReason ??
+            "The local T3 Code project for this checkout is unavailable.",
         }),
       );
       return;
     }
-    void handleNewThread(scopeProjectRef(environmentId, relevantProject.id), {
+    void handleNewThread(scopeProjectRef(relevantProject.environmentId, relevantProject.id), {
       forceNew: true,
       prompt: buildForkMergeConflictTaskPrompt(state),
     }).catch((error: unknown) => {
@@ -239,7 +263,7 @@ export function SidebarForkUpdatePill() {
         }),
       );
     });
-  }, [environmentId, handleNewThread, relevantProject, state]);
+  }, [handleNewThread, mergeFixUnavailableReason, relevantProject, state]);
 
   if (!visible || state === null || status === null) return null;
 
@@ -251,7 +275,7 @@ export function SidebarForkUpdatePill() {
     <div
       className={`group/fork-update relative flex w-full items-center rounded-lg text-xs font-medium ${
         FORK_UPDATE_PILL_STYLES[tone]
-      } ${mergeConflict ? "flex-col py-1" : inProgress ? "min-h-8" : "h-7"}${inProgress ? " cursor-wait" : ""}`}
+      } ${mergeFixable ? "flex-col py-1" : inProgress ? "min-h-8" : "h-7"}${inProgress ? " cursor-wait" : ""}`}
     >
       {inProgress ? (
         <div
@@ -263,7 +287,7 @@ export function SidebarForkUpdatePill() {
       ) : null}
       <div className="pointer-events-none absolute inset-0 rounded-lg transition-colors" />
       <div
-        className={`relative flex w-full items-center ${mergeConflict ? "h-7" : inProgress ? "min-h-8" : "h-full"}`}
+        className={`relative flex w-full items-center ${mergeFixable ? "h-7" : inProgress ? "min-h-8" : "h-full"}`}
       >
         <Tooltip>
           <TooltipTrigger
@@ -329,17 +353,13 @@ export function SidebarForkUpdatePill() {
           </Tooltip>
         )}
       </div>
-      {mergeConflict ? (
+      {mergeFixable ? (
         <button
           type="button"
           className="relative mx-1 mt-1 h-7 w-[calc(100%-0.5rem)] rounded-md bg-blue-600 px-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-500 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-60"
           disabled={relevantProject === null}
           onClick={handleStartMergeConflictTask}
-          title={
-            relevantProject === null
-              ? "The local T3 Code project for this checkout is unavailable."
-              : "Open a new draft with the merge-conflict task prefilled"
-          }
+          title={mergeFixUnavailableReason ?? "Open a new draft with the merge-fix task prefilled"}
         >
           Start task to fix merge
         </button>

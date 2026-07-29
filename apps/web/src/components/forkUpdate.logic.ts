@@ -1,8 +1,11 @@
-import type { ForkUpdateState, ForkUpdateStatus } from "@t3tools/contracts";
+import type { EnvironmentId, ForkUpdateState, ForkUpdateStatus } from "@t3tools/contracts";
 
 export type ForkUpdatePillTone = "primary" | "success" | "error";
 
 const MERGE_STAGE_PREFIXES = ["Fetching upstream", "Merging upstream/main"] as const;
+
+const DIRTY_TREE_MERGE_REFUSAL_RE =
+  /would be overwritten by merge|commit your changes or stash them before you merge/i;
 
 export function isForkUpdateInProgress(status: ForkUpdateStatus | null | undefined): boolean {
   return status === "merging" || status === "building";
@@ -15,6 +18,93 @@ export function getForkUpdatePillTone(
   if (mergeConflict || status === "error") return "error";
   if (status === "awaiting-close") return "success";
   return "primary";
+}
+
+/** Classic conflict: merge started and left unmerged paths (then aborted). */
+export function isForkUpdateClassicMergeConflict(
+  state: Pick<ForkUpdateState, "status" | "conflictedFiles"> | null | undefined,
+): boolean {
+  return state?.status === "error" && (state.conflictedFiles?.length ?? 0) > 0;
+}
+
+/**
+ * Merge failure that an agent can help fix: classic conflicts, dirty-tree
+ * refusal (no conflictedFiles), or other aborted merge of upstream/main.
+ * Excludes fetch/build failures.
+ */
+export function isForkUpdateMergeFixable(
+  state: Pick<ForkUpdateState, "status" | "conflictedFiles" | "error"> | null | undefined,
+): boolean {
+  if (state?.status !== "error") return false;
+  if (isForkUpdateClassicMergeConflict(state)) return true;
+  const error = state.error ?? "";
+  if (error.includes("Merging upstream/main failed")) return true;
+  if (error.includes("Merging upstream/main produced conflicts")) return true;
+  return DIRTY_TREE_MERGE_REFUSAL_RE.test(error);
+}
+
+export function isForkUpdateDirtyTreeMergeRefusal(
+  state: Pick<ForkUpdateState, "status" | "conflictedFiles" | "error"> | null | undefined,
+): boolean {
+  if (state?.status !== "error") return false;
+  if (isForkUpdateClassicMergeConflict(state)) return false;
+  return DIRTY_TREE_MERGE_REFUSAL_RE.test(state.error ?? "");
+}
+
+function normalizePathForCompare(path: string): string {
+  return path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+}
+
+export interface ForkUpdateMergeFixProjectCandidate {
+  readonly id: string;
+  readonly environmentId: EnvironmentId;
+  readonly workspaceRoot: string;
+}
+
+/**
+ * Prefer the fork-update checkout / server cwd project, then any project on the
+ * primary environment, then any available project.
+ */
+export function resolveForkUpdateMergeFixProject<
+  T extends ForkUpdateMergeFixProjectCandidate,
+>(options: {
+  readonly projects: ReadonlyArray<T>;
+  readonly environmentId: EnvironmentId | null;
+  readonly serverCwd: string | null | undefined;
+  readonly forkUpdateRepoRoot: string | null | undefined;
+}): T | null {
+  const { projects, environmentId, serverCwd, forkUpdateRepoRoot } = options;
+  if (projects.length === 0) return null;
+
+  const preferredRoots = [forkUpdateRepoRoot, serverCwd]
+    .filter((path): path is string => typeof path === "string" && path.trim().length > 0)
+    .map((path) => normalizePathForCompare(path));
+
+  const envProjects =
+    environmentId === null
+      ? projects
+      : projects.filter((project) => project.environmentId === environmentId);
+  const searchPool = envProjects.length > 0 ? envProjects : projects;
+
+  for (const root of preferredRoots) {
+    const match = searchPool.find(
+      (project) => normalizePathForCompare(project.workspaceRoot) === root,
+    );
+    if (match) return match;
+  }
+
+  return searchPool[0] ?? null;
+}
+
+export function getForkUpdateMergeFixUnavailableReason(options: {
+  readonly environmentId: EnvironmentId | null;
+  readonly project: ForkUpdateMergeFixProjectCandidate | null;
+}): string | null {
+  if (options.project !== null) return null;
+  if (options.environmentId === null) {
+    return "No connected environment is available to open a merge-fix task.";
+  }
+  return "No T3 Code project is available to open a merge-fix task.";
 }
 
 export interface ForkUpdateProgress {

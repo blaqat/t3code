@@ -23,4 +23,23 @@ describe("buildForkMergeConflictTaskPrompt", () => {
     expect(prompt).toContain("- packages/contracts/src/rpc.ts");
     expect(prompt).toContain("apps/web/src/App.tsx          | 12 ++++++------");
   });
+
+  it("explains dirty-tree merge refusal without pretending conflicts were aborted", () => {
+    const prompt = buildForkMergeConflictTaskPrompt({
+      branch: "feat/local",
+      error: [
+        "Merging upstream/main failed.",
+        "",
+        "error: Your local changes to the following files would be overwritten by merge:",
+        "\tapps/web/src/App.tsx",
+        "Please commit your changes or stash them before you merge.",
+      ].join("\n"),
+    });
+
+    expect(prompt).toContain("Unblock merging `upstream/main`");
+    expect(prompt).toContain("`feat/local`");
+    expect(prompt).toContain("working tree has local changes");
+    expect(prompt).not.toContain("`git merge --abort`");
+    expect(prompt).toContain("would be overwritten by merge");
+  });
 });

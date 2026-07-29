@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 import {
   formatForkUpdateProgressCaption,
+  getForkUpdateMergeFixUnavailableReason,
   getForkUpdatePillLabel,
   getForkUpdatePillTone,
   getForkUpdateProgress,
   getForkUpdateRebuildButtonLabel,
+  isForkUpdateClassicMergeConflict,
+  isForkUpdateDirtyTreeMergeRefusal,
   isForkUpdateInProgress,
+  isForkUpdateMergeFixable,
+  resolveForkUpdateMergeFixProject,
 } from "./forkUpdate.logic";
+
+const ENV_A = "env-a" as EnvironmentId;
+const ENV_B = "env-b" as EnvironmentId;
 
 describe("forkUpdate.logic", () => {
   it("detects in-progress statuses", () => {
@@ -21,6 +30,142 @@ describe("forkUpdate.logic", () => {
     expect(getForkUpdatePillTone("error", false)).toBe("error");
     expect(getForkUpdatePillTone("error", true)).toBe("error");
     expect(getForkUpdatePillTone("building", false)).toBe("primary");
+  });
+
+  it("treats classic conflicts and dirty-tree refusals as merge-fixable", () => {
+    expect(
+      isForkUpdateClassicMergeConflict({
+        status: "error",
+        conflictedFiles: ["app.txt"],
+      }),
+    ).toBe(true);
+    expect(
+      isForkUpdateMergeFixable({
+        status: "error",
+        conflictedFiles: ["app.txt"],
+      }),
+    ).toBe(true);
+    expect(
+      isForkUpdateMergeFixable({
+        status: "error",
+        error: [
+          "Merging upstream/main failed.",
+          "",
+          "error: Your local changes to the following files would be overwritten by merge:",
+          "\tapp.txt",
+          "Please commit your changes or stash them before you merge.",
+        ].join("\n"),
+      }),
+    ).toBe(true);
+    expect(
+      isForkUpdateDirtyTreeMergeRefusal({
+        status: "error",
+        error:
+          "Merging upstream/main failed.\n\nerror: Your local changes would be overwritten by merge",
+      }),
+    ).toBe(true);
+    expect(
+      isForkUpdateMergeFixable({
+        status: "error",
+        error: "Desktop app build failed (exit code 1).",
+      }),
+    ).toBe(false);
+    expect(
+      isForkUpdateMergeFixable({
+        status: "error",
+        error: "Failed to fetch upstream.",
+      }),
+    ).toBe(false);
+  });
+
+  it("resolves merge-fix projects with path and environment fallbacks", () => {
+    const projects = [
+      {
+        id: "other",
+        environmentId: ENV_A,
+        workspaceRoot: "/work/other",
+      },
+      {
+        id: "fork",
+        environmentId: ENV_A,
+        workspaceRoot: "/work/t3code/",
+      },
+      {
+        id: "remote",
+        environmentId: ENV_B,
+        workspaceRoot: "/work/t3code",
+      },
+    ];
+
+    expect(
+      resolveForkUpdateMergeFixProject({
+        projects,
+        environmentId: ENV_A,
+        serverCwd: "/tmp/server",
+        forkUpdateRepoRoot: "/work/t3code",
+      })?.id,
+    ).toBe("fork");
+
+    expect(
+      resolveForkUpdateMergeFixProject({
+        projects,
+        environmentId: ENV_A,
+        serverCwd: "/work/other",
+        forkUpdateRepoRoot: undefined,
+      })?.id,
+    ).toBe("other");
+
+    expect(
+      resolveForkUpdateMergeFixProject({
+        projects,
+        environmentId: ENV_A,
+        serverCwd: "/tmp/unrelated",
+        forkUpdateRepoRoot: undefined,
+      })?.id,
+    ).toBe("other");
+
+    expect(
+      resolveForkUpdateMergeFixProject({
+        projects,
+        environmentId: null,
+        serverCwd: undefined,
+        forkUpdateRepoRoot: undefined,
+      })?.id,
+    ).toBe("other");
+
+    expect(
+      resolveForkUpdateMergeFixProject({
+        projects: [],
+        environmentId: ENV_A,
+        serverCwd: "/work/t3code",
+        forkUpdateRepoRoot: "/work/t3code",
+      }),
+    ).toBeNull();
+  });
+
+  it("explains why the merge-fix CTA cannot open a task", () => {
+    expect(
+      getForkUpdateMergeFixUnavailableReason({
+        environmentId: ENV_A,
+        project: {
+          id: "fork",
+          environmentId: ENV_A,
+          workspaceRoot: "/work/t3code",
+        },
+      }),
+    ).toBeNull();
+    expect(
+      getForkUpdateMergeFixUnavailableReason({
+        environmentId: null,
+        project: null,
+      }),
+    ).toContain("environment");
+    expect(
+      getForkUpdateMergeFixUnavailableReason({
+        environmentId: ENV_A,
+        project: null,
+      }),
+    ).toContain("project");
   });
 
   it("reports rebuild-only progress as a single step", () => {
