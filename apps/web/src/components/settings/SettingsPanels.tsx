@@ -561,7 +561,7 @@ function ForkUpdateRepoRootSetting() {
     const api = readLocalApi();
     if (!api) return;
     const pickedPath = await api.dialogs.pickFolder({
-      initialPath: settings.forkUpdateRepoRoot ?? embeddedDefault ?? undefined,
+      initialPath: settings.forkUpdateRepoRoot ?? embeddedDefault ?? null,
     });
     if (pickedPath === null) return;
     await commitForkUpdateRepoRoot(pickedPath);
