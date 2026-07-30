@@ -147,6 +147,21 @@ export type DesktopTheme = "light" | "dark" | "system";
 export type DesktopUpdateChannel = "latest" | "nightly";
 export type DesktopAppStageLabel = "Alpha" | "Dev" | "Litter" | "Nightly";
 
+/**
+ * A font family installed on the desktop host. Discovered via the main process
+ * so the renderer can offer searchable Appearance pickers without browser Font
+ * Access API support.
+ */
+export interface DesktopInstalledFont {
+  family: string;
+  monospace: boolean;
+}
+
+export const DesktopInstalledFontSchema = Schema.Struct({
+  family: Schema.String,
+  monospace: Schema.Boolean,
+});
+
 export const DesktopUpdateStatusSchema = Schema.Literals([
   "disabled",
   "idle",
@@ -1022,6 +1037,12 @@ export interface DesktopBridge {
   getLocalEnvironmentBearerToken: () => Promise<string>;
   getClientSettings: () => Promise<ClientSettings | null>;
   setClientSettings: (settings: ClientSettings) => Promise<void>;
+  /**
+   * Returns host-installed font families for desktop Appearance settings.
+   * Returns an empty list when discovery fails so the UI can fall back to
+   * defaults without blocking settings.
+   */
+  getInstalledFonts: () => Promise<readonly DesktopInstalledFont[]>;
   getConnectionCatalog?: () => Promise<string | null>;
   setConnectionCatalog?: (catalog: string) => Promise<boolean>;
   clearConnectionCatalog?: () => Promise<void>;

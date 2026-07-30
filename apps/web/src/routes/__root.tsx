@@ -28,6 +28,8 @@ import {
 } from "../components/ui/toast";
 import { resolveAndPersistPreferredEditor } from "../editorPreferences";
 import { useClientSettings } from "../hooks/useSettings";
+import { isElectron } from "../env";
+import { resolveUiFontFamily } from "../lib/fontFamily";
 import {
   deriveLogicalProjectKeyFromSettings,
   derivePhysicalProjectKeyFromPath,
@@ -129,6 +131,7 @@ function RootRouteView() {
       <AnchoredToastProvider>
         <DocumentTitleSync />
         <GlassAppearanceSync />
+        <DesktopFontAppearanceSync />
         {primaryEnvironmentAuthenticated ? <AuthenticatedTracingBootstrap /> : null}
         <RelayClientInstallDialog />
         <ConnectOnboardingDialog />
@@ -149,6 +152,20 @@ function GlassAppearanceSync() {
   useEffect(() => {
     document.documentElement.style.setProperty("--glass-opacity", `${glassOpacity}%`);
   }, [glassOpacity]);
+
+  return null;
+}
+
+function DesktopFontAppearanceSync() {
+  const desktopUiFontFamily = useClientSettings((settings) => settings.desktopUiFontFamily);
+
+  useEffect(() => {
+    if (!isElectron) return;
+    document.documentElement.style.setProperty(
+      "--font-sans",
+      resolveUiFontFamily(desktopUiFontFamily),
+    );
+  }, [desktopUiFontFamily]);
 
   return null;
 }

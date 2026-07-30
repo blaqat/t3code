@@ -67,6 +67,40 @@ describe("ClientSettings environment identification", () => {
   });
 });
 
+describe("ClientSettings desktop font families", () => {
+  it("defaults both desktop font preferences to empty (built-in stacks)", () => {
+    const settings = decodeClientSettings({});
+    expect(settings.desktopUiFontFamily).toBe("");
+    expect(settings.desktopTerminalFontFamily).toBe("");
+  });
+
+  it("accepts and trims desktop font family patches", () => {
+    expect(
+      decodeClientSettingsPatch({ desktopUiFontFamily: "  Inter  " }).desktopUiFontFamily,
+    ).toBe("Inter");
+    expect(
+      decodeClientSettingsPatch({ desktopTerminalFontFamily: "  JetBrains Mono  " })
+        .desktopTerminalFontFamily,
+    ).toBe("JetBrains Mono");
+  });
+
+  it("preserves empty strings as the restore-to-default signal", () => {
+    expect(decodeClientSettings({ desktopUiFontFamily: "" }).desktopUiFontFamily).toBe("");
+    expect(
+      decodeClientSettingsPatch({ desktopTerminalFontFamily: "" }).desktopTerminalFontFamily,
+    ).toBe("");
+  });
+
+  it("ignores unknown legacy keys while decoding desktop font fields", () => {
+    const decoded = decodeClientSettings({
+      desktopUiFontFamily: "SF Pro",
+      obsoleteFontSetting: "Menlo",
+    });
+    expect(decoded.desktopUiFontFamily).toBe("SF Pro");
+    expect(decoded).not.toHaveProperty("obsoleteFontSetting");
+  });
+});
+
 describe("ClientSettings sidebar v2", () => {
   it("defaults the beta off with a three-day auto-settle threshold", () => {
     const settings = decodeClientSettings({});

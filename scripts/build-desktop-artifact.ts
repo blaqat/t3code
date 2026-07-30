@@ -641,6 +641,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
 // The Windows primary backend reads the same files through the asar redirect,
 // so nothing is duplicated.
 export const WINDOWS_ASAR_UNPACK = ["apps/server/dist/**", "**/node_modules/**"] as const;
+/** font-list ships a standalone Darwin helper binary that must run outside asar. */
+export const FONT_LIST_ASAR_UNPACK = ["**/node_modules/font-list/libs/**"] as const;
 export const DESKTOP_EXTRA_RESOURCES = [
   {
     from: "apps/desktop/prod-resources/resource-monitor",
@@ -1545,10 +1547,10 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     directories: {
       buildResources: "apps/desktop/resources",
     },
-    // Only the Windows WSL backend needs files outside the asar (see
-    // WINDOWS_ASAR_UNPACK); macOS and Linux stay packed — smart unpack
-    // extracts native libraries, which fff-node finds in app.asar.unpacked.
-    ...(platform === "win" ? { asarUnpack: [...WINDOWS_ASAR_UNPACK] } : {}),
+    // Windows WSL needs the server + node_modules outside asar. All platforms
+    // unpack font-list's standalone Darwin/helper binaries (not .node addons,
+    // so smart unpack will not extract them).
+    asarUnpack: platform === "win" ? [...WINDOWS_ASAR_UNPACK] : [...FONT_LIST_ASAR_UNPACK],
     extraResources: DESKTOP_EXTRA_RESOURCES,
   };
   const updateChannel = resolveDesktopUpdateChannel(version);

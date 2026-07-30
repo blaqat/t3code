@@ -112,6 +112,7 @@ import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
+import { DesktopFontFamilyPicker, useDesktopInstalledFonts } from "./DesktopFontFamilyPicker";
 import {
   canOneClickUpdateProviderCandidate,
   collectProviderUpdateCandidates,
@@ -591,6 +592,14 @@ export function useSettingsRestore(onRestored?: () => void) {
         ? ["Project Grouping"]
         : []),
       ...(settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap ? ["Word wrap"] : []),
+      ...(isElectron &&
+      settings.desktopUiFontFamily !== DEFAULT_UNIFIED_SETTINGS.desktopUiFontFamily
+        ? ["UI font"]
+        : []),
+      ...(isElectron &&
+      settings.desktopTerminalFontFamily !== DEFAULT_UNIFIED_SETTINGS.desktopTerminalFontFamily
+        ? ["Terminal font"]
+        : []),
       ...(settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace
         ? ["Diff whitespace changes"]
         : []),
@@ -639,6 +648,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.defaultThreadEnvMode,
       settings.newWorktreesStartFromOrigin,
       settings.diffIgnoreWhitespace,
+      settings.desktopTerminalFontFamily,
+      settings.desktopUiFontFamily,
       settings.environmentIdentificationMode,
       settings.glassOpacity,
       settings.enableAssistantStreaming,
@@ -666,6 +677,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     updateSettings({
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
+      desktopUiFontFamily: DEFAULT_UNIFIED_SETTINGS.desktopUiFontFamily,
+      desktopTerminalFontFamily: DEFAULT_UNIFIED_SETTINGS.desktopTerminalFontFamily,
       diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
@@ -1068,6 +1081,8 @@ export function AppearanceSettingsPanel() {
   const environmentStageLabel = useEnvironmentStageLabel();
   const showEnvironmentIdentification =
     resolveEnvironmentIdentificationPillLabel(environmentStageLabel) !== null;
+  const { fonts: installedFonts, loading: installedFontsLoading } =
+    useDesktopInstalledFonts(isElectron);
   const glassOpacityRatio =
     (settings.glassOpacity - MIN_GLASS_OPACITY) / (MAX_GLASS_OPACITY - MIN_GLASS_OPACITY);
   const glassOpacitySliderStyle = {
@@ -1167,6 +1182,69 @@ export function AppearanceSettingsPanel() {
             </div>
           }
         />
+
+        {isElectron ? (
+          <>
+            <SettingsRow
+              title="UI font"
+              description="Choose an installed font for the desktop app chrome and chat UI."
+              resetAction={
+                settings.desktopUiFontFamily !== DEFAULT_UNIFIED_SETTINGS.desktopUiFontFamily ? (
+                  <SettingResetButton
+                    label="UI font"
+                    onClick={() =>
+                      updateSettings({
+                        desktopUiFontFamily: DEFAULT_UNIFIED_SETTINGS.desktopUiFontFamily,
+                      })
+                    }
+                  />
+                ) : null
+              }
+              control={
+                <DesktopFontFamilyPicker
+                  value={settings.desktopUiFontFamily}
+                  onValueChange={(desktopUiFontFamily) => updateSettings({ desktopUiFontFamily })}
+                  fonts={installedFonts}
+                  loading={installedFontsLoading}
+                  preferMonospace={false}
+                  defaultLabel="Default (DM Sans)"
+                  ariaLabel="UI font"
+                />
+              }
+            />
+            <SettingsRow
+              title="Terminal font"
+              description="Choose an installed font for the integrated terminal. Monospace fonts are listed first."
+              resetAction={
+                settings.desktopTerminalFontFamily !==
+                DEFAULT_UNIFIED_SETTINGS.desktopTerminalFontFamily ? (
+                  <SettingResetButton
+                    label="Terminal font"
+                    onClick={() =>
+                      updateSettings({
+                        desktopTerminalFontFamily:
+                          DEFAULT_UNIFIED_SETTINGS.desktopTerminalFontFamily,
+                      })
+                    }
+                  />
+                ) : null
+              }
+              control={
+                <DesktopFontFamilyPicker
+                  value={settings.desktopTerminalFontFamily}
+                  onValueChange={(desktopTerminalFontFamily) =>
+                    updateSettings({ desktopTerminalFontFamily })
+                  }
+                  fonts={installedFonts}
+                  loading={installedFontsLoading}
+                  preferMonospace
+                  defaultLabel="Default (SF Mono stack)"
+                  ariaLabel="Terminal font"
+                />
+              }
+            />
+          </>
+        ) : null}
 
         {showEnvironmentIdentification ? (
           <SettingsRow

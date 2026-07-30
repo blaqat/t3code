@@ -131,6 +131,10 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_TIMESTAMP_FORMAT)),
   ),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // Desktop-only typography. Empty string means use the built-in default stack.
+  // Web and mobile ignore these fields.
+  desktopUiFontFamily: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  desktopTerminalFontFamily: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   forkUpdateRepoRoot: Schema.optional(TrimmedString).pipe(
     Schema.withDecodingDefault(Effect.succeed(undefined)),
   ),
@@ -716,6 +720,8 @@ export const ClientSettingsPatch = Schema.Struct({
   sidebarV2ConfiguredByUser: Schema.optionalKey(Schema.Boolean),
   timestampFormat: Schema.optionalKey(TimestampFormat),
   wordWrap: Schema.optionalKey(Schema.Boolean),
+  desktopUiFontFamily: Schema.optionalKey(TrimmedString),
+  desktopTerminalFontFamily: Schema.optionalKey(TrimmedString),
   forkUpdateRepoRoot: Schema.optionalKey(TrimmedString),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;
