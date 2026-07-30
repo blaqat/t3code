@@ -213,11 +213,23 @@ const BLUEPRINT_PALETTE = {
   litter: {
     className: "stage-blueprint-litter",
     idPrefix: "stage-litter-bp",
-    line: "#FFE4EF",
-    accent: "#FFD0E0",
-    glowA: ["#FFD6E6", "#E72F71", "#8B1840"] as const,
-    glowB: ["#FFC2D7", "#F0457F", "#9C1A4A"] as const,
-    glowC: ["#FFB8E0", "#C42A8A", "#6B1548"] as const,
+    line: "var(--stage-bp-line)",
+    accent: "var(--stage-bp-accent)",
+    glowA: [
+      "var(--stage-bp-glow-a-0)",
+      "var(--stage-bp-glow-a-1)",
+      "var(--stage-bp-glow-a-2)",
+    ] as const,
+    glowB: [
+      "var(--stage-bp-glow-b-0)",
+      "var(--stage-bp-glow-b-1)",
+      "var(--stage-bp-glow-b-2)",
+    ] as const,
+    glowC: [
+      "var(--stage-bp-glow-c-0)",
+      "var(--stage-bp-glow-c-1)",
+      "var(--stage-bp-glow-c-2)",
+    ] as const,
   },
 } as const;
 

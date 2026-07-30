@@ -308,25 +308,39 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     --stage-bp-bottom: #101f6e;
   }
 
-  /* Pink blueprint for Litter/packaged local builds (#E72F71 family). */
+  /* Litter/packaged local builds: blueprint art tracks the user primary hue. */
   .stage-blueprint-litter {
-    --stage-bp-top: #ff7aa8;
-    --stage-bp-mid: #e72f71;
-    --stage-bp-bottom: #7a1238;
-    --stage-bp-line: #ffe4ef;
-    --stage-bp-glow-a: #ffd6e6;
-    --stage-bp-glow-b: #e72f71;
-    --stage-bp-glow-c: #8b1840;
+    --stage-bp-top: oklch(0.78 0.16 var(--primary-hue));
+    --stage-bp-mid: oklch(0.55 0.22 var(--primary-hue));
+    --stage-bp-bottom: oklch(0.32 0.13 var(--primary-hue));
+    --stage-bp-line: oklch(0.93 0.045 var(--primary-hue));
+    --stage-bp-accent: oklch(0.89 0.065 var(--primary-hue));
+    --stage-bp-glow-a-0: oklch(0.89 0.075 var(--primary-hue));
+    --stage-bp-glow-a-1: oklch(0.55 0.22 var(--primary-hue));
+    --stage-bp-glow-a-2: oklch(0.35 0.115 var(--primary-hue));
+    --stage-bp-glow-b-0: oklch(0.87 0.085 var(--primary-hue));
+    --stage-bp-glow-b-1: oklch(0.57 0.21 var(--primary-hue));
+    --stage-bp-glow-b-2: oklch(0.37 0.12 var(--primary-hue));
+    --stage-bp-glow-c-0: oklch(0.86 0.09 var(--primary-hue));
+    --stage-bp-glow-c-1: oklch(0.52 0.19 var(--primary-hue));
+    --stage-bp-glow-c-2: oklch(0.33 0.11 var(--primary-hue));
   }
 
   .dark .stage-blueprint-litter {
-    --stage-bp-top: #d94a7f;
-    --stage-bp-mid: #b01f56;
-    --stage-bp-bottom: #4a0c24;
-    --stage-bp-line: #ffc2d7;
-    --stage-bp-glow-a: #ffb3cd;
-    --stage-bp-glow-b: #e72f71;
-    --stage-bp-glow-c: #5c102e;
+    --stage-bp-top: oklch(0.62 0.17 var(--primary-hue));
+    --stage-bp-mid: oklch(0.48 0.19 var(--primary-hue));
+    --stage-bp-bottom: oklch(0.28 0.1 var(--primary-hue));
+    --stage-bp-line: oklch(0.85 0.07 var(--primary-hue));
+    --stage-bp-accent: oklch(0.82 0.08 var(--primary-hue));
+    --stage-bp-glow-a-0: oklch(0.84 0.08 var(--primary-hue));
+    --stage-bp-glow-a-1: oklch(0.55 0.22 var(--primary-hue));
+    --stage-bp-glow-a-2: oklch(0.32 0.1 var(--primary-hue));
+    --stage-bp-glow-b-0: oklch(0.82 0.085 var(--primary-hue));
+    --stage-bp-glow-b-1: oklch(0.55 0.22 var(--primary-hue));
+    --stage-bp-glow-b-2: oklch(0.34 0.11 var(--primary-hue));
+    --stage-bp-glow-c-0: oklch(0.8 0.09 var(--primary-hue));
+    --stage-bp-glow-c-1: oklch(0.5 0.18 var(--primary-hue));
+    --stage-bp-glow-c-2: oklch(0.3 0.095 var(--primary-hue));
   }
 
   .workspace-topbar {
