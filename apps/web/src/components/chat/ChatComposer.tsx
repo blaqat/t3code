@@ -307,7 +307,7 @@ const ComposerFooterModeControls = memo(function ComposerFooterModeControls(prop
               className={cn(
                 "shrink-0 whitespace-nowrap",
                 props.interactionMode === "plan"
-                  ? "bg-blue-500/10 text-blue-400 hover:bg-blue-500/15 hover:text-blue-300"
+                  ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary/90"
                   : "text-muted-foreground/70 hover:text-foreground/80",
               )}
               type="button"
@@ -382,7 +382,7 @@ const ComposerFooterModeControls = memo(function ComposerFooterModeControls(prop
                   className={cn(
                     "shrink-0 whitespace-nowrap",
                     props.planSidebarOpen
-                      ? "bg-blue-500/10 text-blue-400 hover:bg-blue-500/15 hover:text-blue-300"
+                      ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary/90"
                       : "text-muted-foreground/70 hover:text-foreground/80",
                   )}
                   type="button"
