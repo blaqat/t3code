@@ -22,6 +22,7 @@ import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 
 const INITIAL_CHECK_DELAY = "10 seconds";
+const AUTO_CHECK_POLL_INTERVAL = "4 minutes";
 const BUILD_OUTPUT_TAIL_LENGTH = 2_048;
 const INSTALLED_APP_PATH = "/Applications/T3Code.app";
 const RELEASE_ZIP_PATTERN = /^T3-Code-.+-.+\.zip$/u;
@@ -731,6 +732,22 @@ export const make = Effect.gen(function* () {
             return Effect.void;
           }
           return logForkUpdaterError("fork update startup check failed", {
+            error: Cause.pretty(cause),
+          });
+        }),
+        Effect.forkScoped,
+      );
+
+      // Match DesktopUpdates: after configure, poll forever on the same 4-minute
+      // cadence. checkForForkUpdate no-ops while merging/building/awaiting-close.
+      yield* Effect.sleep(AUTO_CHECK_POLL_INTERVAL).pipe(
+        Effect.andThen(checkForForkUpdate("poll")),
+        Effect.forever,
+        Effect.catchCause((cause) => {
+          if (Cause.hasInterruptsOnly(cause)) {
+            return Effect.void;
+          }
+          return logForkUpdaterError("fork update poll check failed", {
             error: Cause.pretty(cause),
           });
         }),

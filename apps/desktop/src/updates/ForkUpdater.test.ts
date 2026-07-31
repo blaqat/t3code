@@ -2,11 +2,13 @@ import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ForkUpdateState } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as TestClock from "effect/testing/TestClock";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/unstable/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/unstable/process/ChildProcessSpawner";
@@ -211,6 +213,78 @@ describe("ForkUpdater", () => {
           assert.equal(state.branch, "main");
           assert.deepEqual(harness.sentStates.at(-1), state);
         }).pipe(Effect.provide(harness.layer));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("runs startup and recurring poll checks on the test clock", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fixture = yield* makeForkFixture;
+        yield* commitUpstreamChange(fixture, "app.txt", "change 1\n", "upstream 1");
+
+        const harness = makeHarness({ repoRoot: fixture.workDir });
+        // Git fetch/rev-list is real async; TestClock only advances Effect.sleep.
+        const waitForBehindCount = (behindCount: number) =>
+          Effect.gen(function* () {
+            for (let attempt = 0; attempt < 100; attempt++) {
+              const last = harness.sentStates.at(-1);
+              if (last?.status === "behind" && last.behindCount === behindCount) {
+                return last;
+              }
+              yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 20)));
+            }
+            return yield* Effect.die(new Error(`timed out waiting for behindCount=${behindCount}`));
+          });
+
+        yield* Effect.gen(function* () {
+          const forkUpdater = yield* ForkUpdater.ForkUpdater;
+          yield* forkUpdater.configure;
+
+          assert.equal(harness.sentStates.length, 0);
+
+          yield* TestClock.adjust(Duration.seconds(10));
+          yield* waitForBehindCount(1);
+
+          yield* commitUpstreamChange(fixture, "other.txt", "other\n", "upstream 2");
+          yield* TestClock.adjust(Duration.minutes(4));
+          yield* waitForBehindCount(2);
+        }).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("poll checks skip while awaiting-close", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fixture = yield* makeForkFixture;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const binDir = path.join(fixture.workDir, "node_modules", ".bin");
+        yield* fileSystem.makeDirectory(binDir, { recursive: true });
+        const localVp = path.join(binDir, "vp");
+        yield* fileSystem.writeFileString(
+          localVp,
+          `#!/bin/sh\nprintf 'stub-vp %s\\n' "$*" >&2\nexit 0\n`,
+        );
+        yield* Effect.promise(() =>
+          import("node:fs/promises").then((fs) => fs.chmod(localVp, 0o755)),
+        );
+        yield* commitUpstreamChange(fixture, "app.txt", "change 1\n", "upstream 1");
+
+        const harness = makeHarness({ repoRoot: fixture.workDir });
+        yield* Effect.gen(function* () {
+          const forkUpdater = yield* ForkUpdater.ForkUpdater;
+          yield* forkUpdater.configure;
+
+          const rebuilt = yield* forkUpdater.rebuild;
+          assert.equal(rebuilt.status, "awaiting-close");
+          const statesBeforePoll = harness.sentStates.length;
+
+          yield* TestClock.adjust(Duration.minutes(4));
+          assert.equal(harness.sentStates.length, statesBeforePoll);
+          assert.equal((yield* forkUpdater.getState).status, "awaiting-close");
+        }).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
   );
