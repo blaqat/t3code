@@ -211,6 +211,10 @@ describe("ForkUpdater", () => {
           assert.equal(state.status, "behind");
           assert.equal(state.behindCount, 2);
           assert.equal(state.branch, "main");
+          assert.isDefined(state.upstreamTip);
+          assert.equal(state.upstreamTip!.length, 40);
+          assert.include(state.commitSummary ?? "", "upstream 1");
+          assert.include(state.commitSummary ?? "", "upstream 2");
           assert.deepEqual(harness.sentStates.at(-1), state);
         }).pipe(Effect.provide(harness.layer));
       }),
@@ -302,6 +306,8 @@ describe("ForkUpdater", () => {
           const state = yield* forkUpdater.check("test");
           assert.equal(state.status, "idle");
           assert.equal(state.behindCount, 0);
+          assert.isUndefined(state.upstreamTip);
+          assert.isUndefined(state.commitSummary);
           assert.deepEqual(harness.sentStates.at(-1), state);
         }).pipe(Effect.provide(harness.layer));
       }),

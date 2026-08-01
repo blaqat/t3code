@@ -1,18 +1,31 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { ForkUpdateState, ForkUpdateStatus } from "@t3tools/contracts";
-import { CircleCheckIcon, DownloadIcon, LoaderIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import type { EnvironmentId, ForkUpdateState, ForkUpdateStatus } from "@t3tools/contracts";
+import {
+  CircleCheckIcon,
+  DownloadIcon,
+  InfoIcon,
+  LoaderIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isElectron } from "../../env";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
-import { summarizeMergeConflicts, useForkUpdateState } from "../../state/forkUpdate";
+import {
+  summarizeForkUpdate,
+  summarizeMergeConflicts,
+  useForkUpdateState,
+} from "../../state/forkUpdate";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   formatForkUpdateProgressCaption,
   FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE,
+  getForkUpdateBehindPopoverSubtitle,
+  getForkUpdateBehindPopoverTitle,
   getForkUpdateBuildCompleteToast,
   getForkUpdateMergeFixUnavailableReason,
   getForkUpdatePillLabel,
@@ -26,6 +39,7 @@ import {
   resolveForkUpdateMergeFixProject,
 } from "../forkUpdate.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 const VISIBLE_STATUSES: ReadonlySet<ForkUpdateStatus> = new Set([
@@ -90,6 +104,125 @@ export function buildForkMergeConflictTaskPrompt(
       ? ["", "Fork updater conflict details (including diff stat when available):", conflictDetails]
       : []),
   ].join("\n");
+}
+
+function ForkUpdateBehindPreviewPopover({
+  state,
+  environmentId,
+}: {
+  readonly state: ForkUpdateState;
+  readonly environmentId: EnvironmentId | null;
+}) {
+  const summarize = useAtomCommand(summarizeForkUpdate, { reportFailure: false });
+  const [open, setOpen] = useState(false);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const cachedUpstreamTipRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (state.upstreamTip !== cachedUpstreamTipRef.current) {
+      cachedUpstreamTipRef.current = null;
+      setAiSummary(null);
+    }
+  }, [state.upstreamTip]);
+
+  useEffect(() => {
+    if (!open || environmentId === null) return;
+    const upstreamTip = state.upstreamTip;
+    if (upstreamTip !== undefined && cachedUpstreamTipRef.current === upstreamTip) {
+      return;
+    }
+
+    let cancelled = false;
+    setSummaryLoading(true);
+    void (async () => {
+      const result = await summarize({
+        environmentId,
+        input: {
+          commitSummary: state.commitSummary ?? "",
+          behindCount: state.behindCount,
+        },
+      });
+      if (cancelled) return;
+      setSummaryLoading(false);
+      if (result._tag === "Success") {
+        if (upstreamTip !== undefined) {
+          cachedUpstreamTipRef.current = upstreamTip;
+        }
+        setAiSummary(result.value.summary);
+        return;
+      }
+      console.error(
+        "Failed to summarize upstream fork update; showing raw git output only.",
+        squashAtomCommandFailure(result),
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [environmentId, open, state.behindCount, state.commitSummary, state.upstreamTip, summarize]);
+
+  const commitSummary = state.commitSummary?.trim();
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label="Preview upstream changes"
+            className="mr-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100"
+            onClick={(event) => event.stopPropagation()}
+          />
+        }
+      >
+        <InfoIcon className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverPopup
+        side="top"
+        align="start"
+        className="w-80 max-w-[min(20rem,var(--available-width))]"
+        viewportClassName="py-3"
+      >
+        <div className="flex flex-col gap-3 text-xs">
+          <div>
+            <p className="font-semibold text-foreground">
+              {getForkUpdateBehindPopoverTitle(state)}
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              {getForkUpdateBehindPopoverSubtitle(state)}
+            </p>
+          </div>
+          {commitSummary ? (
+            <div>
+              <p className="mb-1 font-medium text-foreground">Commits</p>
+              <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-[10px] leading-relaxed text-foreground/90">
+                {commitSummary}
+              </pre>
+            </div>
+          ) : null}
+          <div>
+            <p className="mb-1 font-medium text-foreground">Changelog</p>
+            {summaryLoading ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <LoaderIcon className="size-3.5 animate-spin" />
+                <span>Generating changelog…</span>
+              </div>
+            ) : aiSummary ? (
+              <pre className="whitespace-pre-wrap font-sans text-foreground/90">{aiSummary}</pre>
+            ) : environmentId === null ? (
+              <p className="text-muted-foreground">
+                Connect an environment to generate a changelog.
+              </p>
+            ) : (
+              <p className="text-muted-foreground">Changelog unavailable.</p>
+            )}
+          </div>
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
 }
 
 export function SidebarForkUpdatePill() {
@@ -341,21 +474,26 @@ export function SidebarForkUpdatePill() {
           </TooltipPopup>
         </Tooltip>
         {(status === "behind" || status === "error") && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label="Dismiss fork update"
-                  className="mr-1 inline-flex size-5 items-center justify-center rounded-md opacity-60 transition-opacity hover:opacity-100"
-                  onClick={() => setDismissed(true)}
-                >
-                  <XIcon className="size-3.5" />
-                </button>
-              }
-            />
-            <TooltipPopup side="top">Dismiss</TooltipPopup>
-          </Tooltip>
+          <>
+            {status === "behind" ? (
+              <ForkUpdateBehindPreviewPopover state={state} environmentId={environmentId} />
+            ) : null}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label="Dismiss fork update"
+                    className="mr-1 inline-flex size-5 items-center justify-center rounded-md opacity-60 transition-opacity hover:opacity-100"
+                    onClick={() => setDismissed(true)}
+                  >
+                    <XIcon className="size-3.5" />
+                  </button>
+                }
+              />
+              <TooltipPopup side="top">Dismiss</TooltipPopup>
+            </Tooltip>
+          </>
         )}
       </div>
       {mergeFixable ? (

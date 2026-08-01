@@ -23,6 +23,8 @@ const makeStubTextGeneration = (
     generateThreadTitle: () => Effect.die("generateThreadTitle stub not configured for this test"),
     summarizeMergeConflicts: () =>
       Effect.die("summarizeMergeConflicts stub not configured for this test"),
+    summarizeUpstreamChanges: () =>
+      Effect.die("summarizeUpstreamChanges stub not configured for this test"),
     ...overrides,
   });
 
@@ -94,6 +96,32 @@ describe("makeTextGenerationFromRegistry", () => {
 
       expect(result.branch).toBe("personal-branch");
       expect(personalCalls).toEqual(["Refactor the routing layer"]);
+    }),
+  );
+
+  it.effect("delegates summarizeUpstreamChanges to the matching instance", () =>
+    Effect.gen(function* () {
+      const personalId = ProviderInstanceId.make("codex_personal");
+      const personal = makeStubInstance(
+        personalId,
+        makeStubTextGeneration({
+          summarizeUpstreamChanges: (input) =>
+            Effect.succeed({
+              summary: `Behind by ${input.behindCount} commits`,
+            }),
+        }),
+      );
+
+      const tg = TextGeneration.makeTextGenerationFromRegistry(makeStubRegistry([personal]));
+
+      const result = yield* tg.summarizeUpstreamChanges({
+        cwd: process.cwd(),
+        commitSummary: "abc1234 feat: preview",
+        behindCount: 4,
+        modelSelection: createModelSelection(ProviderInstanceId.make("codex_personal"), "gpt-5"),
+      });
+
+      expect(result.summary).toBe("Behind by 4 commits");
     }),
   );
 

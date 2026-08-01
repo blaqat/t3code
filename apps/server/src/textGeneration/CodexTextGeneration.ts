@@ -23,6 +23,7 @@ import {
   buildMergeConflictSummaryPrompt,
   buildPrContentPrompt,
   buildThreadTitlePrompt,
+  buildUpstreamChangesSummaryPrompt,
 } from "./TextGenerationPrompts.ts";
 import {
   normalizeCliError,
@@ -100,7 +101,8 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       | "generatePrContent"
       | "generateBranchName"
       | "generateThreadTitle"
-      | "summarizeMergeConflicts",
+      | "summarizeMergeConflicts"
+      | "summarizeUpstreamChanges",
     value: unknown,
   ): Effect.Effect<string, TextGenerationError> =>
     encodeJsonString(value).pipe(
@@ -162,7 +164,8 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       | "generatePrContent"
       | "generateBranchName"
       | "generateThreadTitle"
-      | "summarizeMergeConflicts";
+      | "summarizeMergeConflicts"
+      | "summarizeUpstreamChanges";
     cwd: string;
     prompt: string;
     outputSchemaJson: S;
@@ -424,11 +427,32 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       } satisfies TextGeneration.MergeConflictSummaryResult;
     });
 
+  const summarizeUpstreamChanges: TextGeneration.TextGeneration["Service"]["summarizeUpstreamChanges"] =
+    Effect.fn("CodexTextGeneration.summarizeUpstreamChanges")(function* (input) {
+      const { prompt, outputSchema } = buildUpstreamChangesSummaryPrompt({
+        commitSummary: input.commitSummary,
+        behindCount: input.behindCount,
+      });
+
+      const generated = yield* runCodexJson({
+        operation: "summarizeUpstreamChanges",
+        cwd: input.cwd,
+        prompt,
+        outputSchemaJson: outputSchema,
+        modelSelection: input.modelSelection,
+      });
+
+      return {
+        summary: generated.summary.trim(),
+      } satisfies TextGeneration.UpstreamChangesSummaryResult;
+    });
+
   return {
     generateCommitMessage,
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
     summarizeMergeConflicts,
+    summarizeUpstreamChanges,
   } satisfies TextGeneration.TextGeneration["Service"];
 });

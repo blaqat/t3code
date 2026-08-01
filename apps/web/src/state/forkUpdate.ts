@@ -92,3 +92,8 @@ export const summarizeMergeConflicts = createEnvironmentRpcCommand(connectionAto
   label: "fork-update:summarize-merge-conflicts",
   tag: WS_METHODS.serverSummarizeMergeConflicts,
 });
+
+export const summarizeForkUpdate = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "fork-update:summarize-upstream-changes",
+  tag: WS_METHODS.serverSummarizeForkUpdate,
+});

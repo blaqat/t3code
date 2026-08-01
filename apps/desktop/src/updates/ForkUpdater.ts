@@ -24,6 +24,8 @@ import * as IpcChannels from "../ipc/channels.ts";
 const INITIAL_CHECK_DELAY = "10 seconds";
 const AUTO_CHECK_POLL_INTERVAL = "4 minutes";
 const BUILD_OUTPUT_TAIL_LENGTH = 2_048;
+const UPSTREAM_COMMIT_SUMMARY_TAIL_LENGTH = 6_144;
+const UPSTREAM_LOG_MAX_COMMITS = 50;
 const INSTALLED_APP_PATH = "/Applications/T3Code.app";
 const RELEASE_ZIP_PATTERN = /^T3-Code-.+-.+\.zip$/u;
 
@@ -141,8 +143,17 @@ export const make = Effect.gen(function* () {
 
   const run = (input: RunProcessInput) =>
     runProcess(input).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-  const runGit = (repoRoot: string, args: ReadonlyArray<string>) =>
-    run({ command: "git", args, cwd: repoRoot });
+  const runGit = (
+    repoRoot: string,
+    args: ReadonlyArray<string>,
+    options?: { readonly tailLimit?: number | undefined },
+  ) =>
+    run({
+      command: "git",
+      args,
+      cwd: repoRoot,
+      ...(options?.tailLimit === undefined ? {} : { tailLimit: options.tailLimit }),
+    });
 
   const probeGitRepoRoot = (cwd: string) =>
     run({ command: "git", args: ["rev-parse", "--show-toplevel"], cwd }).pipe(
@@ -397,11 +408,42 @@ export const make = Effect.gen(function* () {
 
     const behindCount = Number.parseInt(behind.stdout.trim(), 10);
     const count = Number.isFinite(behindCount) && behindCount > 0 ? behindCount : 0;
-    yield* setState(
-      count > 0
-        ? { status: "behind", behindCount: count, branch }
-        : { status: "idle", behindCount: 0, branch },
-    );
+    if (count > 0) {
+      const [upstreamTip, commitLog] = yield* Effect.all(
+        [
+          runGit(repoRoot.value, ["rev-parse", "upstream/main"]),
+          runGit(
+            repoRoot.value,
+            [
+              "log",
+              `HEAD..upstream/main`,
+              `--format=%h %s`,
+              `-n`,
+              String(UPSTREAM_LOG_MAX_COMMITS),
+            ],
+            { tailLimit: UPSTREAM_COMMIT_SUMMARY_TAIL_LENGTH },
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const upstreamTipSha =
+        upstreamTip.exitCode === 0 && upstreamTip.stdout.trim().length > 0
+          ? upstreamTip.stdout.trim()
+          : undefined;
+      const commitSummary =
+        commitLog.exitCode === 0 && commitLog.stdout.trim().length > 0
+          ? commitLog.stdout.trim()
+          : undefined;
+      yield* setState({
+        status: "behind",
+        behindCount: count,
+        branch,
+        ...(upstreamTipSha === undefined ? {} : { upstreamTip: upstreamTipSha }),
+        ...(commitSummary === undefined ? {} : { commitSummary }),
+      });
+    } else {
+      yield* setState({ status: "idle", behindCount: 0, branch });
+    }
     yield* logForkUpdaterInfo("fork update check completed", { reason, behindCount: count });
     return yield* Ref.get(stateRef);
   });

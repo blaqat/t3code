@@ -1482,6 +1482,30 @@ const makeWsRpcLayer = (
             }),
             { "rpc.aggregate": "server" },
           ),
+        [WS_METHODS.serverSummarizeForkUpdate]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.serverSummarizeForkUpdate,
+            Effect.gen(function* () {
+              const { textGenerationModelSelection: modelSelection } =
+                yield* serverSettings.getSettings.pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new TextGenerationError({
+                        operation: "summarizeUpstreamChanges",
+                        detail: "Failed to read text generation model selection from settings.",
+                        cause,
+                      }),
+                  ),
+                );
+              return yield* textGeneration.summarizeUpstreamChanges({
+                cwd: config.cwd,
+                commitSummary: input.commitSummary,
+                behindCount: input.behindCount,
+                modelSelection,
+              });
+            }),
+            { "rpc.aggregate": "server" },
+          ),
         [WS_METHODS.serverReportClientActivity]: (input, metadata) =>
           Ref.update(rpcClientIds, (clientIds) => {
             const next = new Set(clientIds);

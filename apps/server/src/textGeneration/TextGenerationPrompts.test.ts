@@ -6,6 +6,7 @@ import {
   buildMergeConflictSummaryPrompt,
   buildPrContentPrompt,
   buildThreadTitlePrompt,
+  buildUpstreamChangesSummaryPrompt,
 } from "./TextGenerationPrompts.ts";
 import { normalizeCliError, sanitizeThreadTitle } from "./TextGenerationUtils.ts";
 import { TextGenerationError } from "@t3tools/contracts";
@@ -193,6 +194,22 @@ describe("buildMergeConflictSummaryPrompt", () => {
     expect(result.prompt).toContain("2 files changed");
     expect(result.prompt).toContain("Return a JSON object with key: summary.");
     expect(result.prompt).toContain("1-3 plain-text sentences");
+  });
+});
+
+describe("buildUpstreamChangesSummaryPrompt", () => {
+  it("includes commit summary and behind count as a bullet changelog prompt", () => {
+    const result = buildUpstreamChangesSummaryPrompt({
+      commitSummary: "abc1234 feat(web): add fork preview\ndef5678 fix(server): rpc auth",
+      behindCount: 2,
+    });
+
+    expect(result.prompt).toContain("Commits behind upstream (2 total):");
+    expect(result.prompt).toContain("abc1234 feat(web): add fork preview");
+    expect(result.prompt).not.toContain("Diff stat:");
+    expect(result.prompt).toContain("Return a JSON object with key: summary.");
+    expect(result.prompt).toContain("bullet changelog");
+    expect(result.prompt).toContain("each line starting with '- '");
   });
 });
 

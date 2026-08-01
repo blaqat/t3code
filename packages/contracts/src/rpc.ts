@@ -139,6 +139,8 @@ import {
   ServerSignalProcessResult,
   ServerSummarizeMergeConflictsInput,
   ServerSummarizeMergeConflictsResult,
+  ServerSummarizeForkUpdateInput,
+  ServerSummarizeForkUpdateResult,
   ServerUpsertKeybindingInput,
   ServerUpsertKeybindingResult,
 } from "./server.ts";
@@ -236,6 +238,7 @@ export const WS_METHODS = {
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
   serverSignalProcess: "server.signalProcess",
   serverSummarizeMergeConflicts: "server.summarizeMergeConflicts",
+  serverSummarizeForkUpdate: "server.summarizeForkUpdate",
   serverReportClientActivity: "server.reportClientActivity",
   serverReportHostPowerState: "server.reportHostPowerState",
   serverGetBackgroundPolicy: "server.getBackgroundPolicy",
@@ -386,6 +389,12 @@ export const WsServerSummarizeMergeConflictsRpc = Rpc.make(
     error: Schema.Union([TextGenerationError, EnvironmentAuthorizationError]),
   },
 );
+
+export const WsServerSummarizeForkUpdateRpc = Rpc.make(WS_METHODS.serverSummarizeForkUpdate, {
+  payload: ServerSummarizeForkUpdateInput,
+  success: ServerSummarizeForkUpdateResult,
+  error: Schema.Union([TextGenerationError, EnvironmentAuthorizationError]),
+});
 
 export const WsCloudGetRelayClientStatusRpc = Rpc.make(WS_METHODS.cloudGetRelayClientStatus, {
   payload: Schema.Struct({}),
@@ -794,6 +803,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRetryResourceTelemetryRpc,
   WsServerSignalProcessRpc,
   WsServerSummarizeMergeConflictsRpc,
+  WsServerSummarizeForkUpdateRpc,
   WsServerReportClientActivityRpc,
   WsServerReportHostPowerStateRpc,
   WsServerGetBackgroundPolicyRpc,

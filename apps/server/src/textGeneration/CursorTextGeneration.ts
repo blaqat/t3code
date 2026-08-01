@@ -17,6 +17,7 @@ import {
   buildMergeConflictSummaryPrompt,
   buildPrContentPrompt,
   buildThreadTitlePrompt,
+  buildUpstreamChangesSummaryPrompt,
 } from "./TextGenerationPrompts.ts";
 import {
   sanitizeCommitSubject,
@@ -56,7 +57,8 @@ export const makeCursorTextGeneration = Effect.fn("makeCursorTextGeneration")(fu
       | "generatePrContent"
       | "generateBranchName"
       | "generateThreadTitle"
-      | "summarizeMergeConflicts";
+      | "summarizeMergeConflicts"
+      | "summarizeUpstreamChanges";
     cwd: string;
     prompt: string;
     outputSchemaJson: S;
@@ -280,11 +282,32 @@ export const makeCursorTextGeneration = Effect.fn("makeCursorTextGeneration")(fu
       } satisfies TextGeneration.MergeConflictSummaryResult;
     });
 
+  const summarizeUpstreamChanges: TextGeneration.TextGeneration["Service"]["summarizeUpstreamChanges"] =
+    Effect.fn("CursorTextGeneration.summarizeUpstreamChanges")(function* (input) {
+      const { prompt, outputSchema } = buildUpstreamChangesSummaryPrompt({
+        commitSummary: input.commitSummary,
+        behindCount: input.behindCount,
+      });
+
+      const generated = yield* runCursorJson({
+        operation: "summarizeUpstreamChanges",
+        cwd: input.cwd,
+        prompt,
+        outputSchemaJson: outputSchema,
+        modelSelection: input.modelSelection,
+      });
+
+      return {
+        summary: generated.summary.trim(),
+      } satisfies TextGeneration.UpstreamChangesSummaryResult;
+    });
+
   return {
     generateCommitMessage,
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
     summarizeMergeConflicts,
+    summarizeUpstreamChanges,
   } satisfies TextGeneration.TextGeneration["Service"];
 });

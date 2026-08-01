@@ -292,6 +292,10 @@ function createTextGeneration(
       Effect.succeed({
         title: "Update workflow",
       }),
+    summarizeMergeConflicts: () =>
+      Effect.die("summarizeMergeConflicts stub not configured for this test"),
+    summarizeUpstreamChanges: () =>
+      Effect.die("summarizeUpstreamChanges stub not configured for this test"),
     ...overrides,
   };
 
@@ -340,8 +344,8 @@ function createTextGeneration(
             }),
         ),
       ),
-    summarizeMergeConflicts: () =>
-      Effect.die("summarizeMergeConflicts stub not configured for this test"),
+    summarizeMergeConflicts: (input) => implementation.summarizeMergeConflicts(input),
+    summarizeUpstreamChanges: (input) => implementation.summarizeUpstreamChanges(input),
   };
 }
 

@@ -25,6 +25,7 @@ import {
   buildMergeConflictSummaryPrompt,
   buildPrContentPrompt,
   buildThreadTitlePrompt,
+  buildUpstreamChangesSummaryPrompt,
 } from "./TextGenerationPrompts.ts";
 import {
   normalizeCliError,
@@ -87,7 +88,8 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       | "generatePrContent"
       | "generateBranchName"
       | "generateThreadTitle"
-      | "summarizeMergeConflicts",
+      | "summarizeMergeConflicts"
+      | "summarizeUpstreamChanges",
     value: unknown,
     detail: string,
   ): Effect.Effect<string, TextGenerationError> =>
@@ -118,7 +120,8 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       | "generatePrContent"
       | "generateBranchName"
       | "generateThreadTitle"
-      | "summarizeMergeConflicts";
+      | "summarizeMergeConflicts"
+      | "summarizeUpstreamChanges";
     cwd: string;
     prompt: string;
     outputSchemaJson: S;
@@ -381,11 +384,32 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       };
     });
 
+  const summarizeUpstreamChanges: TextGeneration.TextGeneration["Service"]["summarizeUpstreamChanges"] =
+    Effect.fn("ClaudeTextGeneration.summarizeUpstreamChanges")(function* (input) {
+      const { prompt, outputSchema } = buildUpstreamChangesSummaryPrompt({
+        commitSummary: input.commitSummary,
+        behindCount: input.behindCount,
+      });
+
+      const generated = yield* runClaudeJson({
+        operation: "summarizeUpstreamChanges",
+        cwd: input.cwd,
+        prompt,
+        outputSchemaJson: outputSchema,
+        modelSelection: input.modelSelection,
+      });
+
+      return {
+        summary: generated.summary.trim(),
+      };
+    });
+
   return {
     generateCommitMessage,
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
     summarizeMergeConflicts,
+    summarizeUpstreamChanges,
   } satisfies TextGeneration.TextGeneration["Service"];
 });

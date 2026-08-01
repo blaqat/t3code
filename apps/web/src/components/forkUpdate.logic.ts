@@ -153,7 +153,7 @@ export function getForkUpdatePillLabel(state: ForkUpdateState): string {
 export function getForkUpdatePillTooltip(state: ForkUpdateState): string {
   switch (state.status) {
     case "behind":
-      return `Merge ${state.behindCount} upstream commit${state.behindCount === 1 ? "" : "s"} and build an update`;
+      return `Merge ${state.behindCount} upstream commit${state.behindCount === 1 ? "" : "s"} and build an update. Click the info button to preview changes.`;
     case "awaiting-close":
       return "Install the built update to /Applications/T3Code.app and relaunch";
     case "error":
@@ -202,4 +202,15 @@ export function getForkUpdateBuildCompleteToast(): { title: string; description:
 
 export function formatForkUpdateProgressCaption(progress: ForkUpdateProgress): string {
   return `Step ${progress.currentStep} of ${progress.totalSteps}`;
+}
+
+export function getForkUpdateBehindPopoverTitle(state: ForkUpdateState): string {
+  return `Upstream update (${state.behindCount} commit${state.behindCount === 1 ? "" : "s"})`;
+}
+
+export function getForkUpdateBehindPopoverSubtitle(state: ForkUpdateState): string {
+  if (state.branch.trim().length > 0) {
+    return `Your branch: ${state.branch}`;
+  }
+  return "Merge upstream/main and rebuild the desktop app";
 }

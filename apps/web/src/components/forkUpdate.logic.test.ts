@@ -4,6 +4,8 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import {
   formatForkUpdateProgressCaption,
   FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE,
+  getForkUpdateBehindPopoverSubtitle,
+  getForkUpdateBehindPopoverTitle,
   getForkUpdateBuildCompleteToast,
   getForkUpdateMergeFixUnavailableReason,
   getForkUpdatePillLabel,
@@ -212,7 +214,9 @@ describe("forkUpdate.logic", () => {
         behindCount: 3,
         branch: "feat/local-branch",
       }),
-    ).toBe("Merge 3 upstream commits and build an update");
+    ).toBe(
+      "Merge 3 upstream commits and build an update. Click the info button to preview changes.",
+    );
     expect(
       getForkUpdatePillTooltip({
         status: "awaiting-close",
@@ -247,6 +251,30 @@ describe("forkUpdate.logic", () => {
       description: "Click Relaunch to install and relaunch T3 Code.",
     });
     expect(FORK_UPDATE_RELAUNCH_CONFIRMATION_MESSAGE).toContain("relaunch");
+  });
+
+  it("formats behind-state popover title and subtitle", () => {
+    expect(
+      getForkUpdateBehindPopoverTitle({
+        status: "behind",
+        behindCount: 1,
+        branch: "main",
+      }),
+    ).toBe("Upstream update (1 commit)");
+    expect(
+      getForkUpdateBehindPopoverSubtitle({
+        status: "behind",
+        behindCount: 3,
+        branch: "feat/local-branch",
+      }),
+    ).toBe("Your branch: feat/local-branch");
+    expect(
+      getForkUpdateBehindPopoverSubtitle({
+        status: "behind",
+        behindCount: 3,
+        branch: "",
+      }),
+    ).toContain("Merge upstream/main");
   });
 
   it("describes Settings Rebuild settled failures for toasts", () => {

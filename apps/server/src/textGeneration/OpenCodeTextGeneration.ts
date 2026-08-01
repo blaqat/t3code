@@ -24,6 +24,7 @@ import {
   buildMergeConflictSummaryPrompt,
   buildPrContentPrompt,
   buildThreadTitlePrompt,
+  buildUpstreamChangesSummaryPrompt,
 } from "./TextGenerationPrompts.ts";
 import * as TextGeneration from "./TextGeneration.ts";
 import {
@@ -41,6 +42,7 @@ const OpenCodeTextGenerationOperation = Schema.Literals([
   "generateBranchName",
   "generateThreadTitle",
   "summarizeMergeConflicts",
+  "summarizeUpstreamChanges",
 ]);
 
 type OpenCodeTextGenerationOperation = typeof OpenCodeTextGenerationOperation.Type;
@@ -631,11 +633,31 @@ export const makeOpenCodeTextGeneration = Effect.fn("makeOpenCodeTextGeneration"
       };
     });
 
+  const summarizeUpstreamChanges: TextGeneration.TextGeneration["Service"]["summarizeUpstreamChanges"] =
+    Effect.fn("OpenCodeTextGeneration.summarizeUpstreamChanges")(function* (input) {
+      const { prompt, outputSchema } = buildUpstreamChangesSummaryPrompt({
+        commitSummary: input.commitSummary,
+        behindCount: input.behindCount,
+      });
+      const generated = yield* runOpenCodeJson({
+        operation: "summarizeUpstreamChanges",
+        cwd: input.cwd,
+        prompt,
+        outputSchemaJson: outputSchema,
+        modelSelection: input.modelSelection,
+      });
+
+      return {
+        summary: generated.summary.trim(),
+      };
+    });
+
   return {
     generateCommitMessage,
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
     summarizeMergeConflicts,
+    summarizeUpstreamChanges,
   } satisfies TextGeneration.TextGeneration["Service"];
 });

@@ -431,6 +431,17 @@ export const ServerSummarizeMergeConflictsResult = Schema.Struct({
 });
 export type ServerSummarizeMergeConflictsResult = typeof ServerSummarizeMergeConflictsResult.Type;
 
+export const ServerSummarizeForkUpdateInput = Schema.Struct({
+  commitSummary: Schema.String,
+  behindCount: Schema.Number,
+});
+export type ServerSummarizeForkUpdateInput = typeof ServerSummarizeForkUpdateInput.Type;
+
+export const ServerSummarizeForkUpdateResult = Schema.Struct({
+  summary: Schema.String,
+});
+export type ServerSummarizeForkUpdateResult = typeof ServerSummarizeForkUpdateResult.Type;
+
 export const ServerConfig = Schema.Struct({
   environment: ExecutionEnvironmentDescriptor,
   auth: ServerAuthDescriptor,

@@ -293,6 +293,8 @@ export interface ForkUpdateState {
   stageLabel?: string;
   error?: string;
   conflictedFiles?: ReadonlyArray<string>;
+  upstreamTip?: string;
+  commitSummary?: string;
 }
 
 export const ForkUpdateStateSchema = Schema.Struct({
@@ -302,6 +304,8 @@ export const ForkUpdateStateSchema = Schema.Struct({
   stageLabel: Schema.optionalKey(Schema.String),
   error: Schema.optionalKey(Schema.String),
   conflictedFiles: Schema.optionalKey(Schema.Array(Schema.String)),
+  upstreamTip: Schema.optionalKey(Schema.String),
+  commitSummary: Schema.optionalKey(Schema.String),
 });
 
 export interface ForkUpdateRepoRootValidationResult {

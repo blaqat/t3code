@@ -234,6 +234,36 @@ export function buildMergeConflictSummaryPrompt(input: MergeConflictSummaryPromp
 }
 
 // ---------------------------------------------------------------------------
+// Upstream fork update summary
+// ---------------------------------------------------------------------------
+
+export interface UpstreamChangesSummaryPromptInput {
+  commitSummary: string;
+  behindCount: number;
+}
+
+export function buildUpstreamChangesSummaryPrompt(input: UpstreamChangesSummaryPromptInput) {
+  const prompt = [
+    "You write a short changelog of upstream git changes for someone deciding whether to merge them into their fork.",
+    "Return a JSON object with key: summary.",
+    "Rules:",
+    "- summary must be a bullet changelog: one change theme per line, each line starting with '- '",
+    "- group related commits into 3-8 bullets when possible; do not list every commit separately unless there are few",
+    "- highlight user-visible features, fixes, and breaking-risk areas",
+    "- plain text only: no markdown headings, no numbered lists, no code fences",
+    "",
+    `Commits behind upstream (${input.behindCount} total):`,
+    limitSection(input.commitSummary, 6_000),
+  ].join("\n");
+
+  const outputSchema = Schema.Struct({
+    summary: Schema.String,
+  });
+
+  return { prompt, outputSchema };
+}
+
+// ---------------------------------------------------------------------------
 // Thread title
 // ---------------------------------------------------------------------------
 

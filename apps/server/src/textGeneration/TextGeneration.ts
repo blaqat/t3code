@@ -83,6 +83,18 @@ export interface MergeConflictSummaryResult {
   summary: string;
 }
 
+export interface UpstreamChangesSummaryInput {
+  cwd: string;
+  commitSummary: string;
+  behindCount: number;
+  /** What model and provider to use for generation. */
+  modelSelection: ModelSelection;
+}
+
+export interface UpstreamChangesSummaryResult {
+  summary: string;
+}
+
 export interface TextGenerationService {
   generateCommitMessage(
     input: CommitMessageGenerationInput,
@@ -91,6 +103,9 @@ export interface TextGenerationService {
   generateBranchName(input: BranchNameGenerationInput): Promise<BranchNameGenerationResult>;
   generateThreadTitle(input: ThreadTitleGenerationInput): Promise<ThreadTitleGenerationResult>;
   summarizeMergeConflicts(input: MergeConflictSummaryInput): Promise<MergeConflictSummaryResult>;
+  summarizeUpstreamChanges(
+    input: UpstreamChangesSummaryInput,
+  ): Promise<UpstreamChangesSummaryResult>;
 }
 
 /**
@@ -133,6 +148,13 @@ export class TextGeneration extends Context.Service<
     readonly summarizeMergeConflicts: (
       input: MergeConflictSummaryInput,
     ) => Effect.Effect<MergeConflictSummaryResult, TextGenerationError>;
+
+    /**
+     * Summarize upstream commits and diff context for a fork update decision.
+     */
+    readonly summarizeUpstreamChanges: (
+      input: UpstreamChangesSummaryInput,
+    ) => Effect.Effect<UpstreamChangesSummaryResult, TextGenerationError>;
   }
 >()("t3/textGeneration/TextGeneration") {}
 
@@ -144,7 +166,8 @@ type TextGenerationOp =
   | "generatePrContent"
   | "generateBranchName"
   | "generateThreadTitle"
-  | "summarizeMergeConflicts";
+  | "summarizeMergeConflicts"
+  | "summarizeUpstreamChanges";
 
 const resolveInstance = (
   registry: ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
@@ -187,6 +210,10 @@ export const makeTextGenerationFromRegistry = (
     summarizeMergeConflicts: (input) =>
       resolveInstance(registry, "summarizeMergeConflicts", input.modelSelection.instanceId).pipe(
         Effect.flatMap((textGeneration) => textGeneration.summarizeMergeConflicts(input)),
+      ),
+    summarizeUpstreamChanges: (input) =>
+      resolveInstance(registry, "summarizeUpstreamChanges", input.modelSelection.instanceId).pipe(
+        Effect.flatMap((textGeneration) => textGeneration.summarizeUpstreamChanges(input)),
       ),
   });
 
