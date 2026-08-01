@@ -1127,6 +1127,7 @@ function createTerminalSpawnEnv(
       spawnEnv[key] = value;
     }
   }
+  spawnEnv.TERM_PROGRAM = "t3code";
   return stripAppImageRuntimeEnv(spawnEnv);
 }
 
