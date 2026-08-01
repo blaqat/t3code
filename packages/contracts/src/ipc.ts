@@ -290,6 +290,8 @@ export interface ForkUpdateState {
   status: ForkUpdateStatus;
   behindCount: number;
   branch: string;
+  /** Canonical checkout root the updater is tracking, when known. */
+  repoRoot?: string;
   stageLabel?: string;
   error?: string;
   conflictedFiles?: ReadonlyArray<string>;
@@ -301,6 +303,7 @@ export const ForkUpdateStateSchema = Schema.Struct({
   status: ForkUpdateStatusSchema,
   behindCount: Schema.Number,
   branch: Schema.String,
+  repoRoot: Schema.optionalKey(Schema.String),
   stageLabel: Schema.optionalKey(Schema.String),
   error: Schema.optionalKey(Schema.String),
   conflictedFiles: Schema.optionalKey(Schema.Array(Schema.String)),

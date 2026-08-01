@@ -368,6 +368,10 @@ describe("ForkUpdater", () => {
           const state = yield* forkUpdater.check("test");
           assert.equal(state.status, "behind");
           assert.equal(state.behindCount, 1);
+          assert.isDefined(state.repoRoot);
+          assert.notEqual(state.repoRoot!.length, 0);
+          const validated = yield* forkUpdater.validateRepoRoot(fixture.workDir);
+          assert.equal(state.repoRoot, validated.resolvedRoot);
         }).pipe(Effect.provide(harness.layer));
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
@@ -395,9 +399,31 @@ describe("ForkUpdater", () => {
           const state = yield* forkUpdater.check("test");
           assert.equal(state.status, "behind");
           assert.equal(state.behindCount, 1);
+          const validated = yield* forkUpdater.validateRepoRoot(fixture.workDir);
+          assert.equal(state.repoRoot, validated.resolvedRoot);
+          assert.deepEqual(harness.sentStates.at(-1)?.repoRoot, validated.resolvedRoot);
         }).pipe(Effect.provide(harness.layer));
 
         yield* fileSystem.remove(otherDir, { recursive: true }).pipe(Effect.ignore);
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("exposes the resolved checkout root on getState after configure", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fixture = yield* makeForkFixture;
+
+        const harness = makeHarness({ repoRoot: fixture.workDir });
+        yield* Effect.gen(function* () {
+          const forkUpdater = yield* ForkUpdater.ForkUpdater;
+          yield* forkUpdater.configure;
+
+          const state = yield* forkUpdater.getState;
+          assert.equal(state.status, "idle");
+          const validated = yield* forkUpdater.validateRepoRoot(fixture.workDir);
+          assert.equal(state.repoRoot, validated.resolvedRoot);
+        }).pipe(Effect.provide(harness.layer));
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
   );

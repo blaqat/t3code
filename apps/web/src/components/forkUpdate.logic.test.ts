@@ -84,7 +84,7 @@ describe("forkUpdate.logic", () => {
     ).toBe(false);
   });
 
-  it("resolves merge-fix projects with path and environment fallbacks", () => {
+  it("resolves merge-fix projects by exact checkout root only", () => {
     const projects = [
       {
         id: "other",
@@ -121,23 +121,51 @@ describe("forkUpdate.logic", () => {
       })?.id,
     ).toBe("other");
 
+    // Unrelated roots must not fall back to the first project.
     expect(
       resolveForkUpdateMergeFixProject({
         projects,
         environmentId: ENV_A,
         serverCwd: "/tmp/unrelated",
         forkUpdateRepoRoot: undefined,
-      })?.id,
-    ).toBe("other");
+      }),
+    ).toBeNull();
 
+    // No roots and no environment still must not pick an arbitrary project.
     expect(
       resolveForkUpdateMergeFixProject({
         projects,
         environmentId: null,
         serverCwd: undefined,
         forkUpdateRepoRoot: undefined,
+      }),
+    ).toBeNull();
+
+    // Prefer the primary environment over a same-path remote project.
+    expect(
+      resolveForkUpdateMergeFixProject({
+        projects,
+        environmentId: ENV_A,
+        serverCwd: undefined,
+        forkUpdateRepoRoot: "/work/t3code",
       })?.id,
-    ).toBe("other");
+    ).toBe("fork");
+
+    // Never select a project from another environment when the primary has no match.
+    expect(
+      resolveForkUpdateMergeFixProject({
+        projects: [
+          {
+            id: "remote-only",
+            environmentId: ENV_B,
+            workspaceRoot: "/work/t3code",
+          },
+        ],
+        environmentId: ENV_A,
+        serverCwd: undefined,
+        forkUpdateRepoRoot: "/work/t3code",
+      }),
+    ).toBeNull();
 
     expect(
       resolveForkUpdateMergeFixProject({

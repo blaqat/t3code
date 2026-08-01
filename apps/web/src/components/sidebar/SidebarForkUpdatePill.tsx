@@ -245,13 +245,15 @@ export function SidebarForkUpdatePill() {
   const tone = status === null ? "primary" : getForkUpdatePillTone(status, classicMergeConflict);
   const relevantProject = useMemo(() => {
     const serverCwd = environmentId === null ? undefined : serverConfigs.get(environmentId)?.cwd;
+    // Prefer the updater's resolved checkout root (covers env override + embedded
+    // root). Fall back to the client setting / server cwd for older desktop builds.
     return resolveForkUpdateMergeFixProject({
       projects,
       environmentId,
       serverCwd,
-      forkUpdateRepoRoot,
+      forkUpdateRepoRoot: state?.repoRoot ?? forkUpdateRepoRoot,
     });
-  }, [environmentId, forkUpdateRepoRoot, projects, serverConfigs]);
+  }, [environmentId, forkUpdateRepoRoot, projects, serverConfigs, state?.repoRoot]);
   const mergeFixUnavailableReason = getForkUpdateMergeFixUnavailableReason({
     environmentId,
     project: relevantProject,

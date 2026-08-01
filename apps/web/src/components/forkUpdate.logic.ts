@@ -62,8 +62,9 @@ export interface ForkUpdateMergeFixProjectCandidate {
 }
 
 /**
- * Prefer the fork-update checkout / server cwd project, then any project on the
- * primary environment, then any available project.
+ * Prefer an exact workspaceRoot match for the updater's resolved checkout
+ * (or, for older clients, the configured fork-update root / server cwd).
+ * Only search the primary environment; never fall back to an arbitrary project.
  */
 export function resolveForkUpdateMergeFixProject<
   T extends ForkUpdateMergeFixProjectCandidate,
@@ -79,12 +80,15 @@ export function resolveForkUpdateMergeFixProject<
   const preferredRoots = [forkUpdateRepoRoot, serverCwd]
     .filter((path): path is string => typeof path === "string" && path.trim().length > 0)
     .map((path) => normalizePathForCompare(path));
+  if (preferredRoots.length === 0) return null;
 
-  const envProjects =
+  // Restrict to the primary environment when known. Do not fall back to other
+  // environments — that is how merge-fix tasks previously opened the wrong project.
+  const searchPool =
     environmentId === null
       ? projects
       : projects.filter((project) => project.environmentId === environmentId);
-  const searchPool = envProjects.length > 0 ? envProjects : projects;
+  if (searchPool.length === 0) return null;
 
   for (const root of preferredRoots) {
     const match = searchPool.find(
@@ -93,7 +97,7 @@ export function resolveForkUpdateMergeFixProject<
     if (match) return match;
   }
 
-  return searchPool[0] ?? null;
+  return null;
 }
 
 export function getForkUpdateMergeFixUnavailableReason(options: {

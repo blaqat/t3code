@@ -227,8 +227,22 @@ export const make = Effect.gen(function* () {
     Effect.flatMap((state) => electronWindow.sendAll(IpcChannels.FORK_UPDATE_STATE_CHANNEL, state)),
   );
 
+  const withRepoRoot = (
+    state: ForkUpdateState,
+    repoRoot: Option.Option<string>,
+  ): ForkUpdateState => {
+    if (Option.isNone(repoRoot)) {
+      const { repoRoot: _removed, ...rest } = state;
+      return rest;
+    }
+    return { ...state, repoRoot: repoRoot.value };
+  };
+
   const setState = (state: ForkUpdateState): Effect.Effect<void> =>
-    Ref.set(stateRef, state).pipe(Effect.andThen(emitState));
+    Ref.get(repoRootRef).pipe(
+      Effect.flatMap((repoRoot) => Ref.set(stateRef, withRepoRoot(state, repoRoot))),
+      Effect.andThen(emitState),
+    );
 
   const currentBranch = (repoRoot: string, fallback: string) =>
     Effect.map(runGit(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"]), (result) =>
@@ -745,7 +759,11 @@ export const make = Effect.gen(function* () {
   }).pipe(Effect.withSpan("desktop.forkUpdater.getDefaults"));
 
   return ForkUpdater.of({
-    getState: Ref.get(stateRef),
+    getState: Ref.get(repoRootRef).pipe(
+      Effect.flatMap((repoRoot) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => withRepoRoot(state, repoRoot))),
+      ),
+    ),
     emitState,
     check: checkForForkUpdate,
     start: startForkUpdate,
