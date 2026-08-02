@@ -5,7 +5,25 @@ export type ChangeRequestStateLike = "open" | "closed" | "merged";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-export function threadLastActivityAt(shell: OrchestrationThreadShell): string | null {
+export type ThreadActivityTimestampInput = Pick<
+  OrchestrationThreadShell,
+  "latestUserMessageAt" | "latestTurn"
+>;
+
+export type ThreadListTimestampInput = ThreadActivityTimestampInput &
+  Pick<OrchestrationThreadShell, "updatedAt"> &
+  Partial<Pick<OrchestrationThreadShell, "settledAt" | "createdAt">>;
+
+function firstValidIso(...candidates: ReadonlyArray<string | null | undefined>): string | null {
+  for (const candidate of candidates) {
+    if (candidate == null) continue;
+    if (!Number.isNaN(Date.parse(candidate))) return candidate;
+  }
+  return null;
+}
+
+/** Latest real user/turn activity. Ignores thread/session bookkeeping updates. */
+export function threadLastActivityAt(shell: ThreadActivityTimestampInput): string | null {
   const candidates = [
     shell.latestUserMessageAt,
     shell.latestTurn?.requestedAt,
@@ -25,6 +43,21 @@ export function threadLastActivityAt(shell: OrchestrationThreadShell): string | 
   }
 
   return latest;
+}
+
+/**
+ * Age label / settled-recency timestamp for thread lists.
+ *
+ * Finished rows must read "when did this wrap up?", not "when was the prompt
+ * sent?". Prefer an explicit settle stamp, then the latest of user-message and
+ * turn times (including completedAt), then updatedAt/createdAt.
+ */
+export function resolveThreadListTimestamp(thread: ThreadListTimestampInput): string | null {
+  return (
+    firstValidIso(thread.settledAt) ??
+    threadLastActivityAt(thread) ??
+    firstValidIso(thread.updatedAt, thread.createdAt)
+  );
 }
 
 /**

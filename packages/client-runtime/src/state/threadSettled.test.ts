@@ -11,6 +11,7 @@ import {
   canSettle,
   effectiveSettled,
   hasQueuedTurnStart,
+  resolveThreadListTimestamp,
   threadLastActivityAt,
   type ChangeRequestStateLike,
 } from "./threadSettled.ts";
@@ -88,6 +89,51 @@ describe("threadLastActivityAt", () => {
 
     expect(threadLastActivityAt(withActivity)).toBe("2026-04-06T00:00:00.000Z");
     expect(threadLastActivityAt(shell)).toBeNull();
+  });
+});
+
+describe("resolveThreadListTimestamp", () => {
+  it("ages finished threads from turn completion, not the original prompt", () => {
+    const shell = makeShell({ activityAt: "2026-04-04T10:00:00.000Z" });
+    const longRunning: OrchestrationThreadShell = {
+      ...shell,
+      latestUserMessageAt: "2026-04-04T10:00:00.000Z",
+      latestTurn: {
+        turnId: TurnId.make("turn-1"),
+        state: "completed",
+        requestedAt: "2026-04-04T10:00:00.000Z",
+        startedAt: "2026-04-04T10:00:01.000Z",
+        completedAt: "2026-04-04T12:00:00.000Z",
+        assistantMessageId: null,
+      },
+      updatedAt: "2026-04-04T12:00:00.000Z",
+    };
+
+    expect(resolveThreadListTimestamp(longRunning)).toBe("2026-04-04T12:00:00.000Z");
+  });
+
+  it("prefers an explicit settle stamp over older activity", () => {
+    const shell = makeShell({ activityAt: "2026-04-04T10:00:00.000Z" });
+    expect(
+      resolveThreadListTimestamp({
+        ...shell,
+        settledAt: "2026-04-04T13:00:00.000Z",
+        latestUserMessageAt: "2026-04-04T10:00:00.000Z",
+      }),
+    ).toBe("2026-04-04T13:00:00.000Z");
+  });
+
+  it("falls back to updatedAt/createdAt when there is no activity", () => {
+    const shell = makeShell({ activityAt: null });
+    expect(
+      resolveThreadListTimestamp({
+        ...shell,
+        latestUserMessageAt: null,
+        latestTurn: null,
+        updatedAt: "2026-04-04T11:00:00.000Z",
+        createdAt: "2026-04-04T09:00:00.000Z",
+      }),
+    ).toBe("2026-04-04T11:00:00.000Z");
   });
 });
 

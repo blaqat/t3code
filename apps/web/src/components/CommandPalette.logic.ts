@@ -4,6 +4,7 @@ import {
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
 import type { SidebarThreadSortOrder } from "@t3tools/contracts/settings";
+import { resolveThreadListTimestamp } from "@t3tools/client-runtime/state/thread-settled";
 import * as Arr from "effect/Array";
 import * as Result from "effect/Result";
 import { type ReactNode } from "react";
@@ -211,9 +212,7 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
         ],
         title: thread.title,
         description: descriptionParts.join(` · `),
-        timestamp: formatRelativeTimeLabel(
-          thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt,
-        ),
+        timestamp: formatRelativeTimeLabel(resolveThreadListTimestamp(thread) ?? thread.createdAt),
         icon: input.icon,
       },
       leadingContent ? { titleLeadingContent: leadingContent } : {},
