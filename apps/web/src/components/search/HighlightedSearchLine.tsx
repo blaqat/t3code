@@ -2,7 +2,7 @@ import { getFiletypeFromFileName } from "@pierre/diffs";
 import type { ProjectContentMatch } from "@t3tools/contracts";
 import { memo, Suspense, use, useMemo, type CSSProperties } from "react";
 
-import { resolveDiffThemeName } from "~/lib/diffRendering";
+import { resolveSyntaxThemeName } from "~/lib/syntaxTheme";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
@@ -136,7 +136,7 @@ function SyntaxHighlightedTokens(props: {
     try {
       return highlighter.codeToTokens(props.line, {
         lang: props.language,
-        theme: resolveDiffThemeName(props.theme),
+        theme: resolveSyntaxThemeName(props.theme),
       }).tokens[0];
     } catch {
       return undefined;

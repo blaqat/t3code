@@ -48,6 +48,12 @@ export const SidebarAutoSettleAfterDays = Schema.Number.check(
 );
 export type SidebarAutoSettleAfterDays = typeof SidebarAutoSettleAfterDays.Type;
 export const DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS: SidebarAutoSettleAfterDays = 3;
+
+// Desktop Appearance: Shiki/Pierre theme name, or an http(s) URL to a TextMate theme JSON.
+export const DEFAULT_SYNTAX_HIGHLIGHT_THEME_LIGHT = "pierre-light";
+export const DEFAULT_SYNTAX_HIGHLIGHT_THEME_DARK = "pierre-dark";
+export const SyntaxHighlightThemeRef = TrimmedNonEmptyString;
+export type SyntaxHighlightThemeRef = typeof SyntaxHighlightThemeRef.Type;
 export const MIN_GLASS_OPACITY = 40;
 export const MAX_GLASS_OPACITY = 100;
 export const GlassOpacity = Schema.Int.check(
@@ -135,6 +141,14 @@ export const ClientSettingsSchema = Schema.Struct({
   // Web and mobile ignore these fields.
   desktopUiFontFamily: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   desktopTerminalFontFamily: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  // Desktop-only syntax highlighting. Bundled Shiki/Pierre theme name, or an
+  // http(s) URL to a TextMate theme JSON. Web and mobile keep the Pierre defaults.
+  syntaxHighlightThemeLight: SyntaxHighlightThemeRef.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SYNTAX_HIGHLIGHT_THEME_LIGHT)),
+  ),
+  syntaxHighlightThemeDark: SyntaxHighlightThemeRef.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SYNTAX_HIGHLIGHT_THEME_DARK)),
+  ),
   forkUpdateRepoRoot: Schema.optional(TrimmedString).pipe(
     Schema.withDecodingDefault(Effect.succeed(undefined)),
   ),
@@ -722,6 +736,8 @@ export const ClientSettingsPatch = Schema.Struct({
   wordWrap: Schema.optionalKey(Schema.Boolean),
   desktopUiFontFamily: Schema.optionalKey(TrimmedString),
   desktopTerminalFontFamily: Schema.optionalKey(TrimmedString),
+  syntaxHighlightThemeLight: Schema.optionalKey(SyntaxHighlightThemeRef),
+  syntaxHighlightThemeDark: Schema.optionalKey(SyntaxHighlightThemeRef),
   forkUpdateRepoRoot: Schema.optionalKey(TrimmedString),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

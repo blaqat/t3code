@@ -1,16 +1,22 @@
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import type { FileDiffMetadata } from "@pierre/diffs/types";
 
+import { resolveSyntaxThemeName, type SyntaxThemePreferences } from "./syntaxTheme";
+
+/** @deprecated Prefer resolveSyntaxThemeName — kept as the shared call-site alias. */
+export function resolveDiffThemeName(
+  theme: "light" | "dark",
+  prefs?: SyntaxThemePreferences,
+): string {
+  return resolveSyntaxThemeName(theme, prefs);
+}
+
+export type DiffThemeName = string;
+
 export const DIFF_THEME_NAMES = {
   light: "pierre-light",
   dark: "pierre-dark",
 } as const;
-
-export type DiffThemeName = (typeof DIFF_THEME_NAMES)[keyof typeof DIFF_THEME_NAMES];
-
-export function resolveDiffThemeName(theme: "light" | "dark"): DiffThemeName {
-  return theme === "dark" ? DIFF_THEME_NAMES.dark : DIFF_THEME_NAMES.light;
-}
 
 const FNV_OFFSET_BASIS_32 = 0x811c9dc5;
 const FNV_PRIME_32 = 0x01000193;

@@ -61,6 +61,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
   },
   {
+    id: "syntax-highlight-theme-light",
+    title: "Light syntax theme",
+    to: "/settings/appearance",
+  },
+  {
+    id: "syntax-highlight-theme-dark",
+    title: "Dark syntax theme",
+    to: "/settings/appearance",
+  },
+  {
     id: "project-grouping",
     title: "Project grouping",
     to: "/settings/general",

@@ -101,6 +101,31 @@ describe("ClientSettings desktop font families", () => {
   });
 });
 
+describe("ClientSettings syntax highlight themes", () => {
+  it("defaults to Pierre light and dark themes", () => {
+    const settings = decodeClientSettings({});
+    expect(settings.syntaxHighlightThemeLight).toBe("pierre-light");
+    expect(settings.syntaxHighlightThemeDark).toBe("pierre-dark");
+  });
+
+  it("accepts bundled theme names and custom theme URLs", () => {
+    expect(
+      decodeClientSettingsPatch({ syntaxHighlightThemeLight: "  github-light  " })
+        .syntaxHighlightThemeLight,
+    ).toBe("github-light");
+    expect(
+      decodeClientSettingsPatch({
+        syntaxHighlightThemeDark: "https://example.com/themes/dracula.json",
+      }).syntaxHighlightThemeDark,
+    ).toBe("https://example.com/themes/dracula.json");
+  });
+
+  it("rejects empty theme refs", () => {
+    expect(() => decodeClientSettings({ syntaxHighlightThemeLight: "" })).toThrow();
+    expect(() => decodeClientSettingsPatch({ syntaxHighlightThemeDark: "   " })).toThrow();
+  });
+});
+
 describe("ClientSettings sidebar v2", () => {
   it("defaults the beta off with a three-day auto-settle threshold", () => {
     const settings = decodeClientSettings({});

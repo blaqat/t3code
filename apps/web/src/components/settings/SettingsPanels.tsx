@@ -33,6 +33,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
+  DEFAULT_SYNTAX_HIGHLIGHT_THEME_DARK,
+  DEFAULT_SYNTAX_HIGHLIGHT_THEME_LIGHT,
   DEFAULT_UNIFIED_SETTINGS,
   type EnvironmentIdentificationMode,
   MAX_GLASS_OPACITY,
@@ -144,6 +146,11 @@ import {
 import { searchableSetting } from "./settingsSearch";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  isSyntaxThemeUrl,
+  SYNTAX_HIGHLIGHT_THEME_PRESETS,
+  SYNTAX_THEME_CUSTOM_SELECT_VALUE,
+} from "../../lib/syntaxTheme";
 
 const THEME_OPTIONS = [
   {
@@ -165,6 +172,82 @@ const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, s
   pill: "Version pill",
   none: "None",
 };
+
+function SyntaxHighlightThemeControl(props: {
+  readonly mode: "light" | "dark";
+  readonly value: string;
+  readonly onValueChange: (value: string) => void;
+}) {
+  const presets = SYNTAX_HIGHLIGHT_THEME_PRESETS[props.mode];
+  const isKnownPreset = presets.some((preset) => preset.value === props.value);
+  const [customSelected, setCustomSelected] = useState(
+    () => !isKnownPreset || isSyntaxThemeUrl(props.value),
+  );
+
+  useEffect(() => {
+    if (isKnownPreset && !isSyntaxThemeUrl(props.value)) {
+      setCustomSelected(false);
+    } else if (!isKnownPreset) {
+      setCustomSelected(true);
+    }
+  }, [isKnownPreset, props.value]);
+
+  const showCustom = customSelected || !isKnownPreset;
+  const selectValue = showCustom ? SYNTAX_THEME_CUSTOM_SELECT_VALUE : props.value;
+  const customFieldValue = showCustom && !isKnownPreset ? props.value : "";
+
+  return (
+    <div className="flex w-full flex-col gap-2 sm:w-64">
+      <Select
+        value={selectValue}
+        onValueChange={(value) => {
+          if (value == null || value === SYNTAX_THEME_CUSTOM_SELECT_VALUE) {
+            if (value === SYNTAX_THEME_CUSTOM_SELECT_VALUE) {
+              setCustomSelected(true);
+            }
+            return;
+          }
+          setCustomSelected(false);
+          props.onValueChange(value);
+        }}
+      >
+        <SelectTrigger
+          className="w-full"
+          aria-label={`${props.mode === "dark" ? "Dark" : "Light"} syntax highlighting theme`}
+        >
+          <SelectValue>
+            {showCustom
+              ? "Custom"
+              : (presets.find((preset) => preset.value === props.value)?.label ?? props.value)}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectPopup align="end" alignItemWithTrigger={false}>
+          {presets.map((preset) => (
+            <SelectItem hideIndicator key={preset.value} value={preset.value}>
+              {preset.label}
+            </SelectItem>
+          ))}
+          <SelectItem hideIndicator value={SYNTAX_THEME_CUSTOM_SELECT_VALUE}>
+            Custom name or URL
+          </SelectItem>
+        </SelectPopup>
+      </Select>
+      {showCustom ? (
+        <DraftInput
+          value={customFieldValue}
+          onCommit={(next) => {
+            const trimmed = next.trim();
+            if (trimmed.length === 0) return;
+            setCustomSelected(true);
+            props.onValueChange(trimmed);
+          }}
+          placeholder="Theme name or https://…/theme.json"
+          aria-label={`Custom ${props.mode} syntax theme`}
+        />
+      ) : null}
+    </div>
+  );
+}
 
 const TIMESTAMP_FORMAT_LABELS = {
   locale: "System default",
@@ -601,6 +684,14 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.desktopTerminalFontFamily !== DEFAULT_UNIFIED_SETTINGS.desktopTerminalFontFamily
         ? ["Terminal font"]
         : []),
+      ...(isElectron &&
+      settings.syntaxHighlightThemeLight !== DEFAULT_UNIFIED_SETTINGS.syntaxHighlightThemeLight
+        ? ["Light syntax theme"]
+        : []),
+      ...(isElectron &&
+      settings.syntaxHighlightThemeDark !== DEFAULT_UNIFIED_SETTINGS.syntaxHighlightThemeDark
+        ? ["Dark syntax theme"]
+        : []),
       ...(settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace
         ? ["Diff whitespace changes"]
         : []),
@@ -680,6 +771,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       desktopUiFontFamily: DEFAULT_UNIFIED_SETTINGS.desktopUiFontFamily,
       desktopTerminalFontFamily: DEFAULT_UNIFIED_SETTINGS.desktopTerminalFontFamily,
+      syntaxHighlightThemeLight: DEFAULT_UNIFIED_SETTINGS.syntaxHighlightThemeLight,
+      syntaxHighlightThemeDark: DEFAULT_UNIFIED_SETTINGS.syntaxHighlightThemeDark,
       diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
@@ -1241,6 +1334,60 @@ export function AppearanceSettingsPanel() {
                   preferMonospace
                   defaultLabel="Default (SF Mono stack)"
                   ariaLabel="Terminal font"
+                />
+              }
+            />
+
+            <SettingsRow
+              {...searchableSetting("syntax-highlight-theme-light")}
+              title="Light syntax theme"
+              description="Shiki theme for code blocks, diffs, and file previews in light mode. Use a bundled name or a TextMate theme JSON URL."
+              resetAction={
+                settings.syntaxHighlightThemeLight !== DEFAULT_SYNTAX_HIGHLIGHT_THEME_LIGHT ? (
+                  <SettingResetButton
+                    label="light syntax theme"
+                    onClick={() =>
+                      updateSettings({
+                        syntaxHighlightThemeLight: DEFAULT_SYNTAX_HIGHLIGHT_THEME_LIGHT,
+                      })
+                    }
+                  />
+                ) : null
+              }
+              control={
+                <SyntaxHighlightThemeControl
+                  mode="light"
+                  value={settings.syntaxHighlightThemeLight}
+                  onValueChange={(syntaxHighlightThemeLight) =>
+                    updateSettings({ syntaxHighlightThemeLight })
+                  }
+                />
+              }
+            />
+
+            <SettingsRow
+              {...searchableSetting("syntax-highlight-theme-dark")}
+              title="Dark syntax theme"
+              description="Shiki theme for code blocks, diffs, and file previews in dark mode. Use a bundled name or a TextMate theme JSON URL."
+              resetAction={
+                settings.syntaxHighlightThemeDark !== DEFAULT_SYNTAX_HIGHLIGHT_THEME_DARK ? (
+                  <SettingResetButton
+                    label="dark syntax theme"
+                    onClick={() =>
+                      updateSettings({
+                        syntaxHighlightThemeDark: DEFAULT_SYNTAX_HIGHLIGHT_THEME_DARK,
+                      })
+                    }
+                  />
+                ) : null
+              }
+              control={
+                <SyntaxHighlightThemeControl
+                  mode="dark"
+                  value={settings.syntaxHighlightThemeDark}
+                  onValueChange={(syntaxHighlightThemeDark) =>
+                    updateSettings({ syntaxHighlightThemeDark })
+                  }
                 />
               }
             />
