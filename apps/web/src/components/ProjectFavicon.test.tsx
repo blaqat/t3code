@@ -47,6 +47,9 @@ vi.mock("react", async (importOriginal) => {
   return {
     ...actual,
     useState: hooks.useState,
+    // ProjectFavicon freezes animated icons in an effect; keep the real
+    // no-op stub so pure-function renders in this suite stay synchronous.
+    useEffect: () => undefined,
   };
 });
 

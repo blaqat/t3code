@@ -138,6 +138,7 @@ import {
   type SnoozePreset,
 } from "./Sidebar.snooze";
 import { ProjectFavicon } from "./ProjectFavicon";
+import { ProjectIconSettingsControl } from "./ProjectIconSettingsControl";
 import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelLabel } from "./chat/providerIconUtils";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
@@ -460,6 +461,9 @@ const SidebarV2Row = memo(function SidebarV2Row(props: {
   // flag must not light up every historical thread as unread.
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
   const status = resolveSidebarV2Status(thread);
+  // Animated project icons only run for the open/selected thread or one that
+  // is actively working — settled/snoozed shelves must not keep decoding GIFs.
+  const faviconAnimated = props.isActive || isSelected || status === "working";
   // A woken thread reappears at its original position (the sort is
   // deliberately static), so the pill has to carry the weight. Snoozing is
   // an explicit act, so unlike Done, a never-visited woke thread still
@@ -825,6 +829,7 @@ const SidebarV2Row = memo(function SidebarV2Row(props: {
                 cwd={props.projectCwd ?? ""}
                 className="size-4"
                 fallbackIcon={MessageSquareIcon}
+                animated={faviconAnimated}
               />
             </span>
             {title}
@@ -933,6 +938,7 @@ const SidebarV2Row = memo(function SidebarV2Row(props: {
                 environmentId={thread.environmentId}
                 cwd={props.projectCwd ?? ""}
                 className="size-4 shrink-0"
+                animated={faviconAnimated}
               />
               {props.projectTitle ? (
                 <span
@@ -1126,6 +1132,8 @@ const SidebarV2SearchResultRow = memo(function SidebarV2SearchResultRow(props: {
     threadId: thread.id,
   });
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds);
+  const status = resolveSidebarV2Status(thread);
+  const faviconAnimated = props.isRouteActive || props.isHighlighted || status === "working";
   return (
     <li role="presentation" className="list-none">
       <Tooltip>
@@ -1159,6 +1167,7 @@ const SidebarV2SearchResultRow = memo(function SidebarV2SearchResultRow(props: {
             cwd={props.projectCwd ?? ""}
             className="size-4 shrink-0"
             fallbackIcon={MessageSquareIcon}
+            animated={faviconAnimated}
           />
           <span className="min-w-0 flex-1 truncate">{thread.title}</span>
           <span className="shrink-0 text-xs text-muted-foreground/55 tabular-nums">
@@ -3046,13 +3055,17 @@ export default function SidebarV2() {
           <DialogHeader className="gap-3 pb-1!">
             <DialogTitle className="text-balance">Project settings</DialogTitle>
             <DialogDescription className="sr-only">
-              Manage project names, grouping rules, and environments.
+              Manage project icons, names, grouping rules, and environments.
             </DialogDescription>
             <div className="grid gap-1.5 text-base text-muted-foreground">
               {projectActionsTarget?.memberProjects.map((member) => (
                 <div key={member.physicalProjectKey} className="flex min-w-0 items-center gap-3">
                   <span className="flex min-w-0 items-center gap-1">
-                    <FolderIcon className="size-3.5 shrink-0 opacity-60" />
+                    <ProjectFavicon
+                      environmentId={member.environmentId}
+                      cwd={member.workspaceRoot}
+                      className="size-3.5 shrink-0 opacity-60"
+                    />
                     <span className="min-w-0 truncate font-mono">{member.workspaceRoot}</span>
                     <Button
                       size="icon-xs"
@@ -3084,6 +3097,11 @@ export default function SidebarV2() {
                   key={member.physicalProjectKey}
                   className="grid min-w-0 gap-5 px-6 pb-5 pt-2 sm:gap-4 sm:pb-4 sm:pt-2"
                 >
+                  <ProjectIconSettingsControl
+                    environmentId={member.environmentId}
+                    workspaceRoot={member.workspaceRoot}
+                    environmentLabel={member.environmentLabel}
+                  />
                   <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
                     <label className="grid min-w-0 gap-1.5">
                       <span className="font-medium text-foreground">Project name</span>

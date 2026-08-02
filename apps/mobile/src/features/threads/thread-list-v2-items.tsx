@@ -389,6 +389,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const status = resolveThreadListV2Status(thread);
   const statusLabel = STATUS_LABEL_BY_STATUS[status];
   const timeLabel = threadTimeLabel(thread);
+  // Animated project icons only run for the selected thread or one that is
+  // actively working — settled/snoozed shelves must not keep decoding GIFs.
+  const faviconAnimated = selected || status === "working";
 
   const handleDelete = useCallback(() => onDeleteThread(thread), [onDeleteThread, thread]);
   const handleSettle = useCallback(() => onSettleThread(thread), [onSettleThread, thread]);
@@ -549,6 +552,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             size={15}
             projectTitle={props.projectTitle ?? props.project.title}
             workspaceRoot={props.project.workspaceRoot}
+            animated={faviconAnimated}
           />
         ) : null}
         <Text
@@ -732,6 +736,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                 size={15}
                 projectTitle={props.projectTitle ?? props.project.title}
                 workspaceRoot={props.project.workspaceRoot}
+                animated={faviconAnimated}
               />
             </View>
           ) : null}

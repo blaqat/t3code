@@ -297,3 +297,76 @@ export class ProjectWriteFileError extends Schema.TaggedErrorClass<ProjectWriteF
     } as any);
   }
 }
+
+/** MIME types accepted when setting a project icon from the client. */
+export const ProjectIconMimeType = Schema.Literals([
+  "image/png",
+  "image/apng",
+  "image/jpeg",
+  "image/gif",
+  "image/svg+xml",
+  "image/webp",
+]);
+export type ProjectIconMimeType = typeof ProjectIconMimeType.Type;
+
+// ~2 MiB decoded ≈ 2.8 MiB base64; keep a small cushion for padding/whitespace.
+const PROJECT_ICON_DATA_BASE64_MAX_LENGTH = 3_000_000;
+
+export const ProjectSetIconImage = Schema.Struct({
+  mimeType: ProjectIconMimeType,
+  dataBase64: Schema.String.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(PROJECT_ICON_DATA_BASE64_MAX_LENGTH),
+  ),
+});
+export type ProjectSetIconImage = typeof ProjectSetIconImage.Type;
+
+export const ProjectSetIconInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  /** Pass an image to set, or `null` to clear a managed `.t3/icon.*` icon. */
+  image: Schema.NullOr(ProjectSetIconImage),
+});
+export type ProjectSetIconInput = typeof ProjectSetIconInput.Type;
+
+export const ProjectSetIconResult = Schema.Struct({
+  iconPath: Schema.NullOr(TrimmedNonEmptyString),
+});
+export type ProjectSetIconResult = typeof ProjectSetIconResult.Type;
+
+export const ProjectSetIconFailure = Schema.Literals([
+  "unsupported_mime_type",
+  "invalid_image_data",
+  "image_too_large",
+  "workspace_root_not_found",
+  "workspace_root_not_directory",
+  "project_file_invalid",
+  "operation_failed",
+]);
+export type ProjectSetIconFailure = typeof ProjectSetIconFailure.Type;
+
+type ProjectSetIconFailureContext = {
+  readonly cwd: string;
+  readonly failure: ProjectSetIconFailure;
+  readonly detail?: string;
+  readonly cause?: unknown;
+};
+
+export class ProjectSetIconError extends Schema.TaggedErrorClass<ProjectSetIconError>()(
+  "ProjectSetIconError",
+  {
+    cwd: Schema.optional(TrimmedNonEmptyString),
+    failure: Schema.optional(ProjectSetIconFailure),
+    detail: Schema.optional(TrimmedNonEmptyString),
+    message: TrimmedNonEmptyString,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  // @effect-diagnostics-next-line overriddenSchemaConstructor:off
+  constructor(props: ProjectSetIconFailureContext) {
+    super({
+      ...props,
+      message:
+        decodedProjectErrorMessage(props) ?? `Failed to update project icon in '${props.cwd}'.`,
+    } as any);
+  }
+}

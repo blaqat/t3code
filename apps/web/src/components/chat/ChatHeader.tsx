@@ -109,6 +109,7 @@ export const ChatHeader = memo(function ChatHeader({
                   environmentId={activeThreadEnvironmentId}
                   cwd={activeProjectCwd ?? ""}
                   className="size-3.5"
+                  animated
                 />
                 <span className="max-w-40 truncate text-sm font-medium">{activeProjectName}</span>
               </TooltipTrigger>

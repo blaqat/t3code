@@ -24,6 +24,11 @@ export function ProjectFavicon(props: {
   readonly size?: number;
   readonly projectTitle: string;
   readonly workspaceRoot?: string | null;
+  /**
+   * When false (default), animated icons do not autoplay so settled/snoozed
+   * rows do not keep decoding. Pass true for the selected or working thread.
+   */
+  readonly animated?: boolean;
 }) {
   const size = props.size ?? 42;
   const faviconUrl = useAssetUrl(
@@ -46,6 +51,7 @@ export function ProjectFavicon(props: {
       open={props.open}
       projectTitle={props.projectTitle}
       size={size}
+      animated={props.animated === true}
     />
   );
 }
@@ -56,6 +62,7 @@ function ProjectFaviconImage(props: {
   readonly open?: boolean;
   readonly projectTitle: string;
   readonly size: number;
+  readonly animated: boolean;
 }) {
   const iconMuted = useThemeColor("--color-icon-subtle");
   const faviconRequest = useMemo(
@@ -108,6 +115,7 @@ function ProjectFaviconImage(props: {
           cachePolicy="memory-disk"
           recyclingKey={faviconRequest.cacheKey}
           accessibilityLabel={`${props.projectTitle} favicon`}
+          autoplay={props.animated}
           style={{
             width: props.size,
             height: props.size,

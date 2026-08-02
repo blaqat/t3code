@@ -214,6 +214,40 @@ describe("compressImageForStash", () => {
     expect(close).toHaveBeenCalled();
   });
 
+  it("compressImageToByteLimit honors a custom maxDimension cap", async () => {
+    let largestCanvasEdge = 0;
+    const close = vi.fn();
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ width: 4000, height: 3000, close })),
+    );
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(
+          public width: number,
+          public height: number,
+        ) {
+          largestCanvasEdge = Math.max(largestCanvasEdge, width, height);
+        }
+        getContext() {
+          return { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() };
+        }
+        async convertToBlob({ type }: { type: string; quality: number }) {
+          return new Blob([new Uint8Array(20_000)], { type });
+        }
+      },
+    );
+
+    const result = await compressImageToByteLimit(makeFile(2_000_000), 1_000_000, {
+      maxDimension: 512,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(largestCanvasEdge).toBeLessThanOrEqual(512);
+    expect(close).toHaveBeenCalled();
+  });
+
   it("shrinks below the source size when the image is already under MAX_DIMENSION", async () => {
     // A small-but-heavy source (e.g. a dense PNG): only a real downscale can
     // get it under budget, since quality alone is stubbed to never suffice.
