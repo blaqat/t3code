@@ -4,7 +4,6 @@ import {
   hasQueuedTurnStart,
   QUEUED_TURN_START_GRACE_MS,
   resolveSnoozePresets,
-  resolveThreadListTimestamp,
   snoozeWakeLabel,
 } from "@t3tools/client-runtime/state/thread-settled";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
@@ -415,14 +414,11 @@ export function buildThreadListV2Items(input: {
       : orderedSnoozed.filter(
           (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
         );
-  // Completion-aware recency (same rule as web settle sort / age labels): a
-  // long-running turn that just finished outranks an older prompt stamp.
-  const orderedSettled = [...settled].sort((left, right) => {
-    const delta =
-      firstValidTimestampMs(resolveThreadListTimestamp(right)) -
-      firstValidTimestampMs(resolveThreadListTimestamp(left));
-    return delta !== 0 ? delta : left.id.localeCompare(right.id);
-  });
+  const orderedSettled = [...settled].sort(
+    (left, right) =>
+      firstValidTimestampMs(right.latestUserMessageAt, right.updatedAt) -
+      firstValidTimestampMs(left.latestUserMessageAt, left.updatedAt),
+  );
   const settledLimit = input.settledLimit ?? Number.POSITIVE_INFINITY;
   const pagedSettled =
     orderedSettled.length > settledLimit ? orderedSettled.slice(0, settledLimit) : orderedSettled;

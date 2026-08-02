@@ -57,7 +57,6 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
-import { resolveThreadListTimestamp } from "@t3tools/client-runtime/state/thread-settled";
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -864,7 +863,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     }`}
                   >
                     {formatRelativeTimeLabel(
-                      resolveThreadListTimestamp(thread) ?? thread.createdAt,
+                      thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt,
                     )}
                   </span>
                 )}

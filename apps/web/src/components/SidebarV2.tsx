@@ -4,7 +4,6 @@ import {
   canSnooze,
   effectiveSettled,
   effectiveSnoozed,
-  resolveThreadListTimestamp,
   threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -180,14 +179,14 @@ function compactSidebarTimeLabel(label: string): string {
   return label.endsWith(" ago") ? label.slice(0, -4) : label;
 }
 
-// Finished/quiet rows read "how long ago did this wrap up" (turn completion
-// beats the original prompt). Settled rows use the same helper as their sort
-// key so label and order cannot disagree.
 function threadTimeLabel(thread: SidebarThreadSummary): string {
-  const timestamp = resolveThreadListTimestamp(thread);
-  return timestamp === null ? "" : compactSidebarTimeLabel(formatRelativeTimeLabel(timestamp));
+  const timestamp = thread.latestUserMessageAt ?? thread.updatedAt;
+  return compactSidebarTimeLabel(formatRelativeTimeLabel(timestamp));
 }
 
+// Settled rows read "how long ago did this wrap up", matching their sort
+// key: both go through resolveSettledTimestamp so label and order can't
+// disagree.
 function settledTimeLabel(thread: SidebarThreadSummary): string {
   const timestamp = resolveSettledTimestamp(thread);
   return timestamp === null ? "" : compactSidebarTimeLabel(formatRelativeTimeLabel(timestamp));
