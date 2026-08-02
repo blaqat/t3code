@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Desktop sound effects plan (uisfx + zen)</title>
+    <style>
+      :root {
+        --bg: #000;
+        --fg: #fff;
+        --muted: #9a9a9a;
+        --line: #222;
+        --surface: #111;
+        --accent: #c8c8c8;
+        --good: #7dcea0;
+        --warn: #e2b76b;
+        --pick: #8ec8ff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          15px/1.45 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          Segoe UI,
+          sans-serif;
+      }
+      main {
+        max-width: 54rem;
+        margin: 0 auto;
+        padding: 1.25rem 1rem 3rem;
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.2;
+        margin: 1.5rem 0 0.5rem;
+        font-weight: 650;
+      }
+      h1 {
+        font-size: 1.35rem;
+        margin-top: 0;
+      }
+      h2 {
+        font-size: 1.1rem;
+        border-top: 1px solid var(--line);
+        padding-top: 1rem;
+      }
+      h3 {
+        font-size: 0.98rem;
+        color: var(--accent);
+        margin-top: 1.1rem;
+      }
+      p,
+      li {
+        color: var(--fg);
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .lede {
+        color: var(--accent);
+        margin: 0.35rem 0 1rem;
+      }
+      ul,
+      ol {
+        padding-left: 1.2rem;
+        margin: 0.4rem 0 0.8rem;
+      }
+      li + li {
+        margin-top: 0.25rem;
+      }
+      code,
+      kbd {
+        font:
+          0.88em/1.3 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 0.05em 0.3em;
+      }
+      a {
+        color: var(--pick);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0.6rem 0 1rem;
+        font-size: 0.92rem;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 0.45rem 0.55rem;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--surface);
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .tag {
+        display: inline-block;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 0.05rem 0.4rem;
+        font-size: 0.78rem;
+        color: var(--muted);
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+      }
+      .tag.good {
+        color: var(--good);
+        border-color: #2a4634;
+      }
+      .tag.warn {
+        color: var(--warn);
+        border-color: #4a3a22;
+      }
+      .tag.pick {
+        color: var(--pick);
+        border-color: #274a66;
+      }
+      .callout {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 0.75rem 0.9rem;
+        margin: 0.75rem 0 1rem;
+      }
+      .option-grid {
+        display: grid;
+        gap: 0.55rem;
+        margin: 0.55rem 0 1rem;
+      }
+      .option {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        border-radius: 4px;
+        padding: 0.55rem 0.7rem;
+      }
+      .option.rec {
+        border-color: #274a66;
+      }
+      .option-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem 0.65rem;
+        align-items: baseline;
+        margin-bottom: 0.35rem;
+      }
+      .option-label {
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        min-width: 1.2rem;
+      }
+      .option-meta {
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+      audio {
+        width: 100%;
+        max-width: 28rem;
+        height: 2rem;
+        margin-top: 0.15rem;
+      }
+      .mock {
+        border: 1px solid var(--line);
+        background: #0a0a0a;
+        border-radius: 6px;
+        padding: 0.85rem 0.95rem;
+        margin: 0.7rem 0 1rem;
+        font-size: 0.92rem;
+      }
+      .mock-title {
+        font-size: 0.78rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 0.65rem;
+      }
+      .mock-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.75rem;
+        align-items: center;
+        padding: 0.55rem 0;
+        border-top: 1px solid var(--line);
+      }
+      .mock-row:first-of-type {
+        border-top: 0;
+      }
+      .mock-label {
+        font-weight: 600;
+      }
+      .mock-sub {
+        color: var(--muted);
+        font-size: 0.85rem;
+        margin-top: 0.15rem;
+      }
+      .mock-ctrl {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        color: var(--accent);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 0.25rem 0.5rem;
+        font-size: 0.85rem;
+        white-space: nowrap;
+      }
+      .mock-toggle {
+        width: 2.1rem;
+        height: 1.2rem;
+        border-radius: 999px;
+        background: #222;
+        border: 1px solid #333;
+        position: relative;
+        display: inline-block;
+        vertical-align: middle;
+      }
+      .mock-toggle::after {
+        content: "";
+        position: absolute;
+        top: 1px;
+        left: 1px;
+        width: 0.95rem;
+        height: 0.95rem;
+        border-radius: 50%;
+        background: #666;
+      }
+      .mock-toggle.on {
+        background: #2a4634;
+        border-color: #3a5a44;
+      }
+      .mock-toggle.on::after {
+        left: auto;
+        right: 1px;
+        background: var(--good);
+      }
+      .mock-section-head {
+        margin: 0.85rem 0 0.2rem;
+        color: var(--accent);
+        font-size: 0.85rem;
+        font-weight: 650;
+      }
+      pre {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 0.75rem 0.85rem;
+        overflow-x: auto;
+        font:
+          0.82em/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        margin: 0.55rem 0 1rem;
+      }
+      .status-list {
+        list-style: none;
+        padding-left: 0;
+      }
+      .status-list li {
+        display: grid;
+        grid-template-columns: 5.5rem 1fr;
+        gap: 0.5rem;
+        margin-top: 0.35rem;
+      }
+      .status-list .k {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Desktop sound effects plan</h1>
+      <p class="lede">
+        Locked and ready to implement: <code>uisfx</code>, opt-in sounds, default pack
+        <code>zen</code>, fixed cue map, Settings → Audio with searchable full cue list. Desktop
+        shell only.
+      </p>
+
+      <h2>0. Decisions (locked)</h2>
+      <ul class="status-list">
+        <li>
+          <span class="k">Library</span
+          ><span
+            ><code>uisfx</code> ·
+            <a href="https://uisfx.com" target="_blank" rel="noopener noreferrer"
+              >uisfx.com</a
+            ></span
+          >
+        </li>
+        <li>
+          <span class="k">Enabled</span
+          ><span>Opt-in. <code>uiSoundsEnabled</code> defaults <code>false</code>.</span>
+        </li>
+        <li>
+          <span class="k">Default pack</span><span><code>zen</code></span>
+        </li>
+        <li>
+          <span class="k">Pack subset</span
+          ><span
+            ><code>minimal</code>, <code>soft</code>, <code>organic</code>, <code>dreamy</code>,
+            <code>zen</code></span
+          >
+        </li>
+        <li>
+          <span class="k">Cue picker</span
+          ><span
+            >Full uisfx one-shot list, searchable. Defaults correct; no curated shortlist.</span
+          >
+        </li>
+        <li>
+          <span class="k">Unsnooze</span
+          ><span>Manual unsnooze plays <code>wake</code> (same as timer wake).</span>
+        </li>
+        <li>
+          <span class="k">Scope</span
+          ><span
+            >Desktop only via <code>window.desktopBridge</code>. Web remote + mobile no-op.</span
+          >
+        </li>
+        <li>
+          <span class="k">Config</span
+          ><span
+            >Settings → Audio: master toggle, volume, pack feel, per-event cue + enable +
+            preview.</span
+          >
+        </li>
+      </ul>
+
+      <h2>1. Locked cue map</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>Cue</th>
+            <th>When</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Thread wake</td>
+            <td><code>wake</code></td>
+            <td>Snooze timer ends, or manual unsnooze / Woke pill</td>
+          </tr>
+          <tr>
+            <td>Thread sleep</td>
+            <td><code>sleep</code></td>
+            <td><code>snoozeThread</code> succeeds</td>
+          </tr>
+          <tr>
+            <td>Thread done / ready toast</td>
+            <td><code>level-up</code></td>
+            <td>Turn finishes and needs attention (toast like rebuild-complete)</td>
+          </tr>
+          <tr>
+            <td>Thread settle</td>
+            <td><code>collapse</code></td>
+            <td><code>settleThread</code> succeeds</td>
+          </tr>
+          <tr>
+            <td>Thread open / new</td>
+            <td><code>start</code></td>
+            <td><code>createThread</code> succeeds</td>
+          </tr>
+          <tr>
+            <td>Error notifications</td>
+            <td><code>error</code></td>
+            <td>Error toasts / hard failures</td>
+          </tr>
+          <tr>
+            <td>Default notifications</td>
+            <td><code>notification</code></td>
+            <td>Other toasts / generic attention</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="muted">
+        Manual unsnooze and timer wake both play <code>wake</code>. Unsettle stays silent. Master
+        toggle off / per-event off / audio unlock failure → silent no-op.
+      </p>
+
+      <h2>2. Listen: zen defaults</h2>
+      <p class="muted">
+        Previews are <code>uisfx@0.4.0</code> MP3s from jsDelivr (CC0). Same cues, zen feel.
+      </p>
+      <div class="option-grid">
+        <div class="option rec">
+          <div class="option-head">
+            <span class="option-label">Wake</span>
+            <span class="tag pick">zen / wake</span>
+          </div>
+          <audio
+            controls
+            preload="none"
+            src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/zen/wake.mp3"
+          ></audio>
+        </div>
+        <div class="option rec">
+          <div class="option-head">
+            <span class="option-label">Sleep</span>
+            <span class="tag pick">zen / sleep</span>
+          </div>
+          <audio
+            controls
+            preload="none"
+            src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/zen/sleep.mp3"
+          ></audio>
+        </div>
+        <div class="option rec">
+          <div class="option-head">
+            <span class="option-label">Done</span>
+            <span class="tag pick">zen / level-up</span>
+          </div>
+          <audio
+            controls
+            preload="none"
+            src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/zen/level-up.mp3"
+          ></audio>
+        </div>
+        <div class="option rec">
+          <div class="option-head">
+            <span class="option-label">Settle</span>
+            <span class="tag pick">zen / collapse</span>
+          </div>
+          <audio
+            controls
+            preload="none"
+            src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/zen/collapse.mp3"
+          ></audio>
+        </div>
+        <div class="option rec">
+          <div class="option-head">
+            <span class="option-label">Open</span>
+            <span class="tag pick">zen / start</span>
+          </div>
+          <audio
+            controls
+            preload="none"
+            src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/zen/start.mp3"
+          ></audio>
+        </div>
+        <div class="option rec">
+          <div class="option-head">
+            <span class="option-label">Error</span>
+            <span class="tag pick">zen / error</span>
+          </div>
+          <audio
+            controls
+            preload="none"
+            src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/zen/error.mp3"
+          ></audio>
+        </div>
+        <div class="option rec">
+          <div class="option-head">
+            <span class="option-label">Default</span>
+            <span class="tag pick">zen / notification</span>
+          </div>
+          <audio
+            controls
+            preload="none"
+            src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/zen/notification.mp3"
+          ></audio>
+        </div>
+      </div>
+
+      <h3>2.1 Sound feel subset (Settings picker)</h3>
+      <p class="muted">
+        v1 exposes only these five packs. Sample cue: <code>level-up</code> (done toast default).
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Pack</th>
+            <th>Character</th>
+            <th>Sample</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>zen</code> <span class="tag pick">default</span></td>
+            <td>Paper folds, soft brush, warm wood, quiet chimes</td>
+            <td>
+              <audio
+                controls
+                preload="none"
+                src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/zen/level-up.mp3"
+              ></audio>
+            </td>
+          </tr>
+          <tr>
+            <td><code>soft</code></td>
+            <td>Rounded, warm, reassuring</td>
+            <td>
+              <audio
+                controls
+                preload="none"
+                src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/soft/level-up.mp3"
+              ></audio>
+            </td>
+          </tr>
+          <tr>
+            <td><code>organic</code></td>
+            <td>Wood / water / stones</td>
+            <td>
+              <audio
+                controls
+                preload="none"
+                src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/organic/level-up.mp3"
+              ></audio>
+            </td>
+          </tr>
+          <tr>
+            <td><code>dreamy</code></td>
+            <td>Airy sparkle</td>
+            <td>
+              <audio
+                controls
+                preload="none"
+                src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/dreamy/level-up.mp3"
+              ></audio>
+            </td>
+          </tr>
+          <tr>
+            <td><code>minimal</code></td>
+            <td>Dry, almost invisible</td>
+            <td>
+              <audio
+                controls
+                preload="none"
+                src="https://cdn.jsdelivr.net/npm/uisfx@0.4.0/sounds/minimal/level-up.mp3"
+              ></audio>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>3. Settings → Audio</h2>
+      <p>
+        New settings route <code>/settings/audio</code>, sibling of Appearance / General.
+        Desktop-only panel: if no <code>window.desktopBridge</code>, show a short “Audio cues are
+        available in the desktop app” empty state (or hide the nav item entirely on pure web).
+      </p>
+
+      <h3>3.1 UI mock A (recommended)</h3>
+      <div class="mock" aria-label="Settings audio panel mock A">
+        <div class="mock-title">Settings · Audio</div>
+
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">UI sounds</div>
+            <div class="mock-sub">
+              Opt-in. Off until enabled. Play short cues for thread and toast events
+            </div>
+          </div>
+          <span class="mock-toggle" aria-hidden="true" title="Off by default"></span>
+        </div>
+
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Volume</div>
+            <div class="mock-sub">Independent of OS volume; 0–100</div>
+          </div>
+          <span class="mock-ctrl">████████░░ 80%</span>
+        </div>
+
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Sound feel</div>
+            <div class="mock-sub">minimal · soft · organic · dreamy · zen</div>
+          </div>
+          <span class="mock-ctrl">Zen ▾ · Preview</span>
+        </div>
+
+        <div class="mock-section-head">Events</div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Thread wake</div>
+            <div class="mock-sub">Timer wake + manual unsnooze</div>
+          </div>
+          <span class="mock-ctrl">On · wake ⌕ · ▶</span>
+        </div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Thread sleep</div>
+            <div class="mock-sub">Snooze set</div>
+          </div>
+          <span class="mock-ctrl">On · sleep ⌕ · ▶</span>
+        </div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Thread done / ready</div>
+            <div class="mock-sub">Needs attention toast</div>
+          </div>
+          <span class="mock-ctrl">On · level-up ⌕ · ▶</span>
+        </div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Thread settle</div>
+            <div class="mock-sub">Move to settled</div>
+          </div>
+          <span class="mock-ctrl">On · collapse ⌕ · ▶</span>
+        </div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">New thread</div>
+            <div class="mock-sub">Create / open</div>
+          </div>
+          <span class="mock-ctrl">On · start ⌕ · ▶</span>
+        </div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Error notifications</div>
+            <div class="mock-sub">Error toasts</div>
+          </div>
+          <span class="mock-ctrl">On · error ⌕ · ▶</span>
+        </div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Default notifications</div>
+            <div class="mock-sub">Other toasts</div>
+          </div>
+          <span class="mock-ctrl">On · notification ⌕ · ▶</span>
+        </div>
+        <p class="muted" style="margin: 0.55rem 0 0; font-size: 0.85rem">
+          Cue control = searchable combobox over all uisfx one-shots (defaults shown). Preview plays
+          current pack + cue even when master toggle is off.
+        </p>
+      </div>
+
+      <h3>3.2 UI mock B (compact)</h3>
+      <div class="mock" aria-label="Settings audio panel mock B">
+        <div class="mock-title">Settings · Audio (compact alt)</div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Enabled · Volume · Feel</div>
+            <div class="mock-sub">One toolbar row; events collapse under “Customize sounds”</div>
+          </div>
+          <span class="mock-ctrl">Off · 80% · Zen</span>
+        </div>
+        <div class="mock-row">
+          <div>
+            <div class="mock-label">Customize sounds</div>
+            <div class="mock-sub">Disclosure: searchable per-event cue select + preview</div>
+          </div>
+          <span class="mock-ctrl">Expand ▾</span>
+        </div>
+      </div>
+      <p class="muted">
+        Prefer mock A: every event visible without hunting. Compact B is fine if the panel feels
+        tall.
+      </p>
+
+      <h3>3.3 Client settings schema</h3>
+      <p>
+        Extend <code>ClientSettingsSchema</code> in
+        <code>packages/contracts/src/settings.ts</code> (local-only, like glass opacity).
+      </p>
+      <pre>
+uiSoundsEnabled: boolean                 // default false (opt-in)
+uiSoundVolume: 0..100                    // default 80
+uiSoundPack: UiSoundPack                 // default "zen"
+uiSoundEvents: {
+  threadWake:         { enabled, cue }   // default wake
+  threadSleep:        { enabled, cue }   // default sleep
+  threadDone:         { enabled, cue }   // default level-up
+  threadSettle:       { enabled, cue }   // default collapse
+  threadCreate:       { enabled, cue }   // default start
+  notificationError:  { enabled, cue }   // default error
+  notificationDefault:{ enabled, cue }   // default notification
+}
+
+// cue = any uisfx one-shot (full searchable list in Settings; exclude loops)
+// pack = "minimal" | "soft" | "organic" | "dreamy" | "zen"</pre
+      >
+
+      <div class="callout">
+        <strong>Decode defaults:</strong> missing keys decode to the locked map above so older
+        client settings stay valid. Reset-to-defaults restores zen + the seven cue defaults.
+        Changing pack recolors every event without resetting per-event cue names (cue is semantic;
+        pack is timbre).
+      </div>
+
+      <h3>3.4 Settings wiring surfaces</h3>
+      <ul>
+        <li><code>apps/web/src/routes/settings/audio.tsx</code> (new)</li>
+        <li>
+          <code>settingsSearch.ts</code>: path + labels (“UI sounds”, “Sound feel”, each event
+          title)
+        </li>
+        <li><code>SettingsSidebarNav</code>: Audio item (desktop-gated)</li>
+        <li><code>AudioSettingsPanel</code>: rows match existing settings item-row patterns</li>
+        <li>
+          Command palette: jump to Audio / toggle UI sounds if we already jump to settings sections
+        </li>
+      </ul>
+
+      <h2>4. Runtime module</h2>
+      <ol>
+        <li>
+          <code>apps/web/src/audio/desktopUiSounds.ts</code>
+          <ul>
+            <li>no-op without <code>desktopBridge</code></li>
+            <li>
+              <code>createUISFX({ pack, volume })</code>; <code>unlock()</code> on first trusted
+              gesture
+            </li>
+            <li><code>playEvent(eventKey)</code> reads client settings → pack + cue + enabled</li>
+            <li>
+              rate-limit: wake storms, toast bursts (uisfx already rate-limits; add app-level
+              debounce for done toasts)
+            </li>
+          </ul>
+        </li>
+        <li>
+          Call sites:
+          <ul>
+            <li>snooze success → <code>threadSleep</code></li>
+            <li>timer wake <em>and</em> manual unsnooze → <code>threadWake</code></li>
+            <li>settle success → <code>threadSettle</code></li>
+            <li>create thread success → <code>threadCreate</code></li>
+            <li>done/ready toast → <code>threadDone</code></li>
+            <li>
+              toast helper: <code>type: "error"</code> → <code>notificationError</code>; else →
+              <code>notificationDefault</code> (skip if a more specific event already played)
+            </li>
+          </ul>
+        </li>
+        <li>
+          Settings preview plays pack+cue even when master toggle is off (explicit user gesture).
+        </li>
+        <li>
+          Live event playback requires master enabled + event enabled + desktop bridge + unlocked
+          audio.
+        </li>
+      </ol>
+
+      <h2>5. Implementation order</h2>
+      <ol>
+        <li>Contracts: pack + event settings + defaults + tests</li>
+        <li>Runtime player module + unlock + desktop gate</li>
+        <li>Wire the seven events (silent failure if audio blocked)</li>
+        <li>Settings → Audio panel (mock A) + search index + nav</li>
+        <li>Focused tests: defaults decode, desktop gate, event→cue map, mute kills playback</li>
+      </ol>
+
+      <h2>6. Surfaces checklist</h2>
+      <ul>
+        <li>
+          <strong>Entry points:</strong> sidebar snooze/settle/create, done toast, error toast,
+          Settings Audio, settings search, command palette jump
+        </li>
+        <li>
+          <strong>Clients:</strong> Desktop yes. Web/mobile: nav hidden or empty state; player no-op
+        </li>
+        <li><strong>Providers:</strong> N/A</li>
+        <li><strong>Contracts:</strong> client settings only</li>
+        <li>
+          <strong>Reverse states:</strong> enable/disable master, per-event off, pack change, reset
+          defaults. Unsettle silent. Manual unsnooze → wake
+        </li>
+        <li>
+          <strong>Connection modes:</strong> desktop bridge gate; optional further
+          desktop-local-only later
+        </li>
+      </ul>
+
+      <h2>7. Ready to build</h2>
+      <p>
+        No open product questions. Implement in the order in §5. Plan URL stays stable on re-upload
+        of this file.
+      </p>
+    </main>
+  </body>
+</html>
