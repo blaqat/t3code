@@ -8,7 +8,11 @@ import {
   buildThreadTitlePrompt,
   buildUpstreamChangesSummaryPrompt,
 } from "./TextGenerationPrompts.ts";
-import { normalizeCliError, sanitizeThreadTitle } from "./TextGenerationUtils.ts";
+import {
+  normalizeCliError,
+  sanitizeThreadTitle,
+  sanitizeUpstreamChangelog,
+} from "./TextGenerationUtils.ts";
 import { TextGenerationError } from "@t3tools/contracts";
 
 describe("buildCommitMessagePrompt", () => {
@@ -240,7 +244,7 @@ describe("buildMergeConflictSummaryPrompt", () => {
 });
 
 describe("buildUpstreamChangesSummaryPrompt", () => {
-  it("includes commit summary and behind count as a bullet changelog prompt", () => {
+  it("asks for a short skim-friendly changelog from commit subjects", () => {
     const result = buildUpstreamChangesSummaryPrompt({
       commitSummary: "abc1234 feat(web): add fork preview\ndef5678 fix(server): rpc auth",
       behindCount: 2,
@@ -250,8 +254,9 @@ describe("buildUpstreamChangesSummaryPrompt", () => {
     expect(result.prompt).toContain("abc1234 feat(web): add fork preview");
     expect(result.prompt).not.toContain("Diff stat:");
     expect(result.prompt).toContain("Return a JSON object with key: summary.");
-    expect(result.prompt).toContain("bullet changelog");
-    expect(result.prompt).toContain("each line starting with '- '");
+    expect(result.prompt).toContain("3-5 lines");
+    expect(result.prompt).toContain("at most 12 words");
+    expect(result.prompt).toContain("never paraphrase every commit");
   });
 });
 
@@ -262,6 +267,44 @@ describe("sanitizeThreadTitle", () => {
         '  "Reconnect failures after restart because the session state does not recover"  ',
       ),
     ).toBe("Reconnect failures after restart because the se...");
+  });
+});
+
+describe("sanitizeUpstreamChangelog", () => {
+  it("keeps a short skim-friendly bullet list", () => {
+    expect(
+      sanitizeUpstreamChangelog(
+        [
+          "- Agents panel and workflow observability",
+          "- Stop-everything interrupt for running work",
+          "- Subagent attribution and transcript fixes",
+        ].join("\n"),
+      ),
+    ).toBe(
+      [
+        "- Agents panel and workflow observability",
+        "- Stop-everything interrupt for running work",
+        "- Subagent attribution and transcript fixes",
+      ].join("\n"),
+    );
+  });
+
+  it("caps bullet count and wordiness from chatty model output", () => {
+    const result = sanitizeUpstreamChangelog(
+      [
+        "• Adds native subagent and workflow observability, including an Agents panel, quieter timeline, workflow phase rail, collapsible phase sections, and read-only script access.",
+        "- Introduces stop-everything interruption and improves sidebar liveness beyond the active turn with Working and Monitoring states.",
+        "- Replaces live subagent strips and inline workflow cards with spawn CTA rows.",
+        "- Consolidates Claude parallel-batch CTAs to one per batch.",
+        "- Improves agent roster and panel behavior across providers.",
+        "- Fixes attribution and transcript isolation for internal shells.",
+        "- Corrects workflow status and child-thread handling.",
+      ].join("\n"),
+    );
+    const lines = result.split("\n");
+    expect(lines).toHaveLength(5);
+    expect(lines.every((line) => line.startsWith("- "))).toBe(true);
+    expect(lines[0]?.split(" ").length).toBeLessThanOrEqual(13); // "- " + 12 words
   });
 });
 

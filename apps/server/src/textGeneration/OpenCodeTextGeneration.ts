@@ -31,6 +31,7 @@ import {
   sanitizeCommitSubject,
   sanitizePrTitle,
   sanitizeThreadTitle,
+  sanitizeUpstreamChangelog,
 } from "./TextGenerationUtils.ts";
 import * as OpenCodeRuntime from "../provider/opencodeRuntime.ts";
 
@@ -630,7 +631,7 @@ export const makeOpenCodeTextGeneration = Effect.fn("makeOpenCodeTextGeneration"
       });
 
       return {
-        summary: generated.summary.trim(),
+        summary: sanitizeUpstreamChangelog(generated.summary),
       };
     });
 

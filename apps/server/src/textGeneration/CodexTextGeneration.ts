@@ -30,6 +30,7 @@ import {
   sanitizeCommitSubject,
   sanitizePrTitle,
   sanitizeThreadTitle,
+  sanitizeUpstreamChangelog,
   toJsonSchemaObject,
 } from "./TextGenerationUtils.ts";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
@@ -424,7 +425,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       });
 
       return {
-        summary: generated.summary.trim(),
+        summary: sanitizeUpstreamChangelog(generated.summary),
       } satisfies TextGeneration.MergeConflictSummaryResult;
     });
 

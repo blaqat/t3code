@@ -194,14 +194,6 @@ function ForkUpdateBehindPreviewPopover({
               {getForkUpdateBehindPopoverSubtitle(state)}
             </p>
           </div>
-          {commitSummary ? (
-            <div>
-              <p className="mb-1 font-medium text-foreground">Commits</p>
-              <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-[10px] leading-relaxed text-foreground/90">
-                {commitSummary}
-              </pre>
-            </div>
-          ) : null}
           <div>
             <p className="mb-1 font-medium text-foreground">Changelog</p>
             {summaryLoading ? (
@@ -210,7 +202,18 @@ function ForkUpdateBehindPreviewPopover({
                 <span>Generating changelog…</span>
               </div>
             ) : aiSummary ? (
-              <pre className="whitespace-pre-wrap font-sans text-foreground/90">{aiSummary}</pre>
+              <ul className="flex list-none flex-col gap-1 text-foreground/90">
+                {aiSummary
+                  .split("\n")
+                  .map((line) => line.replace(/^[-*•]\s+/, "").trim())
+                  .filter((line) => line.length > 0)
+                  .map((line) => (
+                    <li key={line} className="flex gap-1.5 leading-snug">
+                      <span className="shrink-0 text-muted-foreground">•</span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+              </ul>
             ) : environmentId === null ? (
               <p className="text-muted-foreground">
                 Connect an environment to generate a changelog.
@@ -219,6 +222,16 @@ function ForkUpdateBehindPreviewPopover({
               <p className="text-muted-foreground">Changelog unavailable.</p>
             )}
           </div>
+          {commitSummary ? (
+            <details className="group">
+              <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+                Raw commits
+              </summary>
+              <pre className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-[10px] leading-relaxed text-foreground/90">
+                {commitSummary}
+              </pre>
+            </details>
+          ) : null}
         </div>
       </PopoverPopup>
     </Popover>

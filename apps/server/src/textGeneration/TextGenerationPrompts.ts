@@ -261,16 +261,22 @@ export interface UpstreamChangesSummaryPromptInput {
 
 export function buildUpstreamChangesSummaryPrompt(input: UpstreamChangesSummaryPromptInput) {
   const prompt = [
-    "You write a short changelog of upstream git changes for someone deciding whether to merge them into their fork.",
+    "Write a skim-friendly changelog so a fork maintainer can decide whether to update.",
     "Return a JSON object with key: summary.",
     "Rules:",
-    "- summary must be a bullet changelog: one change theme per line, each line starting with '- '",
-    "- group related commits into 3-8 bullets when possible; do not list every commit separately unless there are few",
-    "- highlight user-visible features, fixes, and breaking-risk areas",
-    "- plain text only: no markdown headings, no numbered lists, no code fences",
+    "- summary is 3-5 lines, each starting with '- '",
+    "- each line is one short theme, at most 12 words",
+    "- group related commits; never paraphrase every commit",
+    "- prefer user-visible themes over implementation detail",
+    "- no markdown, no numbering, no code fences, no trailing period",
+    "- example shape:",
+    "  - Agents panel and workflow observability",
+    "  - Stop-everything interrupt for running work",
+    "  - Subagent attribution and transcript fixes",
     "",
     `Commits behind upstream (${input.behindCount} total):`,
-    limitSection(input.commitSummary, 6_000),
+    // Keep this small: long commit dumps make models rewrite the log and slow Luna/Grok down.
+    limitSection(input.commitSummary, 2_000),
   ].join("\n");
 
   const outputSchema = Schema.Struct({

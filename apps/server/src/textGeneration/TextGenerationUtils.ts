@@ -42,6 +42,38 @@ export function sanitizePrTitle(raw: string): string {
   return "Update project changes";
 }
 
+const UPSTREAM_CHANGELOG_MAX_BULLETS = 5;
+const UPSTREAM_CHANGELOG_MAX_WORDS = 12;
+
+/** Normalise an upstream changelog into a short, skim-friendly bullet list. */
+export function sanitizeUpstreamChangelog(raw: string): string {
+  const bullets = raw
+    .split(/\r?\n/g)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^[-*•]\s+/, "")
+        .replace(/^["'`]+|["'`]+$/g, "")
+        .replace(/[.]+$/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter((line) => line.length > 0)
+    .slice(0, UPSTREAM_CHANGELOG_MAX_BULLETS)
+    .map((line) => {
+      const words = line.split(" ");
+      if (words.length <= UPSTREAM_CHANGELOG_MAX_WORDS) {
+        return `- ${line}`;
+      }
+      return `- ${words.slice(0, UPSTREAM_CHANGELOG_MAX_WORDS).join(" ")}`;
+    });
+
+  if (bullets.length === 0) {
+    return "- Upstream changes available";
+  }
+  return bullets.join("\n");
+}
+
 /** Normalise a raw thread title to a compact single-line sidebar-safe label. */
 export function sanitizeThreadTitle(raw: string): string {
   const normalized = raw

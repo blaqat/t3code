@@ -32,6 +32,7 @@ import {
   sanitizeCommitSubject,
   sanitizePrTitle,
   sanitizeThreadTitle,
+  sanitizeUpstreamChangelog,
   toJsonSchemaObject,
 } from "./TextGenerationUtils.ts";
 import {
@@ -381,7 +382,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       });
 
       return {
-        summary: generated.summary.trim(),
+        summary: sanitizeUpstreamChangelog(generated.summary),
       };
     });
 

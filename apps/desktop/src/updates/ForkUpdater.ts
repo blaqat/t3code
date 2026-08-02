@@ -24,8 +24,8 @@ import * as IpcChannels from "../ipc/channels.ts";
 const INITIAL_CHECK_DELAY = "10 seconds";
 const AUTO_CHECK_POLL_INTERVAL = "4 minutes";
 const BUILD_OUTPUT_TAIL_LENGTH = 2_048;
-const UPSTREAM_COMMIT_SUMMARY_TAIL_LENGTH = 6_144;
-const UPSTREAM_LOG_MAX_COMMITS = 50;
+const UPSTREAM_COMMIT_SUMMARY_TAIL_LENGTH = 2_048;
+const UPSTREAM_LOG_MAX_COMMITS = 30;
 const INSTALLED_APP_PATH = "/Applications/T3Code.app";
 const RELEASE_ZIP_PATTERN = /^T3-Code-.+-.+\.zip$/u;
 
