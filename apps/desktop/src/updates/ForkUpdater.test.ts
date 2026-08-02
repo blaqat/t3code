@@ -89,13 +89,32 @@ const commitUpstreamChange = Effect.fn("commitUpstreamChange")(function* (
   file: string,
   content: string,
   message: string,
+  branch = "main",
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const current = (yield* gitOrDie(fixture.upstreamWorkDir, [
+    "rev-parse",
+    "--abbrev-ref",
+    "HEAD",
+  ])).trim();
+  if (current !== branch) {
+    const hasBranch = yield* git(fixture.upstreamWorkDir, [
+      "show-ref",
+      "--verify",
+      "--quiet",
+      `refs/heads/${branch}`,
+    ]);
+    if (hasBranch.exitCode === 0) {
+      yield* gitOrDie(fixture.upstreamWorkDir, ["checkout", branch]);
+    } else {
+      yield* gitOrDie(fixture.upstreamWorkDir, ["checkout", "-b", branch]);
+    }
+  }
   yield* fileSystem.writeFileString(path.join(fixture.upstreamWorkDir, file), content);
   yield* gitOrDie(fixture.upstreamWorkDir, ["add", file]);
   yield* gitOrDie(fixture.upstreamWorkDir, ["commit", "-m", message]);
-  yield* gitOrDie(fixture.upstreamWorkDir, ["push", "origin", "main"]);
+  yield* gitOrDie(fixture.upstreamWorkDir, ["push", "-u", "origin", branch]);
 });
 
 const commitLocalChange = Effect.fn("commitLocalChange")(function* (
@@ -372,6 +391,38 @@ describe("ForkUpdater", () => {
           assert.notEqual(state.repoRoot!.length, 0);
           const validated = yield* forkUpdater.validateRepoRoot(fixture.workDir);
           assert.equal(state.repoRoot, validated.resolvedRoot);
+        }).pipe(Effect.provide(harness.layer));
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("checks and merges the configured forkUpdateUpstreamBranch", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fixture = yield* makeForkFixture;
+        yield* commitUpstreamChange(
+          fixture,
+          "feature.txt",
+          "feature\n",
+          "feature commit",
+          "feature/try-me",
+        );
+
+        const harness = makeHarness({
+          repoRoot: fixture.workDir,
+          clientSettings: {
+            ...DEFAULT_CLIENT_SETTINGS,
+            forkUpdateUpstreamBranch: "feature/try-me",
+          },
+        });
+        yield* Effect.gen(function* () {
+          const forkUpdater = yield* ForkUpdater.ForkUpdater;
+          yield* forkUpdater.configure;
+
+          const state = yield* forkUpdater.check("test");
+          assert.equal(state.status, "behind");
+          assert.equal(state.behindCount, 1);
+          assert.include(state.commitSummary ?? "", "feature commit");
         }).pipe(Effect.provide(harness.layer));
       }),
     ).pipe(Effect.provide(NodeServices.layer)),

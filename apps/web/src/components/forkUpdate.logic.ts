@@ -1,11 +1,21 @@
 import type { EnvironmentId, ForkUpdateState, ForkUpdateStatus } from "@t3tools/contracts";
+import { DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH } from "@t3tools/contracts/settings";
 
 export type ForkUpdatePillTone = "primary" | "success" | "error";
 
-const MERGE_STAGE_PREFIXES = ["Fetching upstream", "Merging upstream/main"] as const;
+const MERGE_STAGE_FETCH = "Fetching upstream";
+const MERGE_STAGE_MERGE_PREFIX = "Merging upstream/";
+
+export function resolveForkUpdateUpstreamRef(upstreamBranch: string | null | undefined): string {
+  const trimmed = upstreamBranch?.trim() ?? "";
+  const branch = trimmed.length > 0 ? trimmed : DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH;
+  return `upstream/${branch}`;
+}
 
 const DIRTY_TREE_MERGE_REFUSAL_RE =
   /would be overwritten by merge|commit your changes or stash them before you merge/i;
+
+const UPSTREAM_MERGE_FAILURE_RE = /Merging upstream\/\S+ (failed|produced conflicts)/;
 
 export function isForkUpdateInProgress(status: ForkUpdateStatus | null | undefined): boolean {
   return status === "merging" || status === "building";
@@ -29,7 +39,7 @@ export function isForkUpdateClassicMergeConflict(
 
 /**
  * Merge failure that an agent can help fix: classic conflicts, dirty-tree
- * refusal (no conflictedFiles), or other aborted merge of upstream/main.
+ * refusal (no conflictedFiles), or other aborted merge of upstream/<branch>.
  * Excludes fetch/build failures.
  */
 export function isForkUpdateMergeFixable(
@@ -38,8 +48,7 @@ export function isForkUpdateMergeFixable(
   if (state?.status !== "error") return false;
   if (isForkUpdateClassicMergeConflict(state)) return true;
   const error = state.error ?? "";
-  if (error.includes("Merging upstream/main failed")) return true;
-  if (error.includes("Merging upstream/main produced conflicts")) return true;
+  if (UPSTREAM_MERGE_FAILURE_RE.test(error)) return true;
   return DIRTY_TREE_MERGE_REFUSAL_RE.test(error);
 }
 
@@ -136,7 +145,11 @@ export function getForkUpdateProgress(
     return { currentStep: 3, totalSteps, stepLabel };
   }
 
-  const mergeIndex = MERGE_STAGE_PREFIXES.findIndex((prefix) => stepLabel.startsWith(prefix));
+  const mergeIndex = stepLabel.startsWith(MERGE_STAGE_FETCH)
+    ? 0
+    : stepLabel.startsWith(MERGE_STAGE_MERGE_PREFIX)
+      ? 1
+      : -1;
   const currentStep = mergeIndex >= 0 ? mergeIndex + 1 : 1;
   return { currentStep, totalSteps, stepLabel };
 }
@@ -212,9 +225,12 @@ export function getForkUpdateBehindPopoverTitle(state: ForkUpdateState): string 
   return `Upstream update (${state.behindCount} commit${state.behindCount === 1 ? "" : "s"})`;
 }
 
-export function getForkUpdateBehindPopoverSubtitle(state: ForkUpdateState): string {
+export function getForkUpdateBehindPopoverSubtitle(
+  state: ForkUpdateState,
+  upstreamBranch?: string | null,
+): string {
   if (state.branch.trim().length > 0) {
     return `Your branch: ${state.branch}`;
   }
-  return "Merge upstream/main and rebuild the desktop app";
+  return `Merge ${resolveForkUpdateUpstreamRef(upstreamBranch)} and rebuild the desktop app`;
 }

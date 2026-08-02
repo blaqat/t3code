@@ -1,4 +1,4 @@
-import { type ForkUpdateState } from "@t3tools/contracts";
+import { DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH, type ForkUpdateState } from "@t3tools/contracts";
 import { mergePathValues, resolveCommandPath, resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
@@ -214,6 +214,17 @@ export const make = Effect.gen(function* () {
     return yield* probeGitRepoRoot(process.cwd());
   }).pipe(Effect.withSpan("desktop.forkUpdater.resolveRepoRoot"));
 
+  const resolveUpstreamBranch = Effect.gen(function* () {
+    const settings = yield* clientSettings.get;
+    const configured = Option.flatMap(settings, (value) => {
+      const branch = value.forkUpdateUpstreamBranch.trim();
+      return branch.length > 0 ? Option.some(branch) : Option.none<string>();
+    });
+    return Option.getOrElse(configured, () => DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH);
+  }).pipe(Effect.withSpan("desktop.forkUpdater.resolveUpstreamBranch"));
+
+  const upstreamRefFor = (upstreamBranch: string) => `upstream/${upstreamBranch}`;
+
   const INITIAL_STATE: ForkUpdateState = {
     status: "idle",
     behindCount: 0,
@@ -410,11 +421,14 @@ export const make = Effect.gen(function* () {
       return state;
     }
 
+    const upstreamBranch = yield* resolveUpstreamBranch;
+    const upstreamRef = upstreamRefFor(upstreamBranch);
     const branch = yield* currentBranch(repoRoot.value, state.branch);
-    const behind = yield* runGit(repoRoot.value, ["rev-list", "--count", "HEAD..upstream/main"]);
+    const behind = yield* runGit(repoRoot.value, ["rev-list", "--count", `HEAD..${upstreamRef}`]);
     if (behind.exitCode !== 0) {
       yield* logForkUpdaterWarning("fork update check could not count upstream commits", {
         reason,
+        upstreamRef,
         exitCode: behind.exitCode,
       });
       return state;
@@ -425,12 +439,12 @@ export const make = Effect.gen(function* () {
     if (count > 0) {
       const [upstreamTip, commitLog] = yield* Effect.all(
         [
-          runGit(repoRoot.value, ["rev-parse", "upstream/main"]),
+          runGit(repoRoot.value, ["rev-parse", upstreamRef]),
           runGit(
             repoRoot.value,
             [
               "log",
-              `HEAD..upstream/main`,
+              `HEAD..${upstreamRef}`,
               `--format=%h %s`,
               `-n`,
               String(UPSTREAM_LOG_MAX_COMMITS),
@@ -458,7 +472,11 @@ export const make = Effect.gen(function* () {
     } else {
       yield* setState({ status: "idle", behindCount: 0, branch });
     }
-    yield* logForkUpdaterInfo("fork update check completed", { reason, behindCount: count });
+    yield* logForkUpdaterInfo("fork update check completed", {
+      reason,
+      behindCount: count,
+      upstreamRef,
+    });
     return yield* Ref.get(stateRef);
   });
 
@@ -476,6 +494,8 @@ export const make = Effect.gen(function* () {
 
     const branch = state.branch.length > 0 ? state.branch : yield* currentBranch(root, "");
     const behindCount = state.behindCount;
+    const upstreamBranch = yield* resolveUpstreamBranch;
+    const upstreamRef = upstreamRefFor(upstreamBranch);
 
     yield* setState({
       status: "merging",
@@ -498,9 +518,9 @@ export const make = Effect.gen(function* () {
       status: "merging",
       behindCount,
       branch,
-      stageLabel: "Merging upstream/main",
+      stageLabel: `Merging ${upstreamRef}`,
     });
-    const merge = yield* runGit(root, ["merge", "upstream/main", "--no-edit"]);
+    const merge = yield* runGit(root, ["merge", upstreamRef, "--no-edit"]);
     if (merge.exitCode !== 0) {
       // Capture conflict details before aborting; the working tree goes back
       // to a clean state so the running dev checkout is never left mid-merge.
@@ -515,8 +535,8 @@ export const make = Effect.gen(function* () {
 
       const summary =
         conflictedFiles.length > 0
-          ? `Merging upstream/main produced conflicts in ${conflictedFiles.length} file(s): ${conflictedFiles.join(", ")}`
-          : "Merging upstream/main failed.";
+          ? `Merging ${upstreamRef} produced conflicts in ${conflictedFiles.length} file(s): ${conflictedFiles.join(", ")}`
+          : `Merging ${upstreamRef} failed.`;
       yield* setState({
         status: "error",
         behindCount,
@@ -525,6 +545,7 @@ export const make = Effect.gen(function* () {
         ...(conflictedFiles.length > 0 ? { conflictedFiles } : {}),
       });
       yield* logForkUpdaterWarning("fork update merge failed and was aborted", {
+        upstreamRef,
         conflictedFiles: conflictedFiles.length,
       });
       return yield* Ref.get(stateRef);

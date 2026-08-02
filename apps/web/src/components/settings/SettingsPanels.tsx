@@ -33,6 +33,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
+  DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH,
   DEFAULT_SYNTAX_HIGHLIGHT_THEME_DARK,
   DEFAULT_SYNTAX_HIGHLIGHT_THEME_LIGHT,
   DEFAULT_UNIFIED_SETTINGS,
@@ -72,6 +73,7 @@ import { usePrimaryHue } from "../../hooks/usePrimaryHue";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
+import { useForkUpdateState } from "../../state/forkUpdate";
 import {
   getCustomModelOptionsByInstance,
   resolveAppModelSelectionState,
@@ -726,6 +728,10 @@ export function useSettingsRestore(onRestored?: () => void) {
       (settings.forkUpdateRepoRoot ?? "") !== (DEFAULT_UNIFIED_SETTINGS.forkUpdateRepoRoot ?? "")
         ? ["Fork update repository"]
         : []),
+      ...(isElectron &&
+      settings.forkUpdateUpstreamBranch !== DEFAULT_UNIFIED_SETTINGS.forkUpdateUpstreamBranch
+        ? ["Fork update upstream branch"]
+        : []),
       ...(isTextGenerationModelDirty ? ["Text generation model"] : []),
     ],
     [
@@ -736,6 +742,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.confirmThreadArchive,
       settings.confirmThreadDelete,
       settings.forkUpdateRepoRoot,
+      settings.forkUpdateUpstreamBranch,
       settings.addProjectBaseDirectory,
       settings.defaultThreadEnvMode,
       settings.newWorktreesStartFromOrigin,
@@ -791,6 +798,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
       forkUpdateRepoRoot: DEFAULT_UNIFIED_SETTINGS.forkUpdateRepoRoot ?? "",
+      forkUpdateUpstreamBranch: DEFAULT_UNIFIED_SETTINGS.forkUpdateUpstreamBranch,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
     });
     onRestored?.();
@@ -894,6 +902,113 @@ function ForkUpdateRepoRootSetting() {
             onClick={() => void pickForkUpdateRepoRoot()}
           >
             <FolderOpenIcon className="size-3.5" />
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+function ForkUpdateUpstreamBranchSetting() {
+  const settings = usePrimarySettings();
+  const updateSettings = useUpdatePrimarySettings();
+  const forkUpdateState = useForkUpdateState();
+  const [checking, setChecking] = useState(false);
+  const upstreamBranch =
+    settings.forkUpdateUpstreamBranch.trim().length > 0
+      ? settings.forkUpdateUpstreamBranch.trim()
+      : DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH;
+  const checkInProgress =
+    checking || forkUpdateState?.status === "merging" || forkUpdateState?.status === "building";
+
+  const commitUpstreamBranch = useCallback(
+    (next: string) => {
+      const trimmed = next.trim();
+      updateSettings({
+        forkUpdateUpstreamBranch:
+          trimmed.length > 0 ? trimmed : DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH,
+      });
+    },
+    [updateSettings],
+  );
+
+  const handleCheckForUpdates = useCallback(() => {
+    const bridge = window.desktopBridge;
+    if (!bridge?.checkForkUpdate || checkInProgress) return;
+    setChecking(true);
+    void bridge
+      .checkForkUpdate()
+      .then((state) => {
+        setChecking(false);
+        if (state.status === "behind") {
+          toastManager.add({
+            type: "info",
+            title: "Upstream update available",
+            description: `${state.behindCount} commit${state.behindCount === 1 ? "" : "s"} behind upstream/${upstreamBranch}.`,
+          });
+          return;
+        }
+        if (state.status === "error") {
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: "Could not check for fork updates",
+              description: state.error?.trim() || "An unexpected error occurred.",
+            }),
+          );
+          return;
+        }
+        if (state.status === "idle") {
+          toastManager.add({
+            type: "success",
+            title: "Up to date",
+            description: `No new commits on upstream/${upstreamBranch}.`,
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        setChecking(false);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: "Could not check for fork updates",
+            description: error instanceof Error ? error.message : "Update check failed.",
+          }),
+        );
+      });
+  }, [checkInProgress, upstreamBranch]);
+
+  return (
+    <SettingsRow
+      title="Upstream branch"
+      description="Branch on the upstream remote to sync from. Use a feature branch to try work before it lands on main."
+      resetAction={
+        settings.forkUpdateUpstreamBranch !== DEFAULT_UNIFIED_SETTINGS.forkUpdateUpstreamBranch ? (
+          <SettingResetButton
+            label="upstream branch"
+            onClick={() => commitUpstreamBranch(DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH)}
+          />
+        ) : null
+      }
+      control={
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-96">
+          <DraftInput
+            className="min-w-0 flex-1"
+            value={settings.forkUpdateUpstreamBranch}
+            onCommit={commitUpstreamBranch}
+            placeholder={DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH}
+            spellCheck={false}
+            aria-label="Fork update upstream branch"
+          />
+          <Button
+            size="xs"
+            variant="outline"
+            type="button"
+            disabled={checkInProgress}
+            onClick={handleCheckForUpdates}
+          >
+            {checkInProgress ? <LoaderIcon className="size-3.5 animate-spin" /> : null}
+            {checkInProgress ? "Checking…" : "Check for Updates"}
           </Button>
         </div>
       }
@@ -2020,6 +2135,7 @@ export function GeneralSettingsPanel() {
       {isElectron ? (
         <SettingsSection title="Desktop updates">
           <ForkUpdateRepoRootSetting />
+          <ForkUpdateUpstreamBranchSetting />
         </SettingsSection>
       ) : null}
 

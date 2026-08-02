@@ -67,6 +67,7 @@ export const DEFAULT_GLASS_OPACITY: GlassOpacity = 80;
 export const EnvironmentIdentificationMode = Schema.Literals(["artwork", "pill", "none"]);
 export type EnvironmentIdentificationMode = typeof EnvironmentIdentificationMode.Type;
 export const DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE: EnvironmentIdentificationMode = "artwork";
+export const DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH = "main";
 
 export const ClientSettingsSchema = Schema.Struct({
   autoOpenPlanSidebar: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -151,6 +152,11 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   forkUpdateRepoRoot: Schema.optional(TrimmedString).pipe(
     Schema.withDecodingDefault(Effect.succeed(undefined)),
+  ),
+  // Branch on the `upstream` remote that fork updates merge from. Defaults to
+  // main; set a feature branch to try upstream work before it lands on main.
+  forkUpdateUpstreamBranch: TrimmedString.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH)),
   ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
@@ -739,5 +745,6 @@ export const ClientSettingsPatch = Schema.Struct({
   syntaxHighlightThemeLight: Schema.optionalKey(SyntaxHighlightThemeRef),
   syntaxHighlightThemeDark: Schema.optionalKey(SyntaxHighlightThemeRef),
   forkUpdateRepoRoot: Schema.optionalKey(TrimmedString),
+  forkUpdateUpstreamBranch: Schema.optionalKey(TrimmedString),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

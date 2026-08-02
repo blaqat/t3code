@@ -126,6 +126,19 @@ describe("ClientSettings syntax highlight themes", () => {
   });
 });
 
+describe("ClientSettings fork update upstream branch", () => {
+  it("defaults to main", () => {
+    expect(decodeClientSettings({}).forkUpdateUpstreamBranch).toBe("main");
+  });
+
+  it("accepts and trims an upstream branch patch", () => {
+    expect(
+      decodeClientSettingsPatch({ forkUpdateUpstreamBranch: "  feature/foo  " })
+        .forkUpdateUpstreamBranch,
+    ).toBe("feature/foo");
+  });
+});
+
 describe("ClientSettings sidebar v2", () => {
   it("defaults the beta off with a three-day auto-settle threshold", () => {
     const settings = decodeClientSettings({});

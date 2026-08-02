@@ -10,7 +10,7 @@ describe("buildForkMergeConflictTaskPrompt", () => {
       error: [
         "Merging upstream/main produced conflicts in 2 file(s).",
         "",
-        " apps/web/src/App.tsx          | 12 ++++++------",
+        " apps/web/src/App.tsx          | 12 +++++++-----",
         " packages/contracts/src/rpc.ts |  4 ++--",
       ].join("\n"),
     });
@@ -21,7 +21,21 @@ describe("buildForkMergeConflictTaskPrompt", () => {
     expect(prompt).toContain("Re-attempt or otherwise reconcile");
     expect(prompt).toContain("- apps/web/src/App.tsx");
     expect(prompt).toContain("- packages/contracts/src/rpc.ts");
-    expect(prompt).toContain("apps/web/src/App.tsx          | 12 ++++++------");
+    expect(prompt).toContain("apps/web/src/App.tsx          | 12 +++++++-----");
+  });
+
+  it("uses the configured upstream branch in merge-fix prompts", () => {
+    const prompt = buildForkMergeConflictTaskPrompt(
+      {
+        branch: "feature/fork-update",
+        conflictedFiles: ["apps/web/src/App.tsx"],
+        error: "Merging upstream/feature/try-me produced conflicts in 1 file(s).",
+      },
+      "feature/try-me",
+    );
+
+    expect(prompt).toContain("`upstream/feature/try-me`");
+    expect(prompt).not.toContain("`upstream/main`");
   });
 
   it("explains dirty-tree merge refusal without pretending conflicts were aborted", () => {

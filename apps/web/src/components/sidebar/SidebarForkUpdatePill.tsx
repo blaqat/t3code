@@ -37,6 +37,7 @@ import {
   isForkUpdateInProgress,
   isForkUpdateMergeFixable,
   resolveForkUpdateMergeFixProject,
+  resolveForkUpdateUpstreamRef,
 } from "../forkUpdate.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -65,27 +66,29 @@ function unexpectedErrorMessage(error: unknown): string {
 
 export function buildForkMergeConflictTaskPrompt(
   state: Pick<ForkUpdateState, "branch" | "conflictedFiles" | "error">,
+  upstreamBranch?: string | null,
 ): string {
   const conflictedFiles = state.conflictedFiles ?? [];
   const conflictDetails = state.error?.trim();
   const branchSuffix = state.branch ? ` (\`${state.branch}\`)` : "";
+  const upstreamRef = resolveForkUpdateUpstreamRef(upstreamBranch);
 
   if (isForkUpdateDirtyTreeMergeRefusal({ status: "error", ...state })) {
     return [
-      `Unblock merging \`upstream/main\` into the current branch${branchSuffix}.`,
+      `Unblock merging \`${upstreamRef}\` into the current branch${branchSuffix}.`,
       "",
-      "The desktop fork updater could not start `git merge upstream/main --no-edit` because the working tree has local changes that would be overwritten. No merge was started, so there is nothing to abort.",
-      "Commit, stash, or otherwise reconcile those local changes while preserving intended work, then re-attempt merging `upstream/main` and run focused verification. Do not only describe the resolution.",
+      `The desktop fork updater could not start \`git merge ${upstreamRef} --no-edit\` because the working tree has local changes that would be overwritten. No merge was started, so there is nothing to abort.`,
+      `Commit, stash, or otherwise reconcile those local changes while preserving intended work, then re-attempt merging \`${upstreamRef}\` and run focused verification. Do not only describe the resolution.`,
       ...(conflictDetails ? ["", "Fork updater details:", conflictDetails] : []),
     ].join("\n");
   }
 
   if (conflictedFiles.length === 0) {
     return [
-      `Resolve the failed merge of \`upstream/main\` into the current branch${branchSuffix}.`,
+      `Resolve the failed merge of \`${upstreamRef}\` into the current branch${branchSuffix}.`,
       "",
-      "The desktop fork updater attempted `git merge upstream/main --no-edit` and it failed. If a merge had started, it was aborted so the checkout should not be left mid-merge.",
-      "Inspect the updater details, reconcile the checkout with `upstream/main` while preserving intended local changes, and run focused verification. Do not only describe the resolution.",
+      `The desktop fork updater attempted \`git merge ${upstreamRef} --no-edit\` and it failed. If a merge had started, it was aborted so the checkout should not be left mid-merge.`,
+      `Inspect the updater details, reconcile the checkout with \`${upstreamRef}\` while preserving intended local changes, and run focused verification. Do not only describe the resolution.`,
       ...(conflictDetails ? ["", "Fork updater details:", conflictDetails] : []),
     ].join("\n");
   }
@@ -93,10 +96,10 @@ export function buildForkMergeConflictTaskPrompt(
   const fileList = conflictedFiles.map((file) => `- ${file}`).join("\n");
 
   return [
-    `Resolve the aborted merge of \`upstream/main\` into the current branch${branchSuffix}.`,
+    `Resolve the aborted merge of \`${upstreamRef}\` into the current branch${branchSuffix}.`,
     "",
-    "The desktop fork updater attempted `git merge upstream/main --no-edit`, detected conflicts, and then ran `git merge --abort`. The checkout should not be left mid-merge.",
-    "Re-attempt or otherwise reconcile `upstream/main` into the current branch, resolve the conflicts while preserving intended local changes, and run focused verification. Do not only describe the resolution.",
+    `The desktop fork updater attempted \`git merge ${upstreamRef} --no-edit\`, detected conflicts, and then ran \`git merge --abort\`. The checkout should not be left mid-merge.`,
+    `Re-attempt or otherwise reconcile \`${upstreamRef}\` into the current branch, resolve the conflicts while preserving intended local changes, and run focused verification. Do not only describe the resolution.`,
     "",
     "Conflicted files:",
     fileList,
@@ -109,9 +112,11 @@ export function buildForkMergeConflictTaskPrompt(
 function ForkUpdateBehindPreviewPopover({
   state,
   environmentId,
+  upstreamBranch,
 }: {
   readonly state: ForkUpdateState;
   readonly environmentId: EnvironmentId | null;
+  readonly upstreamBranch: string;
 }) {
   const summarize = useAtomCommand(summarizeForkUpdate, { reportFailure: false });
   const [open, setOpen] = useState(false);
@@ -191,7 +196,7 @@ function ForkUpdateBehindPreviewPopover({
               {getForkUpdateBehindPopoverTitle(state)}
             </p>
             <p className="mt-1 text-muted-foreground">
-              {getForkUpdateBehindPopoverSubtitle(state)}
+              {getForkUpdateBehindPopoverSubtitle(state, upstreamBranch)}
             </p>
           </div>
           <div>
@@ -244,6 +249,9 @@ export function SidebarForkUpdatePill() {
   const projects = useProjects();
   const serverConfigs = useServerConfigs();
   const forkUpdateRepoRoot = useClientSettings((settings) => settings.forkUpdateRepoRoot);
+  const forkUpdateUpstreamBranch = useClientSettings(
+    (settings) => settings.forkUpdateUpstreamBranch,
+  );
   const handleNewThread = useNewThreadHandler();
   const summarize = useAtomCommand(summarizeMergeConflicts, { reportFailure: false });
   const [dismissed, setDismissed] = useState(false);
@@ -354,7 +362,7 @@ export function SidebarForkUpdatePill() {
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: "Merge conflicts with upstream/main",
+            title: `Merge conflicts with ${resolveForkUpdateUpstreamRef(forkUpdateUpstreamBranch)}`,
             description,
           }),
         );
@@ -369,7 +377,7 @@ export function SidebarForkUpdatePill() {
         description: state.error ?? "An unexpected error occurred.",
       }),
     );
-  }, [environmentId, state, status, summarize]);
+  }, [environmentId, forkUpdateUpstreamBranch, state, status, summarize]);
 
   const handleAction = useCallback(() => {
     const bridge = window.desktopBridge;
@@ -406,7 +414,7 @@ export function SidebarForkUpdatePill() {
     }
     void handleNewThread(scopeProjectRef(relevantProject.environmentId, relevantProject.id), {
       forceNew: true,
-      prompt: buildForkMergeConflictTaskPrompt(state),
+      prompt: buildForkMergeConflictTaskPrompt(state, forkUpdateUpstreamBranch),
     }).catch((error: unknown) => {
       toastManager.add(
         stackedThreadToast({
@@ -416,7 +424,13 @@ export function SidebarForkUpdatePill() {
         }),
       );
     });
-  }, [handleNewThread, mergeFixUnavailableReason, relevantProject, state]);
+  }, [
+    forkUpdateUpstreamBranch,
+    handleNewThread,
+    mergeFixUnavailableReason,
+    relevantProject,
+    state,
+  ]);
 
   if (!visible || state === null || status === null) return null;
 
@@ -491,7 +505,11 @@ export function SidebarForkUpdatePill() {
         {(status === "behind" || status === "error") && (
           <>
             {status === "behind" ? (
-              <ForkUpdateBehindPreviewPopover state={state} environmentId={environmentId} />
+              <ForkUpdateBehindPreviewPopover
+                state={state}
+                environmentId={environmentId}
+                upstreamBranch={forkUpdateUpstreamBranch}
+              />
             ) : null}
             <Tooltip>
               <TooltipTrigger

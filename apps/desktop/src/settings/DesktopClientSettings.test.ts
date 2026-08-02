@@ -40,6 +40,7 @@ const clientSettings: ClientSettings = {
   timestampFormat: "24-hour",
   wordWrap: true,
   forkUpdateRepoRoot: undefined,
+  forkUpdateUpstreamBranch: "main",
 };
 
 const decodeClientSettingsJson = Schema.decodeEffect(Schema.fromJsonString(ClientSettingsSchema));

@@ -19,6 +19,7 @@ import {
   isForkUpdateInProgress,
   isForkUpdateMergeFixable,
   resolveForkUpdateMergeFixProject,
+  resolveForkUpdateUpstreamRef,
 } from "./forkUpdate.logic";
 
 const ENV_A = "env-a" as EnvironmentId;
@@ -68,6 +69,12 @@ describe("forkUpdate.logic", () => {
         status: "error",
         error:
           "Merging upstream/main failed.\n\nerror: Your local changes would be overwritten by merge",
+      }),
+    ).toBe(true);
+    expect(
+      isForkUpdateMergeFixable({
+        status: "error",
+        error: "Merging upstream/feature/try-me produced conflicts in 1 file(s): app.txt",
       }),
     ).toBe(true);
     expect(
@@ -221,6 +228,11 @@ describe("forkUpdate.logic", () => {
       totalSteps: 3,
       stepLabel: "Merging upstream/main",
     });
+    expect(getForkUpdateProgress("merging", "Merging upstream/feature/try-me", true)).toEqual({
+      currentStep: 2,
+      totalSteps: 3,
+      stepLabel: "Merging upstream/feature/try-me",
+    });
     expect(getForkUpdateProgress("building", "Building desktop app (2m 05s)", true)).toEqual({
       currentStep: 3,
       totalSteps: 3,
@@ -303,6 +315,22 @@ describe("forkUpdate.logic", () => {
         branch: "",
       }),
     ).toContain("Merge upstream/main");
+    expect(
+      getForkUpdateBehindPopoverSubtitle(
+        {
+          status: "behind",
+          behindCount: 3,
+          branch: "",
+        },
+        "feature/try-me",
+      ),
+    ).toContain("Merge upstream/feature/try-me");
+  });
+
+  it("resolves the upstream ref from the configured branch", () => {
+    expect(resolveForkUpdateUpstreamRef(undefined)).toBe("upstream/main");
+    expect(resolveForkUpdateUpstreamRef("")).toBe("upstream/main");
+    expect(resolveForkUpdateUpstreamRef("  feature/try-me  ")).toBe("upstream/feature/try-me");
   });
 
   it("describes Settings Rebuild settled failures for toasts", () => {
