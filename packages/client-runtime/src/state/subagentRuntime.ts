@@ -62,6 +62,7 @@ export interface RuntimeSubagent {
   readonly title: string;
   readonly role: string | null;
   readonly model: string | null;
+  readonly effort: string | null;
   readonly status: RuntimeSubagentStatus;
   readonly activationCount: number;
   readonly usage: SubagentUsage | null;
@@ -106,37 +107,15 @@ const SUMMARY_CHAR_LIMIT = 180;
 const ROSTER_LIMIT = 100;
 
 /**
- * Task types that are NOT agents: background shells, watch loops, and
- * plan-mode bookkeeping. Deliberately a denylist — the SDK's agent-flavored
- * type names drift (subagent, local_agent, remote_agent, local_workflow, …)
- * and an allowlist silently dropped real subagents when "local_agent"
- * appeared (live-test finding). Unknown or absent types count as agents.
+ * True when this activity's payload does NOT belong on the Agents surface.
+ * Classification happens exactly once, server-side at ingestion
+ * (classifyTaskAgentKind → the persisted agentKind stamp); the client only
+ * reads it. Rows without a stamp — legacy threads, pre-stamp servers — are
+ * background by definition: they render in the ordinary work log, exactly
+ * as they did before this feature existed.
  */
-const NON_AGENT_TASK_TYPES: ReadonlySet<string> = new Set([
-  "shell",
-  "local_bash",
-  "monitor",
-  "monitor_mcp",
-  "dream",
-  "plan",
-]);
-
-function isNonAgentTaskType(taskType: string | undefined): boolean {
-  return taskType !== undefined && NON_AGENT_TASK_TYPES.has(taskType);
-}
-
-/** True when this activity's payload describes a non-agent background task. */
 export function isBackgroundTaskActivity(payload: Record<string, unknown>): boolean {
-  const taskType = typeof payload.taskType === "string" ? payload.taskType : undefined;
-  const ownedByAgent = typeof payload.agentId === "string" && payload.agentId.trim().length > 0;
-  // A subagent's internal SHELLS are background (its own liveness covers
-  // them) — but a nested AGENT spawned from inside a subagent is still an
-  // agent and belongs in the roster (review finding: agentId alone hid
-  // nested agents entirely).
-  if (ownedByAgent) {
-    return taskType === undefined || isNonAgentTaskType(taskType);
-  }
-  return isNonAgentTaskType(taskType);
+  return payload.agentKind !== "agent";
 }
 
 function bounded(value: string): string {
@@ -250,6 +229,7 @@ interface MutableAgent {
   title: string;
   role: string | null;
   model: string | null;
+  effort: string | null;
   status: RuntimeSubagentStatus;
   activationCount: number;
   usage: SubagentUsage | null;
@@ -302,6 +282,7 @@ function getOrCreate(
     title: asString(payload.title) ?? asString(payload.detail) ?? id,
     role: asString(payload.role) ?? null,
     model: asString(payload.model) ?? null,
+    effort: asString(payload.effort) ?? null,
     status: "pending",
     activationCount: 0,
     usage: null,
@@ -335,6 +316,8 @@ function fillMetadata(agent: MutableAgent, payload: Record<string, unknown>): vo
   if (role) agent.role = role;
   const model = asString(payload.model);
   if (model) agent.model = model;
+  const effort = asString(payload.effort);
+  if (effort) agent.effort = effort;
   const parentAgentId = asString(payload.parentAgentId);
   if (parentAgentId) {
     agent.parentAgentId = parentAgentId;
@@ -351,10 +334,12 @@ function fillMetadata(agent: MutableAgent, payload: Record<string, unknown>): vo
   if (phaseTitle) agent.phaseTitle = phaseTitle;
   const attempt = asCount(payload.attempt);
   if (attempt !== undefined) {
-    // A new attempt on a workflow slot is a reactivation of the same identity:
-    // bump the run count and clear the previous attempt's terminal detail.
+    // A new attempt on a workflow slot is a reactivation of the same
+    // identity: clear the previous attempt's terminal detail so the status
+    // transition (terminal → running, in applyStatus) reads as a fresh run.
+    // The activation bump lives ONLY in applyStatus — bumping here too
+    // counted every retry twice (review finding: two attempts read "run 3").
     if (agent.attempt !== null && attempt > agent.attempt) {
-      agent.activationCount += 1;
       agent.result = null;
       agent.error = null;
       agent.completedAt = null;
@@ -430,11 +415,14 @@ function applyStatus(agent: MutableAgent, status: RuntimeSubagentStatus, at: str
   agent.status = status;
 }
 
-const TASK_COMPLETED_STATUS: Record<string, RuntimeSubagentStatus> = {
-  completed: "completed",
-  failed: "failed",
-  stopped: "interrupted",
-};
+// Map, not object literal: payloads aren't schema-validated on the read
+// path, so a status like "toString" must miss instead of resolving an
+// inherited Function through the prototype chain.
+const TASK_COMPLETED_STATUS: ReadonlyMap<string, RuntimeSubagentStatus> = new Map([
+  ["completed", "completed"],
+  ["failed", "failed"],
+  ["stopped", "interrupted"],
+]);
 
 const KNOWN_STATUSES: ReadonlySet<string> = new Set([
   "pending",
@@ -457,9 +445,16 @@ function asRuntimeStatus(value: unknown): RuntimeSubagentStatus | undefined {
  * Folds a thread's persisted activities into subagent state. Tolerant by
  * construction: malformed rows are skipped individually; unknown kinds are
  * ignored. Pure — memoize by activity-list identity at the atom layer.
+ *
+ * sessionLive=false derives interruption: background tasks die with their
+ * provider session, so agents whose terminal rows were lost (server
+ * restart, crash) must not read as running forever (review finding: a dead
+ * session left a panel full of "Working" agents while the sidebar showed
+ * nothing). Idle is preserved — a resumable Codex child stays resumable.
  */
 export function foldSubagentActivities(
   activities: ReadonlyArray<OrchestrationThreadActivity>,
+  options?: { readonly sessionLive?: boolean },
 ): ReadonlyArray<RuntimeSubagent> {
   const agents = new Map<string, MutableAgent>();
 
@@ -483,8 +478,11 @@ export function foldSubagentActivities(
         // Order-robustness: a start row arriving after a terminal state is a
         // late/out-of-order delivery and only fills metadata — it must not
         // reopen the run. Reactivation comes exclusively from explicit
-        // status transitions (task.updated / progress status).
-        if (agent.activationCount === 0) {
+        // status transitions (task.updated / progress status). Guard on the
+        // status itself, not activationCount: a task first seen via a
+        // terminal task.updated has zero activations but is still settled
+        // (review finding: a late start reopened a failed child).
+        if (agent.activationCount === 0 && !isTerminalSubagentStatus(agent.status)) {
           agent.activationCount = 1;
           agent.startedAt = agent.startedAt ?? at;
           agent.status = "running";
@@ -499,7 +497,10 @@ export function foldSubagentActivities(
       case "task.progress": {
         const taskId = asString(payload.taskId);
         if (!taskId) break;
-        if (isBackgroundTaskActivity(payload)) break;
+        // Membership is sticky per taskId: rows after the first (terminal
+        // rows often carry only taskId+status, no marker fields) inherit the
+        // first row's classification instead of being re-judged.
+        if (!agents.has(taskId) && isBackgroundTaskActivity(payload)) break;
         const agent = getOrCreate(agents, taskId, payload, at);
         fillMetadata(agent, payload);
         if (agent.activationCount === 0) agent.activationCount = 1;
@@ -530,15 +531,22 @@ export function foldSubagentActivities(
       case "task.updated": {
         const taskId = asString(payload.taskId);
         if (!taskId) break;
-        if (isBackgroundTaskActivity(payload)) break;
+        // Membership is sticky per taskId: rows after the first (terminal
+        // rows often carry only taskId+status, no marker fields) inherit the
+        // first row's classification instead of being re-judged.
+        if (!agents.has(taskId) && isBackgroundTaskActivity(payload)) break;
         const agent = getOrCreate(agents, taskId, payload, at);
         fillMetadata(agent, payload);
+        const wasTerminal = isTerminalSubagentStatus(agent.status);
         const status = asRuntimeStatus(payload.status);
         if (status) applyStatus(agent, status, at);
         const error = asString(payload.error);
         if (error) agent.error = bounded(error);
+        // Provider end time beats ingestion time for the transition that
+        // actually settled the run (applyStatus fills completedAt with the
+        // activity timestamp first, so check the transition, not null).
         const endedAt = asString(payload.endedAt);
-        if (endedAt && isTerminalSubagentStatus(agent.status) && agent.completedAt === null) {
+        if (endedAt && !wasTerminal && isTerminalSubagentStatus(agent.status)) {
           agent.completedAt = endedAt;
         }
         agent.updatedAt = at;
@@ -547,13 +555,34 @@ export function foldSubagentActivities(
       case "task.completed": {
         const taskId = asString(payload.taskId);
         if (!taskId) break;
-        if (isBackgroundTaskActivity(payload)) break;
+        // Membership is sticky per taskId: rows after the first (terminal
+        // rows often carry only taskId+status, no marker fields) inherit the
+        // first row's classification instead of being re-judged.
+        if (!agents.has(taskId) && isBackgroundTaskActivity(payload)) break;
         const agent = getOrCreate(agents, taskId, payload, at);
         fillMetadata(agent, payload);
         if (agent.activationCount === 0) agent.activationCount = 1;
-        const status = TASK_COMPLETED_STATUS[asString(payload.status) ?? ""] ?? "completed";
-        applyStatus(agent, status, at);
+        // Already-terminal: status and timestamps are frozen (first write
+        // wins, duplicates must not slide them) but the completion still
+        // ENRICHES — Claude commonly emits terminal task.updated before
+        // task.completed, and the completion carries the result summary and
+        // final usage the update lacked (review finding: the early return
+        // dropped both). Fill-if-missing keeps duplicate completions from
+        // replacing the first result.
         const summary = asString(payload.summary) ?? asString(payload.detail);
+        if (isTerminalSubagentStatus(agent.status)) {
+          if (summary) {
+            if (agent.status === "failed") {
+              agent.error = agent.error ?? bounded(summary);
+            } else {
+              agent.result = agent.result ?? bounded(summary);
+            }
+          }
+          agent.usage = mergeUsageMax(agent.usage, asUsage(payload.typedUsage));
+          break;
+        }
+        const status = TASK_COMPLETED_STATUS.get(asString(payload.status) ?? "") ?? "completed";
+        applyStatus(agent, status, at);
         if (summary) {
           if (status === "failed") {
             agent.error = agent.error ?? bounded(summary);
@@ -603,6 +632,18 @@ export function foldSubagentActivities(
       member.status = agent.status === "completed" ? "completed" : "interrupted";
       member.completedAt = member.completedAt ?? agent.completedAt ?? agent.updatedAt;
       member.updatedAt = agent.updatedAt;
+    }
+  }
+
+  // Session death orphans every live agent: no process remains to finish
+  // them. Mirrors the server-side liveness registry clearing on
+  // session.exited, so panel and sidebar can never disagree.
+  if (options?.sessionLive === false) {
+    for (const agent of agents.values()) {
+      if (isActiveSubagentStatus(agent.status)) {
+        agent.status = "interrupted";
+        agent.completedAt = agent.completedAt ?? agent.updatedAt;
+      }
     }
   }
 
@@ -719,14 +760,15 @@ export function deriveAgentPanelModel({
               .toSorted((a, b) => a.index - b.index);
           })();
 
+    const knownPhaseIndices = new Set(knownPhases.map((phase) => phase.index));
     const phases = knownPhases.map((phase) => {
       const phaseMembers = workflowMembers
         .filter((member) => member.phaseIndex === phase.index)
         .toSorted((a, b) => (a.agentIndex ?? 0) - (b.agentIndex ?? 0));
-      const activeCount = phaseMembers.filter((member) =>
+      const activeCount = phaseMembers.filter(
         // Idle members count as active for phase-liveness: a resumable Codex
         // member has not finished the phase.
-        isActiveSubagentStatus(member.status),
+        (member) => isActiveSubagentStatus(member.status) || member.status === "idle",
       ).length;
       const settledCount = phaseMembers.filter((member) =>
         isTerminalSubagentStatus(member.status),
@@ -749,8 +791,10 @@ export function deriveAgentPanelModel({
       };
     });
 
+    // Unknown phase indices land here too — a member must never vanish just
+    // because its phase row was lost (review finding).
     const unphasedMembers = workflowMembers
-      .filter((member) => member.phaseIndex === null)
+      .filter((member) => member.phaseIndex === null || !knownPhaseIndices.has(member.phaseIndex))
       .toSorted((a, b) => (a.agentIndex ?? 0) - (b.agentIndex ?? 0));
 
     return { workflow, phases, unphasedMembers };
@@ -839,6 +883,25 @@ export function isTimelineBypassActivity(activity: OrchestrationThreadActivity):
     return false;
   }
   return (activity.payload as Record<string, unknown>).timelineBypass === true;
+}
+
+/**
+ * Compact model chip text: strips vendor prefixes/date-or-context suffixes
+ * ("claude-sonnet-5[1m]" → "sonnet-5[1m]", "claude-opus-4-20250514" →
+ * "opus-4"). Unknown ids pass through untouched; effort appends as "· high".
+ */
+export function formatSubagentModelLabel(
+  model: string | null,
+  effort: string | null,
+): string | null {
+  if (!model) {
+    return null;
+  }
+  const compact = model
+    .replace(/^claude-/, "")
+    .replace(/-\d{8}$/, "")
+    .replace(/-latest$/, "");
+  return effort ? `${compact} · ${effort}` : compact;
 }
 
 export function formatSubagentTokenCount(totalTokens: number): string {
