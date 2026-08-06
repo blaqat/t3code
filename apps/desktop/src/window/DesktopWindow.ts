@@ -42,6 +42,22 @@ const DEVELOPMENT_RETRYABLE_LOAD_ERROR_CODES = new Set([
   -118, // ERR_CONNECTION_TIMED_OUT
 ]);
 
+function normalizePreloadPath(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const path = value.startsWith("file:") ? decodeURIComponent(new URL(value).pathname) : value;
+    return path.replaceAll("\\", "/").replace(/^\/([A-Za-z]:\/)/, "$1");
+  } catch {
+    return null;
+  }
+}
+
+function siblingPreloadPath(preloadPath: string, filename: string): string {
+  const normalized = normalizePreloadPath(preloadPath) ?? preloadPath.replaceAll("\\", "/");
+  const separatorIndex = normalized.lastIndexOf("/");
+  return separatorIndex < 0 ? filename : `${normalized.slice(0, separatorIndex + 1)}${filename}`;
+}
+
 type WindowTitleBarOptions = Pick<
   Electron.BrowserWindowConstructorOptions,
   "titleBarOverlay" | "titleBarStyle" | "trafficLightPosition"
@@ -437,6 +453,7 @@ export const make = Effect.gen(function* () {
     flushMainWindowBounds = flushBoundsPersist;
 
     yield* previewManager.setMainWindow(window);
+    const t3ChatPreloadPath = siblingPreloadPath(environment.preloadPath, "t3chat-preload.cjs");
     window.webContents.on("will-attach-webview", (event, webPreferences, params) => {
       if (
         typeof params.partition !== "string" ||
@@ -448,7 +465,8 @@ export const make = Effect.gen(function* () {
       webPreferences.sandbox = true;
       webPreferences.nodeIntegration = false;
       webPreferences.nodeIntegrationInSubFrames = false;
-      webPreferences.contextIsolation = false;
+      webPreferences.contextIsolation =
+        normalizePreloadPath(webPreferences.preload ?? params.preload) === t3ChatPreloadPath;
     });
 
     window.webContents.on("context-menu", (event, params) => {

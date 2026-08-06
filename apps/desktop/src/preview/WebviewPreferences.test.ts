@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { PREVIEW_WEBVIEW_PREFERENCES } from "./WebviewPreferences.ts";
+import { PREVIEW_WEBVIEW_PREFERENCES, T3_CHAT_WEBVIEW_PREFERENCES } from "./WebviewPreferences.ts";
 
 /**
  * Mirrors Electron's webview attribute parser closely enough to catch the
@@ -74,5 +74,18 @@ describe("PREVIEW_WEBVIEW_PREFERENCES", () => {
     // Electron splits on `,` without trimming, so any whitespace would turn
     // a key into an unknown one and silently drop the security flag.
     expect(PREVIEW_WEBVIEW_PREFERENCES).not.toMatch(/\s/);
+  });
+});
+
+describe("T3_CHAT_WEBVIEW_PREFERENCES", () => {
+  const parsed = parseWebPreferences(T3_CHAT_WEBVIEW_PREFERENCES);
+
+  it("keeps the remote page isolated and sandboxed without Node integration", () => {
+    expect(parsed).toEqual({
+      contextIsolation: "true",
+      sandbox: "true",
+      nodeIntegration: "false",
+    });
+    expect(T3_CHAT_WEBVIEW_PREFERENCES).not.toMatch(/\s/);
   });
 });

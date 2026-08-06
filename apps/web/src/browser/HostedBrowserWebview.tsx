@@ -33,6 +33,10 @@ interface ElectronWebview extends HTMLElement {
   webpreferences?: string;
   getWebContentsId: () => number;
   executeJavaScript: (code: string, userGesture?: boolean) => Promise<unknown>;
+  getURL: () => string;
+  loadURL: (url: string) => Promise<void>;
+  openDevTools: () => void;
+  send: (channel: string, ...args: ReadonlyArray<unknown>) => void;
 }
 
 declare global {

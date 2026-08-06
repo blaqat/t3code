@@ -43,6 +43,8 @@ describe("loadPreviewWebviewConfig", () => {
         partition: "persist:test-preview",
         webPreferences: "sandbox=yes",
         preloadUrl: null,
+        t3ChatPreloadUrl: null,
+        t3ChatWebPreferences: "contextIsolation=true,sandbox=true,nodeIntegration=false",
       };
       const result = yield* loadPreviewWebviewConfig(environmentId, {
         getPreviewConfig: (input) => {

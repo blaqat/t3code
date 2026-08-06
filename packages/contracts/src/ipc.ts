@@ -677,6 +677,14 @@ export interface DesktopPreviewWebviewConfig {
    * renderer must then disable element-pick affordances.
    */
   preloadUrl: string | null;
+  /**
+   * Absolute `file://` URL to the isolated T3 Chat bridge preload. The bridge
+   * is desktop-only and communicates with its host through Electron's guest
+   * IPC without exposing Electron APIs to the remote page.
+   */
+  t3ChatPreloadUrl: string | null;
+  /** Security preferences for the isolated T3 Chat guest. */
+  t3ChatWebPreferences: string;
 }
 
 export const DesktopPreviewWebviewConfigSchema: Schema.Codec<DesktopPreviewWebviewConfig> =
@@ -684,6 +692,8 @@ export const DesktopPreviewWebviewConfigSchema: Schema.Codec<DesktopPreviewWebvi
     partition: Schema.String,
     webPreferences: Schema.String,
     preloadUrl: Schema.NullOr(Schema.String),
+    t3ChatPreloadUrl: Schema.NullOr(Schema.String),
+    t3ChatWebPreferences: Schema.String,
   });
 
 export interface DesktopPreviewAnnotationTheme {

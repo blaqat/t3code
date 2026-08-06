@@ -26,7 +26,10 @@ import * as NodeURL from "node:url";
 
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as PreviewManager from "../../preview/Manager.ts";
-import { PREVIEW_WEBVIEW_PREFERENCES } from "../../preview/WebviewPreferences.ts";
+import {
+  PREVIEW_WEBVIEW_PREFERENCES,
+  T3_CHAT_WEBVIEW_PREFERENCES,
+} from "../../preview/WebviewPreferences.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 
@@ -210,6 +213,8 @@ export const getPreviewConfig = DesktopIpc.makeIpcMethod({
       partition: yield* manager.getBrowserPartition(environmentId),
       webPreferences: PREVIEW_WEBVIEW_PREFERENCES,
       preloadUrl: NodeURL.pathToFileURL(`${__dirname}/preview-pick-preload.cjs`).href,
+      t3ChatPreloadUrl: NodeURL.pathToFileURL(`${__dirname}/t3chat-preload.cjs`).href,
+      t3ChatWebPreferences: T3_CHAT_WEBVIEW_PREFERENCES,
     };
   }),
 });

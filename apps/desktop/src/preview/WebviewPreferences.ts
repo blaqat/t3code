@@ -40,3 +40,10 @@
  */
 export const PREVIEW_WEBVIEW_PREFERENCES =
   "contextIsolation=false,sandbox=true,nodeIntegration=false";
+
+/**
+ * T3 Chat does not need access to the inspected page's React internals, so its
+ * bridge preload stays in an isolated world.
+ */
+export const T3_CHAT_WEBVIEW_PREFERENCES =
+  "contextIsolation=true,sandbox=true,nodeIntegration=false";
