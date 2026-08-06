@@ -19,6 +19,7 @@ import { projectEnvironment } from "~/state/projects";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { Button } from "./ui/button";
+import { Spinner } from "./ui/spinner";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
 const ACCEPT_ATTRIBUTE = [
@@ -232,19 +233,32 @@ export function ProjectIconSettingsControl(input: {
     <div className="grid min-w-0 gap-1.5">
       <span className="font-medium text-foreground">Project icon</span>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="flex size-8 items-center justify-center rounded-md border border-border/70 bg-muted/40">
-          <ProjectFavicon
-            environmentId={input.environmentId}
-            cwd={input.workspaceRoot}
-            className="size-4"
-            fallbackIcon={ImageIcon}
-          />
+        <span
+          className="relative flex size-8 items-center justify-center rounded-md border border-border/70 bg-muted/40"
+          aria-busy={busy || undefined}
+        >
+          {busy ? (
+            <Spinner
+              className="size-4 text-muted-foreground"
+              aria-label="Processing project icon"
+            />
+          ) : (
+            <ProjectFavicon
+              environmentId={input.environmentId}
+              cwd={input.workspaceRoot}
+              className="size-4"
+              fallbackIcon={ImageIcon}
+              // Settings preview should show the live asset (including GIFs).
+              animated
+            />
+          )}
         </span>
         <input
           ref={fileInputRef}
           type="file"
           accept={ACCEPT_ATTRIBUTE}
           className="hidden"
+          disabled={busy}
           onChange={(event) => {
             const nextFile = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
@@ -258,7 +272,14 @@ export function ProjectIconSettingsControl(input: {
           aria-label={`Change project icon${labelSuffix}`}
           onClick={() => fileInputRef.current?.click()}
         >
-          Change
+          {busy ? (
+            <>
+              <Spinner className="size-3.5" />
+              Processing
+            </>
+          ) : (
+            "Change"
+          )}
         </Button>
         <Button
           size="sm"

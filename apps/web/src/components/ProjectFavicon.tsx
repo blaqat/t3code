@@ -12,30 +12,53 @@ import { cn } from "~/lib/utils";
 
 const loadedProjectFaviconSrcs = new Map<string, string>();
 const frozenFrameUrls = new Map<string, string>();
+const frozenFrameFailed = new Set<string>();
 const frozenFrameInflight = new Map<string, Promise<string | null>>();
 
+/**
+ * Decode the first frame of an animated icon into a still PNG data URL.
+ * Fetches into a blob first so canvas isn't tainted by cross-origin asset
+ * hosts (desktop webview / remote clients) — a tainted canvas used to throw
+ * and leave GIF rows stuck on the folder fallback forever.
+ */
 async function freezeAnimatedIconFrame(src: string): Promise<string | null> {
   const cached = frozenFrameUrls.get(src);
   if (cached) return cached;
+  if (frozenFrameFailed.has(src)) return null;
 
   const inflight = frozenFrameInflight.get(src);
   if (inflight) return inflight;
 
   const task = (async () => {
     try {
-      const image = new Image();
-      image.src = src;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, image.naturalWidth);
-      canvas.height = Math.max(1, image.naturalHeight);
-      const context = canvas.getContext("2d");
-      if (!context) return null;
-      context.drawImage(image, 0, 0);
-      const frozenUrl = canvas.toDataURL("image/png");
-      frozenFrameUrls.set(src, frozenUrl);
-      return frozenUrl;
+      const response = await fetch(src, { credentials: "same-origin" });
+      if (!response.ok) {
+        frozenFrameFailed.add(src);
+        return null;
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      try {
+        const image = new Image();
+        image.src = objectUrl;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, image.naturalWidth);
+        canvas.height = Math.max(1, image.naturalHeight);
+        const context = canvas.getContext("2d");
+        if (!context) {
+          frozenFrameFailed.add(src);
+          return null;
+        }
+        context.drawImage(image, 0, 0);
+        const frozenUrl = canvas.toDataURL("image/png");
+        frozenFrameUrls.set(src, frozenUrl);
+        return frozenUrl;
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
     } catch {
+      frozenFrameFailed.add(src);
       return null;
     } finally {
       frozenFrameInflight.delete(src);
@@ -106,41 +129,62 @@ function ProjectFaviconImage({
   readonly className?: string | undefined;
   readonly fallbackIcon: ComponentType<{ className?: string }>;
 }) {
-  const shouldFreeze = !animated && isLikelyAnimatedProjectIconUrl(src);
+  const wantsFreeze = !animated && isLikelyAnimatedProjectIconUrl(src);
   const [frozenSrc, setFrozenSrc] = useState<string | null>(() =>
-    shouldFreeze ? (frozenFrameUrls.get(src) ?? null) : null,
+    wantsFreeze ? (frozenFrameUrls.get(src) ?? null) : null,
+  );
+  const [freezeFailed, setFreezeFailed] = useState(() =>
+    wantsFreeze ? frozenFrameFailed.has(src) : false,
   );
   const [displayedSrc, setDisplayedSrc] = useState<string | null>(() => {
-    if (shouldFreeze) {
+    if (wantsFreeze) {
       return frozenFrameUrls.get(src) ?? null;
     }
     return loadedProjectFaviconSrcs.get(cacheKey) ?? null;
   });
 
   useEffect(() => {
-    if (!shouldFreeze) {
+    if (!wantsFreeze) {
       setFrozenSrc(null);
+      setFreezeFailed(false);
       return;
     }
     let cancelled = false;
     const cached = frozenFrameUrls.get(src);
     if (cached) {
+      setFreezeFailed(false);
       setFrozenSrc(cached);
       setDisplayedSrc(cached);
       return;
     }
+    if (frozenFrameFailed.has(src)) {
+      setFreezeFailed(true);
+      setFrozenSrc(null);
+      return;
+    }
     void freezeAnimatedIconFrame(src).then((url) => {
-      if (cancelled || !url) return;
+      if (cancelled) return;
+      if (!url) {
+        // Prefer a live GIF over a permanent "missing icon" fallback when the
+        // still-frame capture fails (CORS, decode, etc.).
+        setFreezeFailed(true);
+        setFrozenSrc(null);
+        return;
+      }
+      setFreezeFailed(false);
       setFrozenSrc(url);
       setDisplayedSrc(url);
     });
     return () => {
       cancelled = true;
     };
-  }, [shouldFreeze, src]);
+  }, [wantsFreeze, src]);
 
+  // Freeze is best-effort: on failure we show the live asset rather than hide it.
+  const shouldFreeze = wantsFreeze && !freezeFailed;
   const effectiveSrc = shouldFreeze ? frozenSrc : src;
   const isLoading = effectiveSrc !== null && displayedSrc !== effectiveSrc;
+  const freezePending = shouldFreeze && effectiveSrc === null;
 
   const handleLoadError = (failedSrc: string) => {
     if (loadedProjectFaviconSrcs.get(cacheKey) === failedSrc) {
@@ -149,9 +193,9 @@ function ProjectFaviconImage({
     setDisplayedSrc((currentSrc) => (currentSrc === failedSrc ? null : currentSrc));
   };
 
-  // While freezing an animated icon, keep the live GIF off-DOM so it cannot
-  // start decoding frames for a settled/snoozed row.
-  if (shouldFreeze && effectiveSrc === null) {
+  // While capturing a still frame, keep the live GIF off-DOM so settled rows
+  // do not start decoding. Show the folder fallback only for that brief window.
+  if (freezePending) {
     return <ProjectFaviconFallback className={className} icon={FallbackIcon} />;
   }
 
