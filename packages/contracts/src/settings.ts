@@ -10,6 +10,14 @@ import {
 } from "./model.ts";
 import { ModelSelection } from "./orchestration.ts";
 import { ProviderInstanceConfig, ProviderInstanceId } from "./providerInstance.ts";
+import {
+  DEFAULT_UI_SOUND_EVENTS,
+  DEFAULT_UI_SOUND_PACK,
+  DEFAULT_UI_SOUND_VOLUME,
+  UiSoundEventsSettings,
+  UiSoundPack,
+  UiSoundVolume,
+} from "./uiSounds.ts";
 
 // ── Client Settings (local-only) ───────────────────────────────
 
@@ -224,6 +232,16 @@ export const ClientSettingsSchema = Schema.Struct({
   // main; set a feature branch to try upstream work before it lands on main.
   forkUpdateUpstreamBranch: TrimmedString.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH)),
+  ),
+  // Desktop-only UI sound cues (uisfx). Web and mobile ignore these fields.
+  // Opt-in: stays silent until the user enables UI sounds in Settings → Audio.
+  uiSoundsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  uiSoundVolume: UiSoundVolume.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_UI_SOUND_VOLUME)),
+  ),
+  uiSoundPack: UiSoundPack.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_UI_SOUND_PACK))),
+  uiSoundEvents: UiSoundEventsSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_UI_SOUND_EVENTS)),
   ),
   // Desktop-only: prevent idle system sleep while the app is running
   // (Electron powerSaveBlocker / caffeinate -i). Web and mobile ignore.
@@ -831,6 +849,10 @@ export const ClientSettingsPatch = Schema.Struct({
   syntaxHighlightThemeDark: Schema.optionalKey(SyntaxHighlightThemeRef),
   forkUpdateRepoRoot: Schema.optionalKey(TrimmedString),
   forkUpdateUpstreamBranch: Schema.optionalKey(TrimmedString),
+  uiSoundsEnabled: Schema.optionalKey(Schema.Boolean),
+  uiSoundVolume: Schema.optionalKey(UiSoundVolume),
+  uiSoundPack: Schema.optionalKey(UiSoundPack),
+  uiSoundEvents: Schema.optionalKey(UiSoundEventsSettings),
   keepAwake: Schema.optionalKey(Schema.Boolean),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

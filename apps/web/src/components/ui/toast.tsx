@@ -25,10 +25,12 @@ import {
   XIcon,
 } from "lucide-react";
 
+import { playToastUiSound } from "~/audio/desktopUiSounds";
 import { cn } from "~/lib/utils";
 import { buttonVariants } from "~/components/ui/button";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { getClientSettings } from "~/hooks/useSettings";
 import { resolveThreadRouteTarget } from "~/threadRoutes";
 import {
   buildVisibleToastLayout,
@@ -74,8 +76,19 @@ export type ThreadToastData = {
     | "secondary";
 };
 
-const toastManager = Toast.createToastManager<ThreadToastData>();
+const baseToastManager = Toast.createToastManager<ThreadToastData>();
 const anchoredToastManager = Toast.createToastManager<ThreadToastData>();
+const toastManager = new Proxy(baseToastManager, {
+  get(target, property, receiver) {
+    if (property === "add") {
+      return ((options: Parameters<typeof baseToastManager.add>[0]) => {
+        playToastUiSound(options.type, getClientSettings());
+        return target.add(options);
+      }) as typeof baseToastManager.add;
+    }
+    return Reflect.get(target, property, receiver);
+  },
+});
 type ToastId = ReturnType<typeof toastManager.add>;
 const threadToastVisibleTimeoutRemainingMs = new Map<ToastId, number>();
 

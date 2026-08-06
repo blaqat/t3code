@@ -25,7 +25,8 @@ import { resolveNewDraftStartFromOrigin } from "../lib/chatThreadActions";
 import { primaryServerSettingsAtom } from "../state/server";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
-import { useClientSettings } from "./useSettings";
+import { playUiSoundEvent } from "../audio/desktopUiSounds";
+import { getClientSettings, useClientSettings } from "./useSettings";
 
 export function useNewThreadHandler() {
   const projects = useProjects();
@@ -252,6 +253,7 @@ export function useNewThreadHandler() {
       const threadId = newThreadId();
       const createdAt = new Date().toISOString();
       const initialEnvMode = options?.envMode ?? primaryServerSettings.defaultThreadEnvMode;
+      playUiSoundEvent("threadCreate", getClientSettings());
       return (async () => {
         setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
           threadId,

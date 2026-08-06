@@ -145,6 +145,8 @@ import { getTriggerDisplayModelLabel } from "./chat/providerIconUtils";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
 import { primaryServerProvidersAtom } from "../state/server";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
+import { playUiSoundEvent, suppressToastUiSounds } from "../audio/desktopUiSounds";
+import { getClientSettings } from "../hooks/useSettings";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { Button } from "./ui/button";
 import {
@@ -2046,6 +2048,7 @@ export default function SidebarV2() {
             }
             return;
           }
+          playUiSoundEvent("threadSettle", getClientSettings());
           // Only move forward if the user is still on the settled thread —
           // a navigation made during the await wins over ours.
           if (routeThreadKeyRef.current === threadKey) {
@@ -2062,16 +2065,20 @@ export default function SidebarV2() {
     (threadRef: ScopedThreadRef) => {
       void (async () => {
         const result = await unsettleThread(threadRef);
-        if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          const error = squashAtomCommandFailure(result);
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: "Failed to un-settle thread",
-              description: error instanceof Error ? error.message : "An error occurred.",
-            }),
-          );
+        if (result._tag === "Failure") {
+          if (!isAtomCommandInterrupted(result)) {
+            const error = squashAtomCommandFailure(result);
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: "Failed to un-settle thread",
+                description: error instanceof Error ? error.message : "An error occurred.",
+              }),
+            );
+          }
+          return;
         }
+        playUiSoundEvent("threadUnsettle", getClientSettings());
       })();
     },
     [unsettleThread],
@@ -2080,16 +2087,21 @@ export default function SidebarV2() {
     (threadRef: ScopedThreadRef) => {
       void (async () => {
         const result = await unsnoozeThread(threadRef);
-        if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          const error = squashAtomCommandFailure(result);
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: "Failed to wake thread",
-              description: error instanceof Error ? error.message : "An error occurred.",
-            }),
-          );
+        if (result._tag === "Failure") {
+          if (!isAtomCommandInterrupted(result)) {
+            const error = squashAtomCommandFailure(result);
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: "Failed to wake thread",
+                description: error instanceof Error ? error.message : "An error occurred.",
+              }),
+            );
+          }
+          return;
         }
+        // Manual unsnooze clears snoozedUntil, so the wake watcher cannot see it.
+        playUiSoundEvent("threadWake", getClientSettings());
       })();
     },
     [unsnoozeThread],
@@ -2161,6 +2173,8 @@ export default function SidebarV2() {
             }
             return;
           }
+          playUiSoundEvent("threadSleep", getClientSettings());
+          suppressToastUiSounds();
           // Snooze hides the row, so the toast is the only confirmation —
           // and the Undo is the escape hatch for a mis-click.
           toastManager.add(

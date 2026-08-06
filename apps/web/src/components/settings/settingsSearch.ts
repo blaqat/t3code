@@ -1,6 +1,7 @@
 export type SettingsPath =
   | "/settings/general"
   | "/settings/appearance"
+  | "/settings/audio"
   | "/settings/keybindings"
   | "/settings/providers"
   | "/settings/source-control"
@@ -22,6 +23,7 @@ export interface SettingsSearchItem {
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
+  "/settings/audio": "Audio",
   "/settings/keybindings": "Keybindings",
   "/settings/providers": "Providers",
   "/settings/source-control": "Source Control",
@@ -89,11 +91,69 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "syntax-highlight-theme-light",
     title: "Light syntax theme",
     to: "/settings/appearance",
+    // Desktop-only control; web search still lands on Appearance.
+    targetId: "appearance",
   },
   {
     id: "syntax-highlight-theme-dark",
     title: "Dark syntax theme",
     to: "/settings/appearance",
+    targetId: "appearance",
+  },
+  {
+    id: "ui-sounds",
+    title: "UI sounds",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-volume",
+    title: "Sound volume",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-feel",
+    title: "Sound feel",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-threadWake",
+    title: "Thread wake",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-threadSleep",
+    title: "Thread sleep",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-threadDone",
+    title: "Thread done / ready",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-threadSettle",
+    title: "Thread settle",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-threadUnsettle",
+    title: "Thread unsettle",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-threadCreate",
+    title: "New thread",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-notificationError",
+    title: "Error notifications",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-notificationDefault",
+    title: "Default notifications",
+    to: "/settings/audio",
   },
   {
     id: "project-grouping",
