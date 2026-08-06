@@ -272,7 +272,7 @@ export const makeGrokTextGeneration = Effect.fn("makeGrokTextGeneration")(functi
       });
 
       return {
-        summary: sanitizeUpstreamChangelog(generated.summary),
+        summary: generated.summary.trim(),
       } satisfies TextGeneration.MergeConflictSummaryResult;
     });
 
@@ -292,7 +292,7 @@ export const makeGrokTextGeneration = Effect.fn("makeGrokTextGeneration")(functi
       });
 
       return {
-        summary: generated.summary.trim(),
+        summary: sanitizeUpstreamChangelog(generated.summary),
       } satisfies TextGeneration.UpstreamChangesSummaryResult;
     });
 

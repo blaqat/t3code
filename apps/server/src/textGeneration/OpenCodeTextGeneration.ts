@@ -631,7 +631,7 @@ export const makeOpenCodeTextGeneration = Effect.fn("makeOpenCodeTextGeneration"
       });
 
       return {
-        summary: sanitizeUpstreamChangelog(generated.summary),
+        summary: generated.summary.trim(),
       };
     });
 
@@ -650,7 +650,7 @@ export const makeOpenCodeTextGeneration = Effect.fn("makeOpenCodeTextGeneration"
       });
 
       return {
-        summary: generated.summary.trim(),
+        summary: sanitizeUpstreamChangelog(generated.summary),
       };
     });
 

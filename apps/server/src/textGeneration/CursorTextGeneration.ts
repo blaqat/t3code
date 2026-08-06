@@ -280,7 +280,7 @@ export const makeCursorTextGeneration = Effect.fn("makeCursorTextGeneration")(fu
       });
 
       return {
-        summary: sanitizeUpstreamChangelog(generated.summary),
+        summary: generated.summary.trim(),
       } satisfies TextGeneration.MergeConflictSummaryResult;
     });
 
@@ -300,7 +300,7 @@ export const makeCursorTextGeneration = Effect.fn("makeCursorTextGeneration")(fu
       });
 
       return {
-        summary: generated.summary.trim(),
+        summary: sanitizeUpstreamChangelog(generated.summary),
       } satisfies TextGeneration.UpstreamChangesSummaryResult;
     });
 

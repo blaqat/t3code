@@ -382,7 +382,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       });
 
       return {
-        summary: sanitizeUpstreamChangelog(generated.summary),
+        summary: generated.summary.trim(),
       };
     });
 
@@ -402,7 +402,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       });
 
       return {
-        summary: generated.summary.trim(),
+        summary: sanitizeUpstreamChangelog(generated.summary),
       };
     });
 

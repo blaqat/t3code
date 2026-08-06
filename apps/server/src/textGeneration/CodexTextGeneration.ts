@@ -428,7 +428,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       });
 
       return {
-        summary: sanitizeUpstreamChangelog(generated.summary),
+        summary: generated.summary.trim(),
       } satisfies TextGeneration.MergeConflictSummaryResult;
     });
 
@@ -448,7 +448,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
       });
 
       return {
-        summary: generated.summary.trim(),
+        summary: sanitizeUpstreamChangelog(generated.summary),
       } satisfies TextGeneration.UpstreamChangesSummaryResult;
     });
 
