@@ -14,6 +14,7 @@ import {
 import { useProjects, useThreadShells } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { sortLogicalProjectsForSidebar } from "../Sidebar.logic";
+import { ProjectFavicon } from "../ProjectFavicon";
 import {
   Menu,
   MenuItem,
@@ -96,14 +97,35 @@ export function DraftHeroHeadline({
   const hasResolvedProject = activeProjectTitle !== null;
   const canChooseProject = projectPickerEntries.length > 0;
   const shouldShowProjectMenu = canChooseProject;
+  const activeIconProject =
+    projectEntryByKey.get(activeProjectKey)?.targetProject ??
+    (activeProjectRef === null
+      ? null
+      : (projects.find(
+          (project) =>
+            project.environmentId === activeProjectRef.environmentId &&
+            project.id === activeProjectRef.projectId,
+        ) ?? null));
+  const projectIcon =
+    hasResolvedProject && activeIconProject ? (
+      <ProjectFavicon
+        environmentId={activeIconProject.environmentId}
+        cwd={activeIconProject.workspaceRoot}
+        className="size-[0.9em] shrink-0 translate-y-[0.06em]"
+        animated
+      />
+    ) : null;
 
   const projectSelector = shouldShowProjectMenu ? (
     <Menu>
       <MenuTrigger
         aria-label={hasResolvedProject ? "Change project" : "Choose a project"}
-        className="pointer-events-auto inline cursor-pointer border-foreground/60 border-b border-dotted text-foreground transition-colors hover:border-foreground/80 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 text-foreground focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {activeProjectDisplayName ?? "Choose a project"}
+        {projectIcon}
+        <span className="underline decoration-foreground/60 decoration-dotted underline-offset-[0.18em] transition-colors hover:decoration-foreground/80">
+          {activeProjectDisplayName ?? "Choose a project"}
+        </span>
       </MenuTrigger>
       <MenuPopup align="center" className="max-h-80 min-w-40! w-max max-w-64 overflow-y-auto">
         <MenuRadioGroup
@@ -119,10 +141,17 @@ export function DraftHeroHeadline({
             });
           }}
         >
-          {projectPickerEntries.map(({ group }) => {
+          {projectPickerEntries.map(({ group, targetProject }) => {
             return (
               <MenuRadioItem key={group.projectKey} value={group.projectKey} closeOnClick>
-                <span className="min-w-0 truncate">{group.displayName}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <ProjectFavicon
+                    environmentId={targetProject.environmentId}
+                    cwd={targetProject.workspaceRoot}
+                    className="size-4 shrink-0"
+                  />
+                  <span className="min-w-0 truncate">{group.displayName}</span>
+                </span>
               </MenuRadioItem>
             );
           })}
@@ -138,9 +167,12 @@ export function DraftHeroHeadline({
     <button
       type="button"
       onClick={openAddProject}
-      className="pointer-events-auto inline cursor-pointer border-muted-foreground/35 border-b border-dotted text-muted-foreground/60 transition-colors hover:border-muted-foreground/60 hover:text-muted-foreground/80 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+      className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 text-muted-foreground/60 transition-colors hover:text-muted-foreground/80 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {activeProjectTitle ?? "Add a project"}
+      {projectIcon}
+      <span className="underline decoration-muted-foreground/35 decoration-dotted underline-offset-[0.18em] transition-colors hover:decoration-muted-foreground/60">
+        {activeProjectTitle ?? "Add a project"}
+      </span>
     </button>
   );
 
