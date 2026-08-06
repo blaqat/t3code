@@ -213,10 +213,6 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_TIMESTAMP_FORMAT)),
   ),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  // Desktop-only typography. Empty string means use the built-in default stack.
-  // Web and mobile ignore these fields.
-  desktopUiFontFamily: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  desktopTerminalFontFamily: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   // Desktop-only syntax highlighting. Bundled Shiki/Pierre theme name, or an
   // http(s) URL to a TextMate theme JSON. Web and mobile keep the Pierre defaults.
   syntaxHighlightThemeLight: SyntaxHighlightThemeRef.pipe(
@@ -843,8 +839,6 @@ export const ClientSettingsPatch = Schema.Struct({
   sidebarV2ConfiguredByUser: Schema.optionalKey(Schema.Boolean),
   timestampFormat: Schema.optionalKey(TimestampFormat),
   wordWrap: Schema.optionalKey(Schema.Boolean),
-  desktopUiFontFamily: Schema.optionalKey(TrimmedString),
-  desktopTerminalFontFamily: Schema.optionalKey(TrimmedString),
   syntaxHighlightThemeLight: Schema.optionalKey(SyntaxHighlightThemeRef),
   syntaxHighlightThemeDark: Schema.optionalKey(SyntaxHighlightThemeRef),
   forkUpdateRepoRoot: Schema.optionalKey(TrimmedString),

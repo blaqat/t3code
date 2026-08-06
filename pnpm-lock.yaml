@@ -144,9 +144,6 @@ importers:
       electron-updater:
         specifier: ^6.6.2
         version: 6.8.3
-      font-list:
-        specifier: ^2.1.0
-        version: 2.1.0
       playwright-core:
         specifier: 1.60.0
         version: 1.60.0
@@ -6930,9 +6927,6 @@ packages:
 
   flow-enums-runtime@0.0.6:
     resolution: {integrity: sha512-3PYnM29RFXwvAN6Pc/scUfkI7RwhQ/xqyLUyPNlXUp9S40zI8nup9tUSrTLSVnWGBN38FNiGWbwZOB6uR4OGdw==}
-
-  font-list@2.1.0:
-    resolution: {integrity: sha512-GMDcD8Wymmhz7pxOzu+Gm/bbVzxvUHJJSiLPCF/rt02g2W7P08Nhz6XiaYjXo8xklXWhLoCiyi1cBPwwASC2fQ==}
 
   fontace@0.4.1:
     resolution: {integrity: sha512-lDMvbAzSnHmbYMTEld5qdtvNH2/pWpICOqpean9IgC7vUbUJc3k+k5Dokp85CegamqQpFbXf0rAVkbzpyTA8aw==}
@@ -17492,8 +17486,6 @@ snapshots:
   flattie@1.1.1: {}
 
   flow-enums-runtime@0.0.6: {}
-
-  font-list@2.1.0: {}
 
   fontace@0.4.1:
     dependencies:
