@@ -225,6 +225,9 @@ export const ClientSettingsSchema = Schema.Struct({
   forkUpdateUpstreamBranch: TrimmedString.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH)),
   ),
+  // Desktop-only: prevent idle system sleep while the app is running
+  // (Electron powerSaveBlocker / caffeinate -i). Web and mobile ignore.
+  keepAwake: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
@@ -828,5 +831,6 @@ export const ClientSettingsPatch = Schema.Struct({
   syntaxHighlightThemeDark: Schema.optionalKey(SyntaxHighlightThemeRef),
   forkUpdateRepoRoot: Schema.optionalKey(TrimmedString),
   forkUpdateUpstreamBranch: Schema.optionalKey(TrimmedString),
+  keepAwake: Schema.optionalKey(Schema.Boolean),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

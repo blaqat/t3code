@@ -723,6 +723,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ...(settings.autoOpenPlanSidebar !== DEFAULT_UNIFIED_SETTINGS.autoOpenPlanSidebar
         ? ["Auto-open task panel"]
         : []),
+      ...(isElectron && settings.keepAwake !== DEFAULT_UNIFIED_SETTINGS.keepAwake
+        ? [isMacPlatform(navigator.platform) ? "Keep Mac awake" : "Prevent system sleep"]
+        : []),
       ...(settings.enableAssistantStreaming !== DEFAULT_UNIFIED_SETTINGS.enableAssistantStreaming
         ? ["Assistant output"]
         : []),
@@ -762,6 +765,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       primaryHue,
       isBackgroundActivityDirty,
       settings.autoOpenPlanSidebar,
+      settings.keepAwake,
       settings.confirmThreadArchive,
       settings.confirmThreadDelete,
       settings.forkUpdateRepoRoot,
@@ -815,6 +819,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarThreadPreviewCount: DEFAULT_UNIFIED_SETTINGS.sidebarThreadPreviewCount,
       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       autoOpenPlanSidebar: DEFAULT_UNIFIED_SETTINGS.autoOpenPlanSidebar,
+      keepAwake: DEFAULT_UNIFIED_SETTINGS.keepAwake,
       enableAssistantStreaming: DEFAULT_UNIFIED_SETTINGS.enableAssistantStreaming,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
@@ -1984,6 +1989,35 @@ function FontFamilySettingsRow({
   );
 }
 
+function KeepAwakeRow() {
+  const settings = usePrimarySettings();
+  const updateSettings = useUpdatePrimarySettings();
+  const isMac = typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
+  const title = isMac ? "Keep Mac awake" : "Prevent system sleep";
+  return (
+    <SettingsRow
+      {...searchableSetting("keep-awake")}
+      title={title}
+      description="Prevents idle sleep while T3 Code is open. The display may still turn off."
+      resetAction={
+        settings.keepAwake !== DEFAULT_UNIFIED_SETTINGS.keepAwake ? (
+          <SettingResetButton
+            label={title.toLowerCase()}
+            onClick={() => updateSettings({ keepAwake: DEFAULT_UNIFIED_SETTINGS.keepAwake })}
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          checked={settings.keepAwake}
+          onCheckedChange={(checked) => updateSettings({ keepAwake: Boolean(checked) })}
+          aria-label={title}
+        />
+      }
+    />
+  );
+}
+
 export function GeneralSettingsPanel() {
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
@@ -2305,6 +2339,8 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+
+        {isElectron ? <KeepAwakeRow /> : null}
 
         <SettingsRow
           {...searchableSetting("new-threads")}

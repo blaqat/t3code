@@ -377,3 +377,13 @@ describe("ServerSettingsPatch string normalization", () => {
     expect(encoded.providers?.codex?.launchArgs).toBe("--strict-config");
   });
 });
+
+describe("ClientSettings keepAwake", () => {
+  it("defaults to off", () => {
+    expect(decodeClientSettings({}).keepAwake).toBe(false);
+  });
+
+  it("accepts a keepAwake patch", () => {
+    expect(decodeClientSettingsPatch({ keepAwake: true }).keepAwake).toBe(true);
+  });
+});

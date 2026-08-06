@@ -126,6 +126,23 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "keep-awake",
+    title: "Keep Mac awake",
+    to: "/settings/general",
+  },
+  {
+    id: "prevent-system-sleep",
+    title: "Prevent system sleep",
+    to: "/settings/general",
+    targetId: "keep-awake",
+  },
+  {
+    id: "caffeinate",
+    title: "Caffeinate",
+    to: "/settings/general",
+    targetId: "keep-awake",
+  },
+  {
     id: "new-threads",
     title: "New threads",
     to: "/settings/general",

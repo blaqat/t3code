@@ -26,6 +26,7 @@ import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
 import * as DesktopState from "./DesktopState.ts";
+import * as DesktopKeepAwake from "../power/DesktopKeepAwake.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import * as ForkUpdater from "../updates/ForkUpdater.ts";
 import * as DesktopWslBackend from "../wsl/DesktopWslBackend.ts";
@@ -232,6 +233,7 @@ const startup = Effect.gen(function* () {
   const safeStorage = yield* ElectronSafeStorage.ElectronSafeStorage;
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const forkUpdater = yield* ForkUpdater.ForkUpdater;
+  const keepAwake = yield* DesktopKeepAwake.DesktopKeepAwake;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
 
   yield* shellEnvironment.installIntoProcess;
@@ -289,6 +291,7 @@ const startup = Effect.gen(function* () {
   yield* applicationMenu.configure;
   yield* updates.configure;
   yield* forkUpdater.configure;
+  yield* keepAwake.configure;
   yield* linuxUrlHandler.register;
   yield* bootstrap.pipe(Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)));
 }).pipe(Effect.withSpan("desktop.startup"));
