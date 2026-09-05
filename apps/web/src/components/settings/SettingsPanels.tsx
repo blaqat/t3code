@@ -582,6 +582,9 @@ export function useSettingsRestore(onRestored?: () => void) {
         ? ["Delete confirmation"]
         : []),
       ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? ["Quit shortcut"] : []),
+      ...(isElectron && settings.keepAwake !== DEFAULT_UNIFIED_SETTINGS.keepAwake
+        ? [isMacPlatform(navigator.platform) ? "Keep Mac awake" : "Prevent system sleep"]
+        : []),
       ...(isTextGenerationModelDirty ? ["Text generation model"] : []),
       ...getChangedBrowserSettingLabels(settings),
       ...(settings.enableAgentBrowserAccess !== DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess
@@ -600,6 +603,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.appearanceContrast,
       settings.enableAgentBrowserAccess,
       settings.confirmQuit,
+      settings.keepAwake,
       settings.confirmThreadArchive,
       settings.confirmThreadDelete,
       settings.confirmThreadUnpin,
@@ -733,6 +737,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
+      keepAwake: DEFAULT_UNIFIED_SETTINGS.keepAwake,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
       fontFamilyComposer: DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer,
@@ -2725,6 +2730,31 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+
+        {isElectron ? (
+          <SettingsRow
+            {...searchableSetting("keep-awake")}
+            title={isMacPlatform(navigator.platform) ? "Keep Mac awake" : "Prevent system sleep"}
+            description="Stops the computer from sleeping while T3 Code is running. The display can still sleep."
+            resetAction={
+              settings.keepAwake !== DEFAULT_UNIFIED_SETTINGS.keepAwake ? (
+                <SettingResetButton
+                  label="keep awake"
+                  onClick={() => updateSettings({ keepAwake: DEFAULT_UNIFIED_SETTINGS.keepAwake })}
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.keepAwake}
+                onCheckedChange={(checked) => updateSettings({ keepAwake: Boolean(checked) })}
+                aria-label={
+                  isMacPlatform(navigator.platform) ? "Keep Mac awake" : "Prevent system sleep"
+                }
+              />
+            }
+          />
+        ) : null}
 
         {isElectron ? (
           <SettingsRow

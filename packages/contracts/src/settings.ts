@@ -34,6 +34,14 @@ import {
   type ProviderDriverKind,
 } from "./providerInstance.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
+import {
+  DEFAULT_UI_SOUND_EVENTS,
+  DEFAULT_UI_SOUND_PACK,
+  DEFAULT_UI_SOUND_VOLUME,
+  UiSoundEventsSettings,
+  UiSoundPack,
+  UiSoundVolume,
+} from "./uiSounds.ts";
 
 // ── Client Settings (local-only) ───────────────────────────────
 
@@ -450,6 +458,19 @@ export const ClientSettingsSchema = Schema.Struct({
   snapShotFlash: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   snapShotAnimations: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // Desktop-only UI sound cues (uisfx). Web and mobile ignore these fields.
+  // Opt-in: stays silent until the user enables UI sounds in Settings → Audio.
+  uiSoundsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  uiSoundVolume: UiSoundVolume.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_UI_SOUND_VOLUME)),
+  ),
+  uiSoundPack: UiSoundPack.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_UI_SOUND_PACK))),
+  uiSoundEvents: UiSoundEventsSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_UI_SOUND_EVENTS)),
+  ),
+  // Desktop-only: prevent idle system sleep while the app is running
+  // (Electron powerSaveBlocker). Web and mobile ignore.
+  keepAwake: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
@@ -1406,5 +1427,10 @@ export const ClientSettingsPatch = Schema.Struct({
   snapShotFlash: Schema.optionalKey(Schema.Boolean),
   snapShotAnimations: Schema.optionalKey(Schema.Boolean),
   wordWrap: Schema.optionalKey(Schema.Boolean),
+  uiSoundsEnabled: Schema.optionalKey(Schema.Boolean),
+  uiSoundVolume: Schema.optionalKey(UiSoundVolume),
+  uiSoundPack: Schema.optionalKey(UiSoundPack),
+  uiSoundEvents: Schema.optionalKey(UiSoundEventsSettings),
+  keepAwake: Schema.optionalKey(Schema.Boolean),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

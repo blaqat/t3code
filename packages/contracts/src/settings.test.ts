@@ -785,3 +785,65 @@ describe("ServerSettings environment icon", () => {
     expect(encodeServerSettings(linuxSettings).environmentIcon).toBe("linux");
   });
 });
+
+describe("ClientSettings keepAwake", () => {
+  it("defaults to off", () => {
+    expect(decodeClientSettings({}).keepAwake).toBe(false);
+  });
+
+  it("accepts a keepAwake patch", () => {
+    expect(decodeClientSettingsPatch({ keepAwake: true }).keepAwake).toBe(true);
+  });
+});
+
+describe("ClientSettings UI sounds", () => {
+  it("defaults to opt-in off with zen pack and locked cue map", () => {
+    const settings = decodeClientSettings({});
+    expect(settings.uiSoundsEnabled).toBe(false);
+    expect(settings.uiSoundVolume).toBe(80);
+    expect(settings.uiSoundPack).toBe("zen");
+    expect(settings.uiSoundEvents).toEqual({
+      threadWake: { enabled: true, cue: "wake" },
+      threadSleep: { enabled: true, cue: "sleep" },
+      threadDone: { enabled: true, cue: "level-up" },
+      threadStop: { enabled: true, cue: "stop" },
+      threadSettle: { enabled: true, cue: "collapse" },
+      threadUnsettle: { enabled: true, cue: "expand" },
+      threadPin: { enabled: true, cue: "snap" },
+      threadUnpin: { enabled: true, cue: "release" },
+      threadCreate: { enabled: true, cue: "start" },
+      notificationError: { enabled: true, cue: "error" },
+      notificationDefault: { enabled: true, cue: "notification" },
+    });
+  });
+
+  it("fills missing events when decoding older event maps", () => {
+    const settings = decodeClientSettings({
+      uiSoundEvents: {
+        threadWake: { enabled: true, cue: "wake" },
+        threadSleep: { enabled: true, cue: "sleep" },
+        threadDone: { enabled: true, cue: "level-up" },
+        threadSettle: { enabled: true, cue: "collapse" },
+        threadCreate: { enabled: true, cue: "start" },
+        notificationError: { enabled: true, cue: "error" },
+        notificationDefault: { enabled: true, cue: "notification" },
+      },
+    });
+    expect(settings.uiSoundEvents.threadUnsettle).toEqual({ enabled: true, cue: "expand" });
+    expect(settings.uiSoundEvents.threadPin).toEqual({ enabled: true, cue: "snap" });
+    expect(settings.uiSoundEvents.threadStop).toEqual({ enabled: true, cue: "stop" });
+  });
+
+  it("accepts pack and per-event patches", () => {
+    expect(decodeClientSettingsPatch({ uiSoundsEnabled: true }).uiSoundsEnabled).toBe(true);
+    expect(decodeClientSettingsPatch({ uiSoundPack: "soft" }).uiSoundPack).toBe("soft");
+    expect(decodeClientSettingsPatch({ uiSoundVolume: 40 }).uiSoundVolume).toBe(40);
+    expect(decodeClientSettingsPatch({ uiSoundVolume: 200 }).uiSoundVolume).toBe(200);
+    expect(() => decodeClientSettingsPatch({ uiSoundVolume: 201 })).toThrow();
+  });
+
+  it("rejects packs outside the desktop subset", () => {
+    expect(() => decodeClientSettings({ uiSoundPack: "arcade" })).toThrow();
+    expect(() => decodeClientSettingsPatch({ uiSoundPack: "rubber" })).toThrow();
+  });
+});

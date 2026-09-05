@@ -7,7 +7,12 @@ import {
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { canSnooze, threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
-import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type ScopedThreadRef,
+  ThreadId,
+  type UiSoundEventKey,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/unstable/reactivity";
@@ -39,9 +44,15 @@ import { useUiStateStore } from "../uiStateStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
+import { playUiSoundEvent, suppressToastUiSounds } from "../audio/desktopUiSounds";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
-import { useClientSettings } from "./useSettings";
+import { getClientSettings, useClientSettings } from "./useSettings";
 import { useAtomCommand } from "../state/use-atom-command";
+
+function playThreadLifecycleSound(eventKey: UiSoundEventKey): void {
+  playUiSoundEvent(eventKey, getClientSettings());
+  suppressToastUiSounds();
+}
 
 export class ThreadArchiveBlockedError extends Schema.TaggedError<ThreadArchiveBlockedError>()(
   "ThreadArchiveBlockedError",
@@ -550,6 +561,9 @@ export function useThreadActions() {
         environmentId: target.environmentId,
         input: { threadId: target.threadId },
       });
+      if (result._tag === "Success") {
+        playThreadLifecycleSound("threadSettle");
+      }
       if (result._tag === "Success" && wokeAt !== null) {
         markThreadVisited(scopedThreadKey(target), wokeAt);
       }
@@ -572,10 +586,14 @@ export function useThreadActions() {
       }
       // reason "user" pins the thread active: auto-settle (PR merged /
       // inactivity) stays suppressed until real activity clears the pin.
-      return unsettleThreadMutation({
+      const result = await unsettleThreadMutation({
         environmentId: target.environmentId,
         input: { threadId: target.threadId, reason: "user" },
       });
+      if (result._tag === "Success") {
+        playThreadLifecycleSound("threadUnsettle");
+      }
+      return result;
     },
     [unsettleThreadMutation],
   );
@@ -602,13 +620,17 @@ export function useThreadActions() {
       const orderKey = readEnvironmentSupportsPinReorder(target.environmentId)
         ? (opts.orderKey ?? topOfPinnedRunOrderKey())
         : undefined;
-      return pinThreadMutation({
+      const result = await pinThreadMutation({
         environmentId: target.environmentId,
         input: {
           threadId: target.threadId,
           ...(orderKey !== undefined ? { orderKey } : {}),
         },
       });
+      if (result._tag === "Success") {
+        playThreadLifecycleSound("threadPin");
+      }
+      return result;
     },
     [pinThreadMutation],
   );
@@ -625,10 +647,14 @@ export function useThreadActions() {
           ),
         );
       }
-      return unpinThreadMutation({
+      const result = await unpinThreadMutation({
         environmentId: target.environmentId,
         input: { threadId: target.threadId },
       });
+      if (result._tag === "Success") {
+        playThreadLifecycleSound("threadUnpin");
+      }
+      return result;
     },
     [unpinThreadMutation],
   );
@@ -723,10 +749,14 @@ export function useThreadActions() {
           ),
         );
       }
-      return snoozeThreadMutation({
+      const result = await snoozeThreadMutation({
         environmentId: target.environmentId,
         input: { threadId: target.threadId, snoozedUntil },
       });
+      if (result._tag === "Success") {
+        playThreadLifecycleSound("threadSleep");
+      }
+      return result;
     },
     [resolveThreadTarget, snoozeThreadMutation],
   );
@@ -743,10 +773,14 @@ export function useThreadActions() {
           ),
         );
       }
-      return unsnoozeThreadMutation({
+      const result = await unsnoozeThreadMutation({
         environmentId: target.environmentId,
         input: { threadId: target.threadId, reason: "user" },
       });
+      if (result._tag === "Success") {
+        playThreadLifecycleSound("threadWake");
+      }
+      return result;
     },
     [unsnoozeThreadMutation],
   );

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import * as DesktopKeepAwake from "../../power/DesktopKeepAwake.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
 import * as IpcChannels from "../channels.ts";
@@ -24,8 +25,14 @@ export const setClientSettings = DesktopIpc.makeIpcMethod({
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.clientSettings.set")(function* (settings) {
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
+    const previous = yield* clientSettings.get;
+    const previousKeepAwake = Option.getOrNull(previous)?.keepAwake ?? false;
     const snapShot = yield* DesktopSnapShot.DesktopSnapShot;
     yield* clientSettings.set(settings);
     yield* snapShot.configure(settings);
+    if (previousKeepAwake !== settings.keepAwake) {
+      const keepAwake = yield* DesktopKeepAwake.DesktopKeepAwake;
+      yield* keepAwake.setEnabled(settings.keepAwake);
+    }
   }),
 });

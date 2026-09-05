@@ -5,6 +5,7 @@ export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
   | "/settings/appearance"
+  | "/settings/audio"
   | "/settings/keybindings"
   | "/settings/snap-shot"
   | "/settings/providers"
@@ -53,6 +54,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
   "/settings/projects": "Projects",
+  "/settings/audio": "Audio",
   "/settings/keybindings": "Keybindings",
   "/settings/snap-shot": "SnapShots",
   "/settings/providers": "Providers",
@@ -163,6 +165,36 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: "Composer context",
     to: "/settings/appearance",
   },
+  { id: "ui-sounds", title: "UI sounds", to: "/settings/audio" },
+  { id: "ui-sound-volume", title: "Sound volume", to: "/settings/audio" },
+  { id: "ui-sound-feel", title: "Sound feel", to: "/settings/audio" },
+  { id: "ui-sound-event-threadWake", title: "Thread wake", to: "/settings/audio" },
+  { id: "ui-sound-event-threadSleep", title: "Thread sleep", to: "/settings/audio" },
+  {
+    id: "ui-sound-event-threadDone",
+    title: "Thread done / ready",
+    to: "/settings/audio",
+  },
+  { id: "ui-sound-event-threadStop", title: "Thread stop", to: "/settings/audio" },
+  { id: "ui-sound-event-threadSettle", title: "Thread settle", to: "/settings/audio" },
+  {
+    id: "ui-sound-event-threadUnsettle",
+    title: "Thread unsettle",
+    to: "/settings/audio",
+  },
+  { id: "ui-sound-event-threadPin", title: "Thread pin", to: "/settings/audio" },
+  { id: "ui-sound-event-threadUnpin", title: "Thread unpin", to: "/settings/audio" },
+  { id: "ui-sound-event-threadCreate", title: "New thread", to: "/settings/audio" },
+  {
+    id: "ui-sound-event-notificationError",
+    title: "Error notifications",
+    to: "/settings/audio",
+  },
+  {
+    id: "ui-sound-event-notificationDefault",
+    title: "Default notifications",
+    to: "/settings/audio",
+  },
   {
     id: "project-grouping",
     title: "Project grouping",
@@ -248,6 +280,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       "balanced performance battery saver advanced git fetch provider health refresh host power monitor idle policy",
     ],
+  },
+  {
+    id: "keep-awake",
+    title: "Keep Mac awake",
+    to: "/settings/general",
+    searchTerms: ["prevent system sleep caffeinate power save blocker"],
+    desktopOnly: true,
   },
   {
     id: "new-threads",

@@ -132,6 +132,32 @@
       "dependsOn": ["orchestration-v2-engine"]
     },
     {
+      "id": "ui-sounds",
+      "title": "Desktop UI sounds",
+      "summary": "Opt-in uisfx cues for thread lifecycle and notifications, configured from Settings → Audio.",
+      "stability": "stable",
+      "paths": [
+        "packages/contracts/src/uiSounds.ts",
+        "apps/web/src/audio",
+        "apps/web/src/components/settings/AudioSettingsPanel.tsx",
+        "apps/web/src/routes/settings.audio.tsx"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-web"]
+    },
+    {
+      "id": "keep-awake",
+      "title": "Keep Mac awake",
+      "summary": "Optional Electron power-save blocker that prevents system sleep while the desktop app is running.",
+      "stability": "stable",
+      "paths": [
+        "apps/desktop/src/power/DesktopKeepAwake.ts",
+        "apps/desktop/src/electron/ElectronPowerSaveBlocker.ts"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-contracts"]
+    },
+    {
       "id": "message-links",
       "title": "Copy link to chat",
       "summary": "Shareable message deep links, composer reference chips, and a Copy Link action in the assistant selection toolbar.",

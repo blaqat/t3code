@@ -131,6 +131,17 @@ describe("searchSettings", () => {
   });
 
   it("registers the WSL backend as a desktop-only setting", () => {
+    expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "keep-awake")).toMatchObject({
+      id: "keep-awake",
+      title: "Keep Mac awake",
+      to: "/settings/general",
+      desktopOnly: true,
+    });
+    expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "ui-sounds")).toMatchObject({
+      id: "ui-sounds",
+      title: "UI sounds",
+      to: "/settings/audio",
+    });
     expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "wsl-backend")).toMatchObject({
       id: "wsl-backend",
       title: "WSL backend",
