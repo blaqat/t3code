@@ -7,8 +7,9 @@ import { ForkUpdateSessionId } from "./forkUpdate.ts";
  * Threads that exist to get the app rebuilt — resolving an update collision,
  * finishing a replay by hand, or an ad-hoc "rebuild my fork" request — are
  * marked with a typed tag rather than inferred from their text or tracked in
- * browser storage. The tag is what grants a thread its rebuild instructions
- * and what lets the renderer turn the completion marker into a button.
+ * browser storage. The tag is what grants updater threads their rebuild
+ * instructions. Ordinary threads in a fork checkout can still offer the button
+ * from the project's workspace after the agent emits the completion marker.
  */
 
 /**
@@ -47,6 +48,26 @@ export function findAppRebuildTag(
   tags: ReadonlyArray<OrchestrationV2ThreadTag> | undefined,
 ): AppRebuildThreadTag | undefined {
   return tags?.find((tag): tag is AppRebuildThreadTag => tag.type === "app_rebuild");
+}
+
+/**
+ * Tagged updater threads win. Ordinary threads in a T3 Code fork checkout fall
+ * back to that project's workspace so AGENTS.md can offer the same button.
+ */
+export function resolveAppRebuildTag(
+  tags: ReadonlyArray<OrchestrationV2ThreadTag> | undefined,
+  repoRoot: string | null | undefined,
+): AppRebuildThreadTag | undefined {
+  const tagged = findAppRebuildTag(tags);
+  if (tagged !== undefined) return tagged;
+  const trimmed = repoRoot?.trim() ?? "";
+  if (trimmed.length === 0) return undefined;
+  return {
+    type: "app_rebuild",
+    reason: "manual_rebuild",
+    repoRoot: trimmed,
+    forkUpdateSessionId: null,
+  };
 }
 
 export function isAppRebuildThread(

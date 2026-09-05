@@ -420,6 +420,7 @@ export type ForkUpdateCheckManifestInput = typeof ForkUpdateCheckManifestInput.T
 
 export const ForkUpdateCheckManifestResult = Schema.Struct({
   inventory: ForkUpdateInventory,
+  repoRoot: TrimmedNonEmptyString,
 });
 export type ForkUpdateCheckManifestResult = typeof ForkUpdateCheckManifestResult.Type;
 

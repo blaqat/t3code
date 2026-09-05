@@ -2408,11 +2408,9 @@ const makeWsRpcLayer = (
             { "rpc.aggregate": "vcs" },
           ),
         [WS_METHODS.forkUpdateCheckManifest]: (input) =>
-          observeRpcEffect(
-            WS_METHODS.forkUpdateCheckManifest,
-            forkUpdate.checkManifest(input).pipe(Effect.map((inventory) => ({ inventory }))),
-            { "rpc.aggregate": "forkUpdate" },
-          ),
+          observeRpcEffect(WS_METHODS.forkUpdateCheckManifest, forkUpdate.checkManifest(input), {
+            "rpc.aggregate": "forkUpdate",
+          }),
         [WS_METHODS.forkUpdateStart]: (input) =>
           observeRpcEffect(
             WS_METHODS.forkUpdateStart,
@@ -2440,9 +2438,9 @@ const makeWsRpcLayer = (
         [WS_METHODS.forkUpdateFinalize]: (input) =>
           observeRpcEffect(
             WS_METHODS.forkUpdateFinalize,
-            forkUpdate.finalize({ sessionId: input.sessionId }).pipe(
-              Effect.map((session) => ({ session })),
-            ),
+            forkUpdate
+              .finalize({ sessionId: input.sessionId })
+              .pipe(Effect.map((session) => ({ session }))),
             { "rpc.aggregate": "forkUpdate" },
           ),
         [WS_METHODS.forkUpdateCancel]: (input) =>

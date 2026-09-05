@@ -46,14 +46,17 @@ vi.mock("../state/session", async (importOriginal) => ({
 }));
 const threadShellState = vi.hoisted(() => ({
   current: null as {
+    readonly projectId?: string;
     readonly source: { readonly tags?: ReadonlyArray<AppRebuildThreadTag> };
   } | null,
+  project: null as { readonly workspaceRoot: string } | null,
 }));
 
 vi.mock("../state/entities", () => ({
   readThreadShell: () => null,
   useProjects: () => [],
   useThreadShell: () => threadShellState.current,
+  useProject: () => threadShellState.project,
 }));
 vi.mock("../remoteOpen", () => ({
   useRemoteOpenResolution: () => ({ state: { mode: "local-exec" }, isResolved: true }),
@@ -617,6 +620,7 @@ describe("ChatMarkdown artifact-template cards", () => {
 describe("ChatMarkdown app-rebuild cards", () => {
   afterEach(() => {
     threadShellState.current = null;
+    threadShellState.project = null;
   });
 
   it("hides the rebuild marker in an untagged thread", () => {
@@ -654,6 +658,20 @@ describe("ChatMarkdown app-rebuild cards", () => {
     expect(html).toContain("Rebuild T3 Code");
     expect(html).toContain("/repo");
     expect(html).not.toContain("<p><div");
+  });
+
+  it("renders a rebuild card from the project checkout when the thread is untagged", () => {
+    threadShellState.current = { projectId: "t3code", source: {} };
+    threadShellState.project = { workspaceRoot: "/forks/t3code" };
+
+    const html = renderToStaticMarkup(
+      <ChatMarkdown cwd="/forks/t3code" text={`Done.\n\n${APP_REBUILD_COMPLETION_MARKER}`} />,
+    );
+
+    expect(html).toContain("chat-markdown-app-rebuild");
+    expect(html).toContain("Rebuild T3 Code");
+    expect(html).toContain("/forks/t3code");
+    expect(html).not.toContain(APP_REBUILD_COMPLETION_MARKER);
   });
 
   it("preserves rebuild-marker examples inside code", () => {

@@ -40,16 +40,17 @@ describe("forkUpdate.logic", () => {
       environmentId,
       workspaceRoot: "/work/t3code",
     };
+    const other = { id: "other", environmentId, workspaceRoot: "/work/other" };
     expect(
       resolveForkUpdateProject({
-        projects: [{ id: "other", environmentId, workspaceRoot: "/work/other" }, matched],
+        projects: [other, matched],
         environmentId,
         serverCwd: "/work/t3code",
       }),
-    ).toEqual(matched);
+    ).toEqual({ matched, hint: matched });
   });
 
-  it("falls back to the first project on the primary environment", () => {
+  it("does not treat the oldest project as the fork when cwd does not match", () => {
     const first = {
       id: "first",
       environmentId,
@@ -61,7 +62,7 @@ describe("forkUpdate.logic", () => {
         environmentId,
         serverCwd: "/unrelated",
       }),
-    ).toEqual(first);
+    ).toEqual({ matched: null, hint: first });
   });
 
   it("describes inventory and gates starting an update", () => {
@@ -74,6 +75,17 @@ describe("forkUpdate.logic", () => {
         inventory({ incomingCommitCount: 4, drift: { entries: [], replayable: false } }),
       ),
     ).toContain("Manifest drift");
+    expect(
+      describeForkUpdateInventory(
+        inventory({
+          incomingCommitCount: 4,
+          drift: {
+            replayable: false,
+            entries: [{ type: "unowned_path", path: "apps/web/package.json" }],
+          },
+        }),
+      ),
+    ).toContain("unowned path apps/web/package.json");
     expect(canStartForkUpdateFromInventory(inventory({ incomingCommitCount: 2 }))).toBe(true);
     expect(canStartForkUpdateFromInventory(inventory())).toBe(false);
   });

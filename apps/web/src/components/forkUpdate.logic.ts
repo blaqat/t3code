@@ -1,6 +1,7 @@
 import type {
   AppRebuildArtifactState,
   EnvironmentId,
+  ForkManifestDriftEntry,
   ForkUpdateInventory,
   ForkUpdatePhase,
   ForkUpdateSession,
@@ -25,41 +26,70 @@ export interface ForkUpdateProjectCandidate {
 }
 
 /**
- * Prefer the project whose workspace is the server cwd (the running fork).
- * Fall back to the first project on the primary environment so Settings still
- * has a target when the cwd does not match a registered project exactly.
+ * Settings is not bound to the open thread. Prefer a project whose workspace
+ * is the server cwd. Packaged desktop cwd is the user's home, so that match
+ * usually fails — do not fall through to the oldest project (that is how a
+ * daisyjs checkout got inventoried). The RPC still needs some projectId; the
+ * server then selects the checkout that actually has fork-features.json.
  */
 export function resolveForkUpdateProject<T extends ForkUpdateProjectCandidate>(options: {
   readonly projects: ReadonlyArray<T>;
   readonly environmentId: EnvironmentId | null;
   readonly serverCwd: string | null | undefined;
-}): T | null {
+}): { readonly matched: T | null; readonly hint: T | null } {
   const { projects, environmentId, serverCwd } = options;
-  if (projects.length === 0) return null;
+  if (projects.length === 0) return { matched: null, hint: null };
 
   const searchPool =
     environmentId === null
       ? projects
       : projects.filter((project) => project.environmentId === environmentId);
-  if (searchPool.length === 0) return null;
+  if (searchPool.length === 0) return { matched: null, hint: null };
 
   const preferredRoot =
     typeof serverCwd === "string" && serverCwd.trim().length > 0
       ? normalizePathForCompare(serverCwd)
       : null;
-  if (preferredRoot !== null) {
-    const match = searchPool.find(
-      (project) => normalizePathForCompare(project.workspaceRoot) === preferredRoot,
-    );
-    if (match) return match;
-  }
+  const matched =
+    preferredRoot === null
+      ? null
+      : (searchPool.find(
+          (project) => normalizePathForCompare(project.workspaceRoot) === preferredRoot,
+        ) ?? null);
 
-  return searchPool[0] ?? null;
+  return { matched, hint: matched ?? searchPool[0] ?? null };
+}
+
+function describeDriftEntry(entry: ForkManifestDriftEntry): string {
+  switch (entry.type) {
+    case "unowned_path":
+      return `unowned path ${entry.path}`;
+    case "empty_feature":
+      return `empty feature ${entry.featureId}`;
+    case "path_owned_twice":
+      return `${entry.path} owned by ${entry.featureIds.join(" and ")}`;
+    case "undeclared_commit":
+      return `undeclared commit ${entry.subject}`;
+    case "missing_commit":
+      return `missing commit ${entry.sha.slice(0, 12)} in ${entry.featureId}`;
+    case "stale_baseline":
+      return "stale baseline";
+    case "unknown_dependency":
+      return `${entry.featureId} depends on unknown ${entry.dependsOn}`;
+    case "dependency_cycle":
+      return "dependency cycle";
+    case "missing_patch":
+      return `missing patch ${entry.path}`;
+  }
 }
 
 export function describeForkUpdateInventory(inventory: ForkUpdateInventory): string {
   if (!inventory.drift.replayable) {
-    return "Manifest drift is blocking replay. Update fork-features.json, then check again.";
+    const details = inventory.drift.entries.map(describeDriftEntry);
+    if (details.length === 0) {
+      return "Manifest drift is blocking replay. Update fork-features.json, then check again.";
+    }
+    return `Manifest drift is blocking replay: ${details.join("; ")}. Update fork-features.json, then check again.`;
   }
   if (inventory.incomingCommitCount === 0) {
     return "Already up to date with the selected upstream branch.";

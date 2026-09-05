@@ -89,15 +89,19 @@ function isSidecarArtifactName(name: string): boolean {
 }
 
 export function pickBuiltArtifact(
-  fileNames: ReadonlyArray<string>,
+  files: ReadonlyArray<{ readonly name: string; readonly mtimeMillis: number }>,
   platform: NodeJS.Platform,
 ): string | null {
-  const candidates = fileNames.filter((name) => !isSidecarArtifactName(name));
+  // release/ keeps every prior zip. `.find()` on the directory listing used
+  // to return T3-Code-0.0.28-arm64.zip and install that over a working 0.0.38.
+  const candidates = files.filter((file) => !isSidecarArtifactName(file.name));
+  const newest = (matches: ReadonlyArray<(typeof candidates)[number]>) =>
+    matches.reduce((best, file) => (file.mtimeMillis > best.mtimeMillis ? file : best));
   for (const extension of preferredArtifactExtensions(platform)) {
-    const match = candidates.find((name) => name.endsWith(extension));
-    if (match !== undefined) return match;
+    const matches = candidates.filter((file) => file.name.endsWith(extension));
+    if (matches[0] !== undefined) return newest(matches).name;
   }
-  return candidates[0] ?? null;
+  return candidates[0] === undefined ? null : newest(candidates).name;
 }
 
 export function resolveRunningAppBundlePath(execPath: string, path: Path.Path): string | null {
@@ -279,7 +283,22 @@ const make = Effect.gen(function* () {
       const entries = yield* fileSystem
         .readDirectory(releaseDir)
         .pipe(Effect.orElseSucceed(() => []));
-      const name = pickBuiltArtifact(entries, environment.platform);
+      const files: Array<{ name: string; mtimeMillis: number }> = [];
+      for (const name of entries) {
+        if (isSidecarArtifactName(name)) continue;
+        const info = yield* fileSystem
+          .stat(path.join(releaseDir, name))
+          .pipe(Effect.orElseSucceed(() => null));
+        if (info === null || info.type !== "File") continue;
+        files.push({
+          name,
+          mtimeMillis: Option.match(info.mtime, {
+            onNone: () => 0,
+            onSome: (date) => date.getTime(),
+          }),
+        });
+      }
+      const name = pickBuiltArtifact(files, environment.platform);
       return name === null ? null : path.join(releaseDir, name);
     });
 

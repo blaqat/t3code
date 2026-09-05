@@ -41,11 +41,11 @@ export function RebuildDesktopButton() {
   const projects = useProjects();
   const environmentId = usePrimaryEnvironmentId();
   const serverCwd = useAtomValue(primaryServerConfigAtom)?.cwd ?? null;
-  const project = useMemo(
+  const { matched } = useMemo(
     () => resolveForkUpdateProject({ projects, environmentId, serverCwd }),
     [environmentId, projects, serverCwd],
   );
-  const repoRoot = project?.workspaceRoot ?? serverCwd;
+  const repoRoot = matched?.workspaceRoot ?? null;
   const { state, bridge, isPending, runAction } = useDesktopAppRebuild(repoRoot);
   const action = resolveAppRebuildCardAction(state);
   const busy = isAppRebuildBusy(state) || isPending;
@@ -87,11 +87,13 @@ export function ForkUpdateSettingsSection() {
   const environmentId = usePrimaryEnvironmentId();
   const projects = useProjects();
   const serverCwd = useAtomValue(primaryServerConfigAtom)?.cwd ?? null;
-  const project = useMemo(
+  const { matched, hint } = useMemo(
     () => resolveForkUpdateProject({ projects, environmentId, serverCwd }),
     [environmentId, projects, serverCwd],
   );
-  const repoRoot = project?.workspaceRoot ?? serverCwd;
+  const project = hint;
+  const [resolvedRepoRoot, setResolvedRepoRoot] = useState<string | null>(null);
+  const repoRoot = matched?.workspaceRoot ?? resolvedRepoRoot;
   const upstreamBranch = resolveForkUpdateUpstreamBranch(settings.forkUpdateUpstreamBranch);
   const checkManifest = useAtomCommand(checkForkUpdateManifest, { reportFailure: false });
   const startUpdate = useAtomCommand(startForkUpdate, { reportFailure: false });
@@ -132,6 +134,9 @@ export function ForkUpdateSettingsSection() {
     }).then((result) => {
       if (cancelled || result._tag !== "Success") return;
       setSession(result.value.session);
+      if (result.value.session !== null) {
+        setResolvedRepoRoot(result.value.session.repoRoot);
+      }
     });
     return () => {
       cancelled = true;
@@ -166,6 +171,7 @@ export function ForkUpdateSettingsSection() {
       return;
     }
     setInventory(result.value.inventory);
+    setResolvedRepoRoot(result.value.repoRoot);
   }, [checkManifest, environmentId, isChecking, project, upstreamBranch]);
 
   const handleStart = useCallback(async () => {
@@ -191,6 +197,7 @@ export function ForkUpdateSettingsSection() {
       return;
     }
     setSession(result.value.session);
+    setResolvedRepoRoot(result.value.session.repoRoot);
     if (result.value.session.inventory !== null) {
       setInventory(result.value.session.inventory);
     }
@@ -202,15 +209,14 @@ export function ForkUpdateSettingsSection() {
     void runAction(rebuildAction);
   }, [rebuildAction, runAction]);
 
+  const checkoutPrefix = resolvedRepoRoot !== null ? `${resolvedRepoRoot}. ` : "";
   const checkDescription = checkError
     ? checkError
     : inventory !== null
-      ? describeForkUpdateInventory(inventory)
+      ? `${checkoutPrefix}${describeForkUpdateInventory(inventory)}`
       : session !== null
-        ? describeForkUpdateSession(session)
-        : project === null
-          ? "Open the T3 Code project to check this fork against upstream."
-          : "Fetch the selected upstream branch and compare it with this fork.";
+        ? `${checkoutPrefix}${describeForkUpdateSession(session)}`
+        : "Compares the T3 Code checkout that has fork-features.json with the selected upstream branch.";
 
   const showStart = canStartForkUpdateFromInventory(inventory);
   const checkDisabled = environmentId === null || project === null || isChecking || isStarting;

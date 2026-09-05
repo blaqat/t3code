@@ -23,6 +23,7 @@ export interface ForkFeatureManifestStoreShape {
   readonly load: (input: {
     readonly repoRoot: string;
   }) => Effect.Effect<ForkFeatureManifest, ForkUpdateError>;
+  readonly exists: (input: { readonly repoRoot: string }) => Effect.Effect<boolean>;
   /** Absolute paths of the declared patches that exist on disk. */
   readonly existingPatchPaths: (input: {
     readonly repoRoot: string;
@@ -46,6 +47,10 @@ export const layer: Layer.Layer<
     const path = yield* Path.Path;
 
     return ForkFeatureManifestStore.of({
+      exists: ({ repoRoot }) =>
+        fileSystem
+          .exists(path.join(repoRoot, FORK_FEATURE_MANIFEST_PATH))
+          .pipe(Effect.orElseSucceed(() => false)),
       load: ({ repoRoot }) =>
         Effect.gen(function* () {
           const manifestPath = path.join(repoRoot, FORK_FEATURE_MANIFEST_PATH);

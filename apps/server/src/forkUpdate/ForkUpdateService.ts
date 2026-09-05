@@ -27,6 +27,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import { getAutoBootstrapThreadModelSelection } from "../serverRuntimeStartup.ts";
 import { ForkFeatureManifestStore } from "./ForkFeatureManifestStore.ts";
+import { pickForkUpdateTarget } from "./ForkUpdateTarget.ts";
 import {
   buildFeatureInventory,
   detectManifestDrift,
@@ -71,7 +72,10 @@ export interface ForkUpdateServiceShape {
     readonly projectId: ProjectId;
     readonly upstreamBranch?: string | undefined;
     readonly fetch?: boolean | undefined;
-  }) => Effect.Effect<ForkUpdateInventory, ForkUpdateError>;
+  }) => Effect.Effect<
+    { readonly inventory: ForkUpdateInventory; readonly repoRoot: string },
+    ForkUpdateError
+  >;
   readonly start: (input: {
     readonly projectId: ProjectId;
     readonly upstreamBranch?: string | undefined;
@@ -226,6 +230,60 @@ export const layer: Layer.Layer<
             : Effect.succeed(project.value.workspaceRoot),
         ),
       );
+
+    /**
+     * Settings is not bound to the open thread. Prefer the requested project
+     * when it is a fork; otherwise the only registered checkout that has
+     * `fork-features.json`. Several manifests is a real choice, not a guess.
+     */
+    const resolveTarget = (projectId: ProjectId) =>
+      Effect.gen(function* () {
+        const preferredRoot = yield* repoRootFor(projectId);
+        const preferredHasManifest = yield* manifests.exists({ repoRoot: preferredRoot });
+        const snapshot = yield* projects.snapshot.pipe(
+          Effect.mapError(() =>
+            forkUpdateError(
+              "internal_error",
+              "Could not list projects.",
+              "Reopen the app and try again.",
+            ),
+          ),
+        );
+        const candidates = yield* Effect.forEach(
+          snapshot.projects,
+          (project) =>
+            manifests.exists({ repoRoot: project.workspaceRoot }).pipe(
+              Effect.map((hasManifest) => ({
+                projectId: project.id,
+                repoRoot: project.workspaceRoot,
+                hasManifest,
+              })),
+            ),
+          { concurrency: 8 },
+        );
+        const picked = pickForkUpdateTarget({
+          preferred: {
+            projectId,
+            repoRoot: preferredRoot,
+            hasManifest: preferredHasManifest,
+          },
+          candidates,
+        });
+        if (picked === "ambiguous") {
+          const listed = candidates
+            .filter((candidate) => candidate.hasManifest)
+            .map((candidate) => candidate.repoRoot)
+            .join(", ");
+          return yield* Effect.fail(
+            forkUpdateError(
+              "manifest_missing",
+              "Multiple T3 Code fork checkouts have fork-features.json.",
+              `Open the project you want to update and check again. Found: ${listed}`,
+            ),
+          );
+        }
+        return picked;
+      });
 
     /**
      * Everything the analysis needs, read in one place. `upstreamRef` is the
@@ -670,7 +728,8 @@ export const layer: Layer.Layer<
     return ForkUpdateService.of({
       checkManifest: ({ projectId, upstreamBranch, fetch: shouldFetch }) =>
         Effect.gen(function* () {
-          const repoRoot = yield* repoRootFor(projectId);
+          const target = yield* resolveTarget(projectId);
+          const repoRoot = target.repoRoot;
           if (shouldFetch === true) {
             const manifest = yield* manifests.load({ repoRoot });
             const branch = upstreamBranch ?? manifest.upstream.branch;
@@ -692,17 +751,18 @@ export const layer: Layer.Layer<
           return yield* inventoryFor({
             repoRoot,
             ...(upstreamBranch === undefined ? {} : { upstreamBranch }),
-          }).pipe(Effect.map(({ inventory }) => inventory));
+          }).pipe(Effect.map(({ inventory }) => ({ inventory, repoRoot })));
         }),
 
       start: ({ projectId, upstreamBranch }) =>
         Effect.gen(function* () {
-          const repoRoot = yield* repoRootFor(projectId);
+          const target = yield* resolveTarget(projectId);
+          const { projectId: resolvedProjectId, repoRoot } = target;
 
           // One update per project at a time. Two replays into two scratch
           // worktrees would both claim the same finalize, and the second would
           // silently undo the first.
-          const active = yield* store.getActiveForProject(projectId);
+          const active = yield* store.getActiveForProject(resolvedProjectId);
           if (active !== null) {
             const cached = yield* loadSession(active.id);
             return cached ?? active;
@@ -712,7 +772,7 @@ export const layer: Layer.Layer<
           const now = yield* DateTime.now;
           const session: ForkUpdateSession = {
             id: ForkUpdateSessionId.make(yield* newId),
-            projectId,
+            projectId: resolvedProjectId,
             repoRoot,
             phase: "idle",
             upstream: {
@@ -740,7 +800,8 @@ export const layer: Layer.Layer<
         Effect.gen(function* () {
           if (sessionId !== undefined) return yield* loadSession(sessionId);
           if (projectId === undefined) return null;
-          const latest = yield* store.getLatestForProject(projectId);
+          const target = yield* resolveTarget(projectId);
+          const latest = yield* store.getLatestForProject(target.projectId);
           return latest === null ? null : ((yield* loadSession(latest.id)) ?? latest);
         }),
 

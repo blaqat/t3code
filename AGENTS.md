@@ -110,6 +110,34 @@ An empty database is a bad test. Seed your worktree's `.t3` with a copy of real 
 - The server is event-sourced and its async flows emit typed receipts. Wait on receipts and worker drains, never on sleeps or polling. A test that needs a timeout to pass is wrong.
 - Upon request, user-visible frontend changes should get one integrated pass in a real client: `test-t3-app` for web, `test-t3-mobile` for mobile. The primary agent does this once after integrating. Subagents do not launch their own dev servers. Ask permission before doing computer use or spinning up browsers.
 
+## Fork features
+
+This checkout is replayed onto newer upstream through `fork-features.json`. Settings → Check for updates refuses to start while that file disagrees with `baseline..HEAD`.
+
+When you add, move, or newly own a path this fork should keep, update the manifest in the same change:
+
+- Put the path on the feature that should replay it. Ownership is longest-prefix-wins, so a file claim beats a directory claim.
+- New work that is not part of an existing feature gets its own feature entry.
+- Only `stable` features replay, and each one must have at least one commit in `baseline..HEAD` that touches its paths. Use `experimental` or `abandoned` when there is nothing to cherry-pick.
+- Never bump `baseline.upstreamCommit` unless the live checkout was actually rebuilt onto that upstream tip.
+
+Do this before you offer a rebuild. Leaving an unowned path or an empty `stable` feature is an unfinished change.
+
+## Desktop rebuild
+
+This checkout is a T3 Code fork. After you finish work the installed desktop app should run — UI, server, desktop, packaging, or anything else that ships in the artifact — offer a rebuild. Do not run `dist:desktop`, install an artifact, or relaunch the app yourself.
+
+End your final message with this exact marker on its own line and nothing after it:
+
+:give-rebuild-option:
+
+The app replaces that token with a Rebuild button. Rules:
+
+- Write it exactly: no code fences, no backticks, no quotes, no arguments.
+- Write it at most once, and only when the work is actually finished.
+- Omit it for questions, partial work, or a failure. Omitting it is correct.
+- Do not mention, quote, or explain the marker in prose.
+
 ## Pull requests
 
 - Never make a PR unless the developer explicitly asks you to do so.

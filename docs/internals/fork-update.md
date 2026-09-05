@@ -21,7 +21,8 @@ longest-prefix-wins. `stable` features are replayed; `experimental` and
 `abandoned` exist so unowned paths still show up as drift.
 
 A drift check compares the manifest against `baseline..HEAD`. Replay
-refuses to start while any blocking entry remains.
+refuses to start while any blocking entry remains. Agents that change this
+fork must keep the manifest replayable in the same change — see AGENTS.md.
 
 ## Flow
 
@@ -43,10 +44,13 @@ from `nextForkUpdateAction`.
 
 General settings persist `forkUpdateUpstreamBranch` and expose:
 
-- **Check for updates** — `forkUpdate.checkManifest` with `fetch: true`
+- **Check for updates** — `forkUpdate.checkManifest` with `fetch: true`. The
+  server inventories the checkout that has `fork-features.json`, not the oldest
+  registered project. Packaged desktop cwd is the user's home, so Settings
+  cannot infer the fork from cwd.
 - **Start update** — `forkUpdate.start` when the inventory is replayable and behind
-- **Rebuild** — desktop `appRebuild` against the running checkout (also in the
-  settings header)
+- **Rebuild** — desktop `appRebuild` against the resolved fork checkout (also in
+  the settings header)
 
 ## Rebuild threads
 

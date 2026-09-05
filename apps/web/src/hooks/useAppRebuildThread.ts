@@ -5,9 +5,9 @@ import type {
   DesktopBridge,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { findAppRebuildTag } from "@t3tools/contracts";
+import { resolveAppRebuildTag } from "@t3tools/contracts";
 
-import { useThreadShell } from "../state/entities";
+import { useProject, useThreadShell } from "../state/entities";
 
 type AppRebuildBridge = NonNullable<DesktopBridge["appRebuild"]>;
 
@@ -21,7 +21,12 @@ export function useAppRebuildThread(threadRef: ScopedThreadRef | undefined): {
   readonly bridge: AppRebuildBridge | undefined;
 } {
   const shell = useThreadShell(threadRef ?? null);
-  const tag = findAppRebuildTag(shell?.source.tags);
+  const project = useProject(
+    threadRef === undefined || shell === null
+      ? null
+      : { environmentId: threadRef.environmentId, projectId: shell.projectId },
+  );
+  const tag = resolveAppRebuildTag(shell?.source.tags, project?.workspaceRoot);
   const [state, setState] = useState<AppRebuildArtifactState | null>(null);
 
   useEffect(() => {
