@@ -298,6 +298,7 @@ type ReencodeResult =
 async function reencodeWithinBudget(
   file: File,
   budgetChars: number,
+  maxDimension: number = MAX_DIMENSION,
   preferredMimeType?: "image/jpeg",
 ): Promise<ReencodeResult> {
   if (!canRecompress()) {
@@ -313,10 +314,10 @@ async function reencodeWithinBudget(
 
   try {
     // Each pass shrinks relative to the *previous target*, capped by
-    // MAX_DIMENSION. Scaling a fixed ceiling instead would be a no-op for
+    // maxDimension. Scaling a fixed ceiling instead would be a no-op for
     // images already smaller than that ceiling — the fallback passes would
     // all resolve to the source size and never actually reduce resolution.
-    const baseDimension = Math.min(MAX_DIMENSION, Math.max(bitmap.width, bitmap.height));
+    const baseDimension = Math.min(maxDimension, Math.max(bitmap.width, bitmap.height));
     // Tracks whether the *last* attempt threw, so a run of encoder failures
     // is reported as unreadable while a run of merely-too-big results is
     // reported as too-large.
@@ -397,6 +398,18 @@ export async function compressImageForStash(
   };
 }
 
+export type CompressImageToByteLimitOptions = {
+  /**
+   * Longest edge kept when re-encoding. Defaults to the shared attachment
+   * ceiling; project icons pass a smaller value since they render tiny.
+   */
+  readonly maxDimension?: number;
+  /** Force JPEG output, used after converting HEIC/HEIF sources. */
+  readonly preferredMimeType?: "image/jpeg";
+  /** Original byte size when an intermediate conversion changes the file size. */
+  readonly sourceSizeBytes?: number;
+};
+
 /**
  * Shrinks `file` until its binary size fits `maxBytes`, returning a new
  * `File` (WebP or JPEG). Files already within the limit pass through
@@ -409,7 +422,7 @@ export async function compressImageForStash(
 export async function compressImageToByteLimit(
   file: File,
   maxBytes: number,
-  options?: { preferredMimeType?: "image/jpeg"; sourceSizeBytes?: number },
+  options?: CompressImageToByteLimitOptions,
 ): Promise<CompressImageFileResult> {
   if (file.size <= maxBytes) {
     return { ok: true, file, recompressed: false };
@@ -421,7 +434,12 @@ export async function compressImageToByteLimit(
   // into 4 chars; flooring keeps the budget a hair conservative instead of
   // admitting an encoding right at the byte cap.
   const budgetChars = Math.floor(maxBytes / 3) * 4;
-  const reencoded = await reencodeWithinBudget(file, budgetChars, options?.preferredMimeType);
+  const reencoded = await reencodeWithinBudget(
+    file,
+    budgetChars,
+    options?.maxDimension,
+    options?.preferredMimeType,
+  );
   if (!reencoded.ok) {
     return reencoded;
   }

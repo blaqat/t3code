@@ -794,6 +794,41 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     --stage-night-sparkle: var(--stage-night-line);
   }
 
+  /* Litter blueprint art derives its whole palette from the active theme's
+     primary action color (L/C/H), so it follows any theme without needing
+     tokens of its own. Relative offsets keep the gradient shape intact. */
+  .stage-blueprint-litter {
+    --stage-bp-top: oklch(from var(--primary) calc(l + 0.22) calc(c * 0.72) h);
+    --stage-bp-mid: oklch(from var(--primary) l c h);
+    --stage-bp-bottom: oklch(from var(--primary) calc(l - 0.2) calc(c * 0.58) h);
+    --stage-bp-line: oklch(from var(--primary) calc(l + 0.38) calc(c * 0.22) h);
+    --stage-bp-accent: oklch(from var(--primary) calc(l + 0.34) calc(c * 0.3) h);
+    --stage-bp-glow-a-0: oklch(from var(--primary) calc(l + 0.34) calc(c * 0.34) h);
+    --stage-bp-glow-a-1: oklch(from var(--primary) l c h);
+    --stage-bp-glow-a-2: oklch(from var(--primary) calc(l - 0.18) calc(c * 0.52) h);
+    --stage-bp-glow-b-0: oklch(from var(--primary) calc(l + 0.32) calc(c * 0.38) h);
+    --stage-bp-glow-b-1: oklch(from var(--primary) calc(l + 0.02) c h);
+    --stage-bp-glow-b-2: oklch(from var(--primary) calc(l - 0.16) calc(c * 0.55) h);
+    --stage-bp-glow-c-0: oklch(from var(--primary) calc(l + 0.3) calc(c * 0.4) h);
+    --stage-bp-glow-c-1: oklch(from var(--primary) calc(l - 0.04) calc(c * 0.85) h);
+    --stage-bp-glow-c-2: oklch(from var(--primary) calc(l - 0.2) calc(c * 0.5) h);
+  }
+
+  .dark .stage-blueprint-litter {
+    --stage-bp-top: oklch(from var(--primary) calc(l + 0.12) calc(c * 0.78) h);
+    --stage-bp-bottom: oklch(from var(--primary) calc(l - 0.18) calc(c * 0.52) h);
+    --stage-bp-line: oklch(from var(--primary) calc(l + 0.3) calc(c * 0.32) h);
+    --stage-bp-accent: oklch(from var(--primary) calc(l + 0.26) calc(c * 0.36) h);
+    --stage-bp-glow-a-0: oklch(from var(--primary) calc(l + 0.28) calc(c * 0.36) h);
+    --stage-bp-glow-a-2: oklch(from var(--primary) calc(l - 0.16) calc(c * 0.48) h);
+    --stage-bp-glow-b-0: oklch(from var(--primary) calc(l + 0.26) calc(c * 0.38) h);
+    --stage-bp-glow-b-1: oklch(from var(--primary) l c h);
+    --stage-bp-glow-b-2: oklch(from var(--primary) calc(l - 0.14) calc(c * 0.5) h);
+    --stage-bp-glow-c-0: oklch(from var(--primary) calc(l + 0.24) calc(c * 0.4) h);
+    --stage-bp-glow-c-1: oklch(from var(--primary) calc(l - 0.04) calc(c * 0.82) h);
+    --stage-bp-glow-c-2: oklch(from var(--primary) calc(l - 0.18) calc(c * 0.45) h);
+  }
+
   @keyframes settings-search-target-pulse {
     0%,
     100% {

@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  extensionForProjectIconMimeType,
   getProjectFaviconCacheKey,
+  isLikelyAnimatedProjectIconUrl,
+  isManagedProjectIconPath,
   isProjectFaviconFallbackUrl,
+  managedProjectIconRelativePath,
   PROJECT_FAVICON_FALLBACK_MARKER,
 } from "./projectFavicon.ts";
 
@@ -48,5 +52,33 @@ describe("project favicon", () => {
       ),
     ).toBe(false);
     expect(isProjectFaviconFallbackUrl(null)).toBe(false);
+  });
+
+  it("maps accepted mime types onto managed icon paths", () => {
+    expect(extensionForProjectIconMimeType("image/png")).toBe(".png");
+    expect(extensionForProjectIconMimeType("image/apng")).toBe(".png");
+    expect(extensionForProjectIconMimeType("image/jpeg")).toBe(".jpg");
+    expect(extensionForProjectIconMimeType("image/gif")).toBe(".gif");
+    expect(extensionForProjectIconMimeType("image/svg+xml")).toBe(".svg");
+    expect(extensionForProjectIconMimeType("image/webp")).toBe(".webp");
+    expect(managedProjectIconRelativePath(".png")).toBe(".t3/icon.png");
+    expect(isManagedProjectIconPath(".t3/icon.svg")).toBe(true);
+    expect(isManagedProjectIconPath(".t3/icon.webp")).toBe(true);
+    expect(isManagedProjectIconPath("favicon.svg")).toBe(false);
+  });
+
+  it("detects favicon URLs that may animate", () => {
+    expect(
+      isLikelyAnimatedProjectIconUrl("https://environment.example/api/assets/token/v1-icon.gif"),
+    ).toBe(true);
+    expect(
+      isLikelyAnimatedProjectIconUrl("https://environment.example/api/assets/token/v1-icon.webp"),
+    ).toBe(true);
+    expect(
+      isLikelyAnimatedProjectIconUrl("https://environment.example/api/assets/token/v1-icon.png"),
+    ).toBe(false);
+    expect(
+      isLikelyAnimatedProjectIconUrl("https://environment.example/api/assets/token/v1-icon.svg"),
+    ).toBe(false);
   });
 });

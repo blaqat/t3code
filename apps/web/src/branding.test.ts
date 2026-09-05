@@ -69,6 +69,21 @@ describe("branding", () => {
     expect(branding.HOSTED_APP_CHANNEL).toBeNull();
     expect(branding.HOSTED_APP_CHANNEL_LABEL).toBeNull();
   });
+
+  it("labels local web development builds as Litter", async () => {
+    vi.stubEnv("DEV", true);
+    vi.stubEnv("VITE_HOSTED_APP_CHANNEL", "");
+
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {},
+    });
+
+    const branding = await import("./branding");
+
+    expect(branding.APP_STAGE_LABEL).toBe("Litter");
+    expect(branding.APP_DISPLAY_NAME).toBe("T3 Code");
+  });
 });
 
 describe("branding logic", () => {

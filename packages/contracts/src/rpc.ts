@@ -171,6 +171,9 @@ import {
   ProjectWriteFileError,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
+  ProjectSetIconError,
+  ProjectSetIconInput,
+  ProjectSetIconResult,
 } from "./project.ts";
 import {
   TerminalAttachInput,
@@ -280,6 +283,7 @@ export const WS_METHODS = {
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
+  projectsSetIcon: "projects.setIcon",
   projectsMutate: "projects.mutate",
 
   // Shell methods
@@ -908,6 +912,12 @@ const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsSetIconRpc = Rpc.make(WS_METHODS.projectsSetIcon, {
+  payload: ProjectSetIconInput,
+  success: ProjectSetIconResult,
+  error: Schema.Union([ProjectSetIconError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsMutateRpc = Rpc.make(WS_METHODS.projectsMutate, {
   payload: ProjectMutation,
   success: Project,
@@ -1431,6 +1441,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsWriteFileRpc,
+  WsProjectsSetIconRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,

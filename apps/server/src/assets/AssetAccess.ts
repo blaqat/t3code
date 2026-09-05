@@ -496,12 +496,20 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       if (sourceFaviconPath && !isWorkspaceImagePreviewPath(sourceFaviconPath)) {
         return yield* new AssetPreviewTypeValidationError({ resource: input.resource });
       }
-      sourcePath = sourceFaviconPath ?? undefined;
+      // Workspace-relative lookups must use POSIX separators so managed
+      // `.t3/icon.*` paths resolve identically on Windows.
+      const workspaceRelativePath = relativePath?.replaceAll(path.sep, "/") ?? null;
+      sourcePath = isExternalOverride
+        ? (sourceFaviconPath ?? undefined)
+        : (workspaceRelativePath ?? undefined);
       const canonicalFaviconPath = sourceFaviconPath
         ? yield* (
             isExternalOverride
               ? resolveCanonicalFile(sourceFaviconPath)
-              : resolveCanonicalWorkspaceFile({ workspaceRoot, relativePath: sourceFaviconPath })
+              : resolveCanonicalWorkspaceFile({
+                  workspaceRoot,
+                  relativePath: workspaceRelativePath!,
+                })
           ).pipe(
             Effect.mapError(
               (cause) =>

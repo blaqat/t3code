@@ -107,6 +107,35 @@ describe("DesktopEnvironment", () => {
     }),
   );
 
+  it.effect("brands packaged non-nightly builds as Litter", () =>
+    Effect.gen(function* () {
+      const environment = yield* makeEnvironment({
+        appVersion: "0.0.22",
+        isPackaged: true,
+      });
+
+      assert.equal(environment.isDevelopment, false);
+      assert.deepEqual(environment.branding, {
+        baseName: "T3 Code",
+        stageLabel: "Litter",
+        displayName: "T3 Code",
+      });
+      assert.equal(environment.displayName, "T3 Code");
+    }),
+  );
+
+  it.effect("keeps nightly version branding for packaged nightly builds", () =>
+    Effect.gen(function* () {
+      const environment = yield* makeEnvironment({
+        appVersion: "0.0.28-nightly.20260616.12",
+        isPackaged: true,
+      });
+
+      assert.equal(environment.branding.stageLabel, "Nightly");
+      assert.equal(environment.displayName, "T3 Code (Nightly)");
+    }),
+  );
+
   it.effect("uses the packaged Windows server sidecar as the backend root", () =>
     Effect.gen(function* () {
       const environment = yield* makeEnvironment({

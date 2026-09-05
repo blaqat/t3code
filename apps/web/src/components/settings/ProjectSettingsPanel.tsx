@@ -15,6 +15,7 @@ import {
 import {
   type EnvironmentId,
   type ModelSelection,
+  type ProjectIconMimeType,
   type ProjectIconOverride,
   type ProjectId,
   type ProjectScript,
@@ -74,6 +75,8 @@ import {
 } from "../../sidebarProjectGrouping";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { useProjects, useThreadShells } from "../../state/entities";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { assetEnvironment } from "../../state/assets";
 import { projectEnvironment } from "../../state/projects";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -115,6 +118,11 @@ import {
   ProjectFaviconPickerDialog,
 } from "./ProjectFaviconPickerDialog";
 import { projectGroupTitleNeedsUpdate } from "./ProjectSettingsPanel.logic";
+import {
+  fileToBase64,
+  prepareProjectIconFile,
+  PROJECT_ICON_ACCEPT_ATTRIBUTE,
+} from "./projectIconUpload";
 
 const ProjectIconPickerDialog = lazy(() =>
   import("./ProjectIconPickerDialog").then((module) => ({
@@ -711,6 +719,111 @@ function ProjectDetail({
     [updateAllMembers],
   );
 
+  // ----- uploaded project icon (managed `.t3/icon.*`) -----
+  const iconFileInputRef = useRef<HTMLInputElement>(null);
+  const setManagedIcon = useAtomCommand(projectEnvironment.setIcon, { reportFailure: false });
+  // A managed icon lives in each checkout's own `.t3/`, so a group-level edit
+  // has to fan out the same way the shared project fields do.
+  const writeManagedIcon = useCallback(
+    async (image: { mimeType: ProjectIconMimeType; dataBase64: string } | null) => {
+      for (const member of group.memberProjects) {
+        const result = mapAtomCommandResult(
+          await setManagedIcon({
+            environmentId: member.environmentId,
+            input: { cwd: member.workspaceRoot, image },
+          }),
+          () => undefined,
+        );
+        if (result._tag === "Failure") {
+          reportFailure(
+            image === null ? "Failed to remove project icon" : "Failed to set project icon",
+            result,
+          );
+          return false;
+        }
+        appAtomRegistry.refresh(
+          assetEnvironment.createUrl({
+            environmentId: member.environmentId,
+            input: { resource: { _tag: "project-favicon", cwd: member.workspaceRoot } },
+          }),
+        );
+      }
+      return true;
+    },
+    [group.memberProjects, reportFailure, setManagedIcon],
+  );
+
+  const uploadProjectIcon = useCallback(
+    async (file: File | undefined) => {
+      if (!file || savingFaviconRef.current) return;
+      savingFaviconRef.current = true;
+      setIsSavingFavicon(true);
+      try {
+        const prepared = await prepareProjectIconFile(file);
+        if (!prepared.ok) {
+          toastManager.add({
+            type: "warning",
+            title:
+              prepared.reason === "unsupported"
+                ? "Unsupported image type"
+                : prepared.reason === "unreadable"
+                  ? "Could not read image"
+                  : "Image is too large",
+            description:
+              prepared.reason === "unsupported"
+                ? "Use PNG, JPEG, GIF, APNG, WebP, or SVG."
+                : prepared.reason === "unreadable"
+                  ? "Try a different PNG, JPEG, GIF, WebP, or SVG."
+                  : "Even after resizing, this image could not fit the 2 MB icon limit.",
+          });
+          return;
+        }
+
+        const dataBase64 = await fileToBase64(prepared.file);
+        if (!(await writeManagedIcon({ mimeType: prepared.mimeType, dataBase64 }))) return;
+        // A saved favicon path or emoji/Lucide override outranks the managed
+        // icon, so clear them or the upload would never be visible.
+        if (faviconPath !== null || projectIcon !== null) {
+          await updateAllMembers(
+            { faviconPath: null, projectIcon: null },
+            "Failed to update project icon",
+          );
+        }
+        toastManager.add({
+          type: "success",
+          title: "Project icon updated",
+          ...(prepared.recompressed ? { description: "Image was resized to fit." } : {}),
+        });
+      } catch (error) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: "Failed to read image",
+            description: error instanceof Error ? error.message : "An error occurred.",
+          }),
+        );
+      } finally {
+        savingFaviconRef.current = false;
+        setIsSavingFavicon(false);
+      }
+    },
+    [faviconPath, projectIcon, updateAllMembers, writeManagedIcon],
+  );
+
+  const removeUploadedProjectIcon = useCallback(async () => {
+    if (savingFaviconRef.current) return;
+    savingFaviconRef.current = true;
+    setIsSavingFavicon(true);
+    try {
+      if (await writeManagedIcon(null)) {
+        toastManager.add({ type: "success", title: "Project icon removed" });
+      }
+    } finally {
+      savingFaviconRef.current = false;
+      setIsSavingFavicon(false);
+    }
+  }, [writeManagedIcon]);
+
   // ----- checkout selection and scripts -----
   const hasMultipleCheckouts = group.memberProjects.length > 1;
   const [selectedCheckoutKey, setSelectedCheckoutKey] = useState<string | null>(null);
@@ -966,8 +1079,13 @@ function ProjectDetail({
               ) : null
             }
             control={
-              <div className="flex items-center gap-2">
-                <ProjectFavicon project={representative} className="size-6" />
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <ProjectFavicon
+                  project={representative}
+                  className="size-6"
+                  // The settings preview shows the live asset, GIFs included.
+                  animated
+                />
                 <Button
                   size="sm"
                   variant="outline"
@@ -988,6 +1106,45 @@ function ProjectDetail({
                 >
                   Choose file
                 </Button>
+                <input
+                  ref={iconFileInputRef}
+                  type="file"
+                  accept={PROJECT_ICON_ACCEPT_ATTRIBUTE}
+                  className="hidden"
+                  disabled={isSavingFavicon}
+                  onChange={(event) => {
+                    const nextFile = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    void uploadProjectIcon(nextFile);
+                  }}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  aria-label="Upload a project icon image"
+                  disabled={isSavingFavicon}
+                  onClick={() => iconFileInputRef.current?.click()}
+                >
+                  Upload
+                </Button>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        type="button"
+                        aria-label="Remove the uploaded project icon"
+                        disabled={isSavingFavicon}
+                        onClick={() => void removeUploadedProjectIcon()}
+                      >
+                        <Trash2Icon className="size-3.5" />
+                      </Button>
+                    }
+                  />
+                  <TooltipPopup>Remove uploaded icon</TooltipPopup>
+                </Tooltip>
               </div>
             }
           />
