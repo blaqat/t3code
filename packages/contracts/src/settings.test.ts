@@ -848,6 +848,19 @@ describe("ClientSettings UI sounds", () => {
   });
 });
 
+describe("ClientSettings forkUpdateUpstreamBranch", () => {
+  it("defaults to main", () => {
+    expect(decodeClientSettings({}).forkUpdateUpstreamBranch).toBe("main");
+  });
+
+  it("trims a branch patch", () => {
+    expect(
+      decodeClientSettingsPatch({ forkUpdateUpstreamBranch: "  feature/foo  " })
+        .forkUpdateUpstreamBranch,
+    ).toBe("feature/foo");
+  });
+});
+
 describe("ClientSettings keepAwake", () => {
   it("defaults to off", () => {
     expect(decodeClientSettings({}).keepAwake).toBe(false);

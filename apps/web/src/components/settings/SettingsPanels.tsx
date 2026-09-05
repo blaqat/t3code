@@ -161,6 +161,7 @@ import {
 } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import { ProjectFavicon } from "../ProjectFavicon";
+import { ForkUpdateSettingsSection } from "./ForkUpdateSettings";
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
@@ -585,6 +586,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ...(isElectron && settings.keepAwake !== DEFAULT_UNIFIED_SETTINGS.keepAwake
         ? [isMacPlatform(navigator.platform) ? "Keep Mac awake" : "Prevent system sleep"]
         : []),
+      ...(settings.forkUpdateUpstreamBranch !== DEFAULT_UNIFIED_SETTINGS.forkUpdateUpstreamBranch
+        ? ["Upstream branch"]
+        : []),
       ...(isTextGenerationModelDirty ? ["Text generation model"] : []),
       ...getChangedBrowserSettingLabels(settings),
       ...(settings.enableAgentBrowserAccess !== DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess
@@ -604,6 +608,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.enableAgentBrowserAccess,
       settings.confirmQuit,
       settings.keepAwake,
+      settings.forkUpdateUpstreamBranch,
       settings.confirmThreadArchive,
       settings.confirmThreadDelete,
       settings.confirmThreadUnpin,
@@ -738,6 +743,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
       keepAwake: DEFAULT_UNIFIED_SETTINGS.keepAwake,
+      forkUpdateUpstreamBranch: DEFAULT_UNIFIED_SETTINGS.forkUpdateUpstreamBranch,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
       fontFamilyComposer: DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer,
@@ -2894,6 +2900,8 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      <ForkUpdateSettingsSection />
 
       <SettingsSection id="about" title="About">
         {isElectron || HOSTED_APP_CHANNEL ? (

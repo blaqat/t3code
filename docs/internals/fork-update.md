@@ -39,6 +39,15 @@ refuses to start while any blocking entry remains.
 Session state is persisted after every transition so a restart resumes
 from `nextForkUpdateAction`.
 
+## Settings
+
+General settings persist `forkUpdateUpstreamBranch` and expose:
+
+- **Check for updates** — `forkUpdate.checkManifest` with `fetch: true`
+- **Start update** — `forkUpdate.start` when the inventory is replayable and behind
+- **Rebuild** — desktop `appRebuild` against the running checkout (also in the
+  settings header)
+
 ## Rebuild threads
 
 Typed `tags` on the thread, not `localStorage` or regex, decide whether a

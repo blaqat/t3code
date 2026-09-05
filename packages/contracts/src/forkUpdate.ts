@@ -21,9 +21,7 @@ export const FORK_FEATURE_MANIFEST_PATH = "fork-features.json";
 export const ForkFeatureId = TrimmedNonEmptyString.pipe(Schema.brand("ForkFeatureId"));
 export type ForkFeatureId = typeof ForkFeatureId.Type;
 
-export const ForkUpdateSessionId = TrimmedNonEmptyString.pipe(
-  Schema.brand("ForkUpdateSessionId"),
-);
+export const ForkUpdateSessionId = TrimmedNonEmptyString.pipe(Schema.brand("ForkUpdateSessionId"));
 export type ForkUpdateSessionId = typeof ForkUpdateSessionId.Type;
 
 /** Full 40-character object name; short shas are ambiguous across rewrites. */
@@ -410,6 +408,13 @@ export type ForkUpdateCancelInput = typeof ForkUpdateCancelInput.Type;
 
 export const ForkUpdateCheckManifestInput = Schema.Struct({
   projectId: ProjectId,
+  /** Overrides the manifest's upstream when the user retargets a branch. */
+  upstreamBranch: Schema.optional(TrimmedNonEmptyString),
+  /**
+   * Fetch the remote-tracking ref before inventorying. Off by default so a
+   * status read stays local; Settings "Check for updates" turns it on.
+   */
+  fetch: Schema.optional(Schema.Boolean),
 });
 export type ForkUpdateCheckManifestInput = typeof ForkUpdateCheckManifestInput.Type;
 

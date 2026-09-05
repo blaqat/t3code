@@ -66,9 +66,11 @@ const SCRATCH_BRANCH_PREFIX = "t3/fork-update";
 const FINALIZE_BACKUP_BRANCH_PREFIX = "t3/fork-update-backup";
 
 export interface ForkUpdateServiceShape {
-  /** Manifest-vs-git check with no network and no mutation. */
+  /** Manifest-vs-git check. Local by default; `fetch: true` refreshes upstream first. */
   readonly checkManifest: (input: {
     readonly projectId: ProjectId;
+    readonly upstreamBranch?: string | undefined;
+    readonly fetch?: boolean | undefined;
   }) => Effect.Effect<ForkUpdateInventory, ForkUpdateError>;
   readonly start: (input: {
     readonly projectId: ProjectId;
@@ -666,11 +668,32 @@ export const layer: Layer.Layer<
             .pipe(Effect.orElseSucceed(() => undefined));
 
     return ForkUpdateService.of({
-      checkManifest: ({ projectId }) =>
-        repoRootFor(projectId).pipe(
-          Effect.flatMap((repoRoot) => inventoryFor({ repoRoot })),
-          Effect.map(({ inventory }) => inventory),
-        ),
+      checkManifest: ({ projectId, upstreamBranch, fetch: shouldFetch }) =>
+        Effect.gen(function* () {
+          const repoRoot = yield* repoRootFor(projectId);
+          if (shouldFetch === true) {
+            const manifest = yield* manifests.load({ repoRoot });
+            const branch = upstreamBranch ?? manifest.upstream.branch;
+            const fetched = yield* Effect.result(
+              git.fetch({
+                cwd: repoRoot,
+                remote: manifest.upstream.remote,
+                branch,
+              }),
+            );
+            if (fetched._tag === "Failure") {
+              return yield* forkUpdateError(
+                "fetch_failed",
+                `Could not fetch ${manifest.upstream.remote}/${branch}.`,
+                "Check your network and that the upstream remote is configured, then check again.",
+              );
+            }
+          }
+          return yield* inventoryFor({
+            repoRoot,
+            ...(upstreamBranch === undefined ? {} : { upstreamBranch }),
+          }).pipe(Effect.map(({ inventory }) => inventory));
+        }),
 
       start: ({ projectId, upstreamBranch }) =>
         Effect.gen(function* () {

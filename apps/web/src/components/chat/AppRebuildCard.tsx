@@ -32,7 +32,7 @@ export function resolveAppRebuildCardAction(
   }
 }
 
-function isAppRebuildBusy(state: AppRebuildArtifactState | null): boolean {
+export function isAppRebuildBusy(state: AppRebuildArtifactState | null): boolean {
   return state?.status === "building" || state?.status === "installing";
 }
 

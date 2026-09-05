@@ -137,6 +137,17 @@ describe("searchSettings", () => {
       to: "/settings/general",
       desktopOnly: true,
     });
+    expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "fork-update-upstream")).toMatchObject({
+      id: "fork-update-upstream",
+      title: "Upstream branch",
+      to: "/settings/general",
+    });
+    expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "rebuild-app")).toMatchObject({
+      id: "rebuild-app",
+      title: "Rebuild app",
+      to: "/settings/general",
+      desktopOnly: true,
+    });
     expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "ui-sounds")).toMatchObject({
       id: "ui-sounds",
       title: "UI sounds",

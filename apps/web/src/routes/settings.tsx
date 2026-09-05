@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 
+import { RebuildDesktopButton } from "../components/settings/ForkUpdateSettings";
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
 import { SettingsBreadcrumb } from "../components/settings/SettingsBreadcrumb";
 import { Button } from "../components/ui/button";
@@ -76,6 +77,7 @@ function SettingsContentLayout() {
             <SettingsBreadcrumb pathname={location.pathname} />
             {showRestoreDefaults ? (
               <div className="ms-auto flex items-center gap-2">
+                {isElectron ? <RebuildDesktopButton /> : null}
                 <RestoreDefaultsButton onRestored={handleRestored} />
               </div>
             ) : null}
