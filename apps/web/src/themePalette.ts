@@ -181,11 +181,27 @@ export function parseThemeSidebarArtwork(
 
 export const DEFAULT_SIDEBAR_ARTWORK: ThemeSidebarArtwork = { version: "off" };
 
-/** Native hues of the shipped nightly/dev SVGs, used to compute hue-rotate. */
-export const SIDEBAR_ARTWORK_NATIVE_HUE = {
-  nightly: 278,
-  dev: 260,
+/** Mid-tone of the shipped nightly/dev SVGs, used to retint toward a target color. */
+export const SIDEBAR_ARTWORK_NATIVE_COLOR = {
+  nightly: { L: 0.227147, C: 0.086086, h: 278 },
+  dev: { L: 0.616111, C: 0.195824, h: 260 },
 } as const;
+
+export type SidebarArtworkColorFilter = Readonly<{
+  hueRotateDeg: number;
+  saturate: number;
+  brightness: number;
+}>;
+
+export const IDENTITY_SIDEBAR_ARTWORK_FILTER: SidebarArtworkColorFilter = {
+  hueRotateDeg: 0,
+  saturate: 1,
+  brightness: 1,
+};
+
+function clampSidebarArtworkFilter(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
 
 export function resolveThemeSidebarArtwork(
   artwork: boolean | ThemeSidebarArtwork | undefined,
@@ -229,14 +245,34 @@ export function themeColorHue(value: string): number | null {
   return ((parsed.color.h % 360) + 360) % 360;
 }
 
+/**
+ * Maps a target CSS color onto the shipped artwork by shifting hue and
+ * scaling saturation and brightness. Gray targets keep the native hue and
+ * drop saturation so pale, deep, and muted colors stay reachable.
+ */
+export function sidebarArtworkColorFilter(
+  variant: "nightly" | "dev",
+  color: string | undefined,
+): SidebarArtworkColorFilter {
+  if (!color) return IDENTITY_SIDEBAR_ARTWORK_FILTER;
+  const parsed = parseThemeColor(color);
+  if (!parsed) return IDENTITY_SIDEBAR_ARTWORK_FILTER;
+
+  const native = SIDEBAR_ARTWORK_NATIVE_COLOR[variant];
+  const target = parsed.color;
+  const hueRotateDeg = target.C < 0.0000005 ? 0 : target.h - native.h;
+  const saturate = native.C < 0.0000005 ? 1 : clampSidebarArtworkFilter(target.C / native.C, 0, 4);
+  const brightness =
+    native.L < 0.0000005 ? 1 : clampSidebarArtworkFilter(target.L / native.L, 0.35, 2.4);
+
+  return { hueRotateDeg, saturate, brightness };
+}
+
 export function sidebarArtworkHueRotateDeg(
   variant: "nightly" | "dev",
   hueColor: string | undefined,
 ): number {
-  if (!hueColor) return 0;
-  const targetHue = themeColorHue(hueColor);
-  if (targetHue === null) return 0;
-  return targetHue - SIDEBAR_ARTWORK_NATIVE_HUE[variant];
+  return sidebarArtworkColorFilter(variant, hueColor).hueRotateDeg;
 }
 
 /**

@@ -35,7 +35,10 @@ describe("SidebarStageBackdrop", () => {
         themeArtwork: true,
         accent: "oklch(0.6 0.2 260)",
       }),
-    ).toEqual({ variant: "nightly", hueRotateDeg: 0 });
+    ).toEqual({
+      variant: "nightly",
+      colorFilter: { hueRotateDeg: 0, saturate: 1, brightness: 1 },
+    });
     expect(
       resolveSidebarArtworkPresentation({
         stageLabel: "Dev",
@@ -103,9 +106,16 @@ describe("SidebarStageBackdrop", () => {
     expect(devMarkup).not.toMatch(/#[0-9a-f]{3,8}/i);
   });
 
-  it("applies a hue-rotate filter when the theme shifts artwork color", () => {
-    const markup = renderToStaticMarkup(<StageBackdropArt hueRotateDeg={42} variant="dev" />);
+  it("applies hue, saturation, and brightness when the theme retints artwork", () => {
+    const markup = renderToStaticMarkup(
+      <StageBackdropArt
+        colorFilter={{ hueRotateDeg: 42, saturate: 1.5, brightness: 0.8 }}
+        variant="dev"
+      />,
+    );
     expect(markup).toContain("hue-rotate(42deg)");
+    expect(markup).toContain("saturate(1.5)");
+    expect(markup).toContain("brightness(0.8)");
   });
 
   it.each([

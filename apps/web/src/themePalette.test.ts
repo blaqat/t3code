@@ -26,6 +26,7 @@ import {
   resolveThemeAppearance,
   resolveThemeSidebarArtwork,
   serializeThemeFile,
+  sidebarArtworkColorFilter,
   sidebarArtworkHueRotateDeg,
   subscribeToThemePreview,
   subscribeToCustomThemes,
@@ -383,6 +384,11 @@ describe("theme files", () => {
       ),
     ).toBeUndefined();
     expect(sidebarArtworkHueRotateDeg("dev", theme.colors.accent)).not.toBe(0);
+    const paleFilter = sidebarArtworkColorFilter("dev", "oklch(0.92 0.02 20)");
+    const deepFilter = sidebarArtworkColorFilter("dev", "oklch(0.32 0.18 20)");
+    expect(paleFilter.saturate).toBeLessThan(deepFilter.saturate);
+    expect(paleFilter.brightness).toBeGreaterThan(deepFilter.brightness);
+    expect(sidebarArtworkColorFilter("dev", "oklch(0.7 0 0)").saturate).toBe(0);
   });
 
   it("previews opted-in sidebar artwork on a live custom-theme draft", () => {

@@ -14,7 +14,10 @@ vi.mock("../SidebarStageBackdrop", () => ({
   StageBackdropButtonArt: ({ variant }: { variant: string }) => `stage-${variant}`,
   useSidebarArtworkPresentation: (enabled = true) =>
     enabled && stageArtworkState.variant
-      ? { variant: stageArtworkState.variant, hueRotateDeg: 0 }
+      ? {
+          variant: stageArtworkState.variant,
+          colorFilter: { hueRotateDeg: 0, saturate: 1, brightness: 1 },
+        }
       : null,
 }));
 

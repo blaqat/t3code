@@ -10,8 +10,10 @@ import {
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
   resolveThemeHalf,
-  sidebarArtworkHueRotateDeg,
+  IDENTITY_SIDEBAR_ARTWORK_FILTER,
+  sidebarArtworkColorFilter,
   subscribeToThemePreview,
+  type SidebarArtworkColorFilter,
   type ThemeSidebarArtwork,
 } from "../themePalette";
 
@@ -71,7 +73,7 @@ export function useSidebarStageBackdropVariant(enabled = true): SidebarStageBack
 
 export type SidebarArtworkPresentation = Readonly<{
   variant: SidebarStageBackdropVariant;
-  hueRotateDeg: number;
+  colorFilter: SidebarArtworkColorFilter;
 }>;
 
 export function resolveSidebarArtworkPresentation(input: {
@@ -86,7 +88,7 @@ export function resolveSidebarArtworkPresentation(input: {
   if (preview && (preview.version === "nightly" || preview.version === "dev")) {
     return {
       variant: preview.version,
-      hueRotateDeg: sidebarArtworkHueRotateDeg(preview.version, preview.hue ?? input.accent),
+      colorFilter: sidebarArtworkColorFilter(preview.version, preview.hue ?? input.accent),
     };
   }
 
@@ -95,7 +97,7 @@ export function resolveSidebarArtworkPresentation(input: {
     if (themeArtwork.version !== "nightly" && themeArtwork.version !== "dev") return null;
     return {
       variant: themeArtwork.version,
-      hueRotateDeg: sidebarArtworkHueRotateDeg(
+      colorFilter: sidebarArtworkColorFilter(
         themeArtwork.version,
         themeArtwork.hue ?? input.accent,
       ),
@@ -104,7 +106,7 @@ export function resolveSidebarArtworkPresentation(input: {
 
   const variant = resolveSidebarStageBackdropVariant(input.stageLabel, input.identificationEnabled);
   if (!variant || themeArtwork !== true) return null;
-  return { variant, hueRotateDeg: 0 };
+  return { variant, colorFilter: IDENTITY_SIDEBAR_ARTWORK_FILTER };
 }
 
 export function useSidebarArtworkPresentation(
@@ -135,47 +137,62 @@ export function useSidebarArtworkPresentation(
 /** Stage-channel header art; palettes mirror the per-channel app icons in `assets/`. */
 export function SidebarStageBackdrop({
   variant,
-  hueRotateDeg = 0,
+  colorFilter = IDENTITY_SIDEBAR_ARTWORK_FILTER,
 }: {
   variant: SidebarStageBackdropVariant;
-  hueRotateDeg?: number;
+  colorFilter?: SidebarArtworkColorFilter;
 }) {
   return (
     <div
       aria-hidden
       className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden"
     >
-      <StageBackdropArt hueRotateDeg={hueRotateDeg} variant={variant} />
+      <StageBackdropArt colorFilter={colorFilter} variant={variant} />
     </div>
   );
 }
 
 export function StageBackdropArt({
   variant,
-  hueRotateDeg = 0,
+  colorFilter = IDENTITY_SIDEBAR_ARTWORK_FILTER,
 }: {
   variant: SidebarStageBackdropVariant;
-  hueRotateDeg?: number;
+  colorFilter?: SidebarArtworkColorFilter;
 }) {
-  if (variant === "litter") return <LitterBlueprintArt hueRotateDeg={hueRotateDeg} />;
-  if (variant === "nightly") return <NightlySkyArt hueRotateDeg={hueRotateDeg} />;
-  return <DevBlueprintArt hueRotateDeg={hueRotateDeg} />;
+  if (variant === "litter") return <LitterBlueprintArt colorFilter={colorFilter} />;
+  if (variant === "nightly") return <NightlySkyArt colorFilter={colorFilter} />;
+  return <DevBlueprintArt colorFilter={colorFilter} />;
 }
 
 export function StageBackdropButtonArt({
   variant,
-  hueRotateDeg = 0,
+  colorFilter = IDENTITY_SIDEBAR_ARTWORK_FILTER,
 }: {
   variant: SidebarStageBackdropVariant;
-  hueRotateDeg?: number;
+  colorFilter?: SidebarArtworkColorFilter;
 }) {
-  if (variant === "litter") return <LitterBlueprintArt compact hueRotateDeg={hueRotateDeg} />;
-  if (variant === "nightly") return <NightlySkyArt compact hueRotateDeg={hueRotateDeg} />;
-  return <DevBlueprintArt compact hueRotateDeg={hueRotateDeg} />;
+  if (variant === "litter") return <LitterBlueprintArt compact colorFilter={colorFilter} />;
+  if (variant === "nightly") return <NightlySkyArt compact colorFilter={colorFilter} />;
+  return <DevBlueprintArt compact colorFilter={colorFilter} />;
 }
 
-function stageArtFilterStyle(hueRotateDeg: number): { filter: string } | undefined {
-  return hueRotateDeg === 0 ? undefined : { filter: `hue-rotate(${hueRotateDeg}deg)` };
+function formatFilterNumber(value: number): string {
+  return String(Number.parseFloat(value.toFixed(3)));
+}
+
+function stageArtFilterStyle(
+  colorFilter: SidebarArtworkColorFilter,
+): { filter: string } | undefined {
+  if (
+    colorFilter.hueRotateDeg === 0 &&
+    colorFilter.saturate === 1 &&
+    colorFilter.brightness === 1
+  ) {
+    return undefined;
+  }
+  return {
+    filter: `hue-rotate(${formatFilterNumber(colorFilter.hueRotateDeg)}deg) saturate(${formatFilterNumber(colorFilter.saturate)}) brightness(${formatFilterNumber(colorFilter.brightness)})`,
+  };
 }
 
 const NIGHTLY_STARS: ReadonlyArray<{
@@ -211,10 +228,10 @@ const NIGHTLY_SPARKLES: ReadonlyArray<{ x: number; y: number }> = [
 
 function NightlySkyArt({
   compact = false,
-  hueRotateDeg = 0,
+  colorFilter = IDENTITY_SIDEBAR_ARTWORK_FILTER,
 }: {
   compact?: boolean;
-  hueRotateDeg?: number;
+  colorFilter?: SidebarArtworkColorFilter;
 }) {
   const idPrefix = useId().replaceAll(":", "");
   const skyId = `${idPrefix}-stage-night-sky`;
@@ -229,7 +246,7 @@ function NightlySkyArt({
       className="stage-art stage-nightly h-full w-full"
       fill="none"
       preserveAspectRatio="xMinYMin slice"
-      style={stageArtFilterStyle(hueRotateDeg)}
+      style={stageArtFilterStyle(colorFilter)}
       viewBox={compact ? "96 0 8192 96" : STAGE_BACKDROP_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >
@@ -329,10 +346,10 @@ function NightlySkyArt({
 
 function DevBlueprintArt({
   compact = false,
-  hueRotateDeg = 0,
+  colorFilter = IDENTITY_SIDEBAR_ARTWORK_FILTER,
 }: {
   compact?: boolean;
-  hueRotateDeg?: number;
+  colorFilter?: SidebarArtworkColorFilter;
 }) {
   const idPrefix = useId().replaceAll(":", "");
   const paperId = `${idPrefix}-stage-bp-paper`;
@@ -350,7 +367,7 @@ function DevBlueprintArt({
       className="stage-art stage-blueprint h-full w-full"
       fill="none"
       preserveAspectRatio="xMinYMin slice"
-      style={stageArtFilterStyle(hueRotateDeg)}
+      style={stageArtFilterStyle(colorFilter)}
       viewBox={compact ? "64 0 8192 96" : STAGE_BACKDROP_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >
@@ -516,10 +533,10 @@ function DevBlueprintArt({
 
 function LitterBlueprintArt({
   compact = false,
-  hueRotateDeg = 0,
+  colorFilter = IDENTITY_SIDEBAR_ARTWORK_FILTER,
 }: {
   compact?: boolean;
-  hueRotateDeg?: number;
+  colorFilter?: SidebarArtworkColorFilter;
 }) {
   const idPrefix = useId().replaceAll(":", "");
   const id = (suffix: string) => `${idPrefix}-stage-litter-bp-${suffix}`;
@@ -529,7 +546,7 @@ function LitterBlueprintArt({
       className="stage-art stage-blueprint-litter h-full w-full"
       fill="none"
       preserveAspectRatio="xMinYMin slice"
-      style={stageArtFilterStyle(hueRotateDeg)}
+      style={stageArtFilterStyle(colorFilter)}
       viewBox={compact ? "64 0 8192 96" : STAGE_BACKDROP_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >

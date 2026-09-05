@@ -1056,17 +1056,17 @@ export function ThemeEditorPanel({
         {artworkEnabled ? (
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3">
             <div>
-              <span className="text-sm font-medium">Art hue</span>
+              <span className="text-sm font-medium">Art color</span>
               <p className="text-xs text-muted-foreground">Defaults to accent</p>
             </div>
             <div className="flex min-w-0 items-center justify-end gap-2">
               <ThemeColorPicker
-                label="Art hue"
+                label="Art color"
                 onChange={(value) => setSidebarArtworkHue(value)}
                 value={isThemeColor(hueValue) ? hueValue : "#000000"}
               />
               <Input
-                aria-label="Art hue hex value"
+                aria-label="Art color hex value"
                 className="w-28 shrink-0 rounded-md border-0 bg-black/10 font-mono text-xs text-foreground shadow-none focus-within:bg-black/15 focus-within:ring-0 dark:bg-black/20 dark:focus-within:bg-black/25 [&_[data-slot=input]]:text-right"
                 nativeInput
                 onChange={(event) => setSidebarArtworkHue(event.currentTarget.value)}

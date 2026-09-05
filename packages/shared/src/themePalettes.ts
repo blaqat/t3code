@@ -114,11 +114,12 @@ export type SidebarArtworkVersion = (typeof SIDEBAR_ARTWORK_VERSIONS)[number];
 
 /**
  * Custom-theme artwork. Built-ins still use `sidebarArtwork: true` to follow
- * the current app stage. Missing settings default to off, with hue falling
- * back to the theme accent.
+ * the current app stage. Missing settings default to off, with `hue` (a full
+ * CSS color) falling back to the theme accent and retinting the art.
  */
 export type ThemeSidebarArtwork = Readonly<{
   version: SidebarArtworkVersion;
+  /** Full CSS color used to retint the artwork; defaults to the theme accent. */
   hue?: string;
 }>;
 

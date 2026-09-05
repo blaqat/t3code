@@ -56,7 +56,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       )}
     >
       {backdrop ? (
-        <SidebarStageBackdrop hueRotateDeg={backdrop.hueRotateDeg} variant={backdrop.variant} />
+        <SidebarStageBackdrop colorFilter={backdrop.colorFilter} variant={backdrop.variant} />
       ) : null}
       <SidebarTrigger
         className={cn(

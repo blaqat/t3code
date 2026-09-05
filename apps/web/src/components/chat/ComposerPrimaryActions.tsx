@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
+import { IDENTITY_SIDEBAR_ARTWORK_FILTER } from "~/themePalette";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, useSidebarArtworkPresentation } from "../SidebarStageBackdrop";
 import { Button } from "../ui/button";
@@ -284,7 +285,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       {stageBackdropVariant ? (
         <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
           <StageBackdropButtonArt
-            hueRotateDeg={stageBackdrop?.hueRotateDeg ?? 0}
+            colorFilter={stageBackdrop?.colorFilter ?? IDENTITY_SIDEBAR_ARTWORK_FILTER}
             variant={stageBackdropVariant}
           />
         </span>
