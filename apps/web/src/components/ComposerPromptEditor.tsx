@@ -82,6 +82,7 @@ import {
   SKILL_CHIP_ICON_SVG,
 } from "./composerInlineChip";
 import { FILE_TAG_CHIP_CLASS_NAME, FileTagChipContent } from "./chat/FileTagChip";
+import { ComposerMessageReferenceChip } from "./chat/ComposerMessageReferenceChip";
 import { ComposerPendingTerminalContextChip } from "./chat/ComposerPendingTerminalContexts";
 import { getTimelinePageScrollKey } from "./chat/pageScrollController";
 import { formatProviderSkillDisplayName } from "@t3tools/client-runtime/providerSkills";
@@ -139,6 +140,15 @@ type SerializedComposerTerminalContextNode = Spread<
   {
     context: TerminalContextDraft;
     type: "composer-terminal-context";
+    version: 1;
+  },
+  SerializedLexicalNode
+>;
+
+type SerializedComposerMessageReferenceNode = Spread<
+  {
+    sourceUrl: string;
+    type: "composer-message-reference";
     version: 1;
   },
   SerializedLexicalNode
@@ -445,18 +455,80 @@ function $createComposerTerminalContextNode(
   return $applyNodeReplacement(new ComposerTerminalContextNode(context));
 }
 
+class ComposerMessageReferenceNode extends DecoratorNode<React.ReactElement> {
+  __sourceUrl: string;
+
+  static override getType(): string {
+    return "composer-message-reference";
+  }
+
+  static override clone(node: ComposerMessageReferenceNode): ComposerMessageReferenceNode {
+    return new ComposerMessageReferenceNode(node.__sourceUrl, node.__key);
+  }
+
+  static override importJSON(
+    serializedNode: SerializedComposerMessageReferenceNode,
+  ): ComposerMessageReferenceNode {
+    return $createComposerMessageReferenceNode(serializedNode.sourceUrl).updateFromJSON(
+      serializedNode,
+    );
+  }
+
+  constructor(sourceUrl: string, key?: NodeKey) {
+    super(key);
+    this.__sourceUrl = sourceUrl;
+  }
+
+  override exportJSON(): SerializedComposerMessageReferenceNode {
+    return {
+      ...super.exportJSON(),
+      sourceUrl: this.__sourceUrl,
+      type: "composer-message-reference",
+      version: 1,
+    };
+  }
+
+  override createDOM(): HTMLElement {
+    const dom = document.createElement("span");
+    dom.className = COMPOSER_INLINE_CHIP_DECORATOR_CLASS_NAME;
+    return dom;
+  }
+
+  override updateDOM(): false {
+    return false;
+  }
+
+  override getTextContent(): string {
+    return this.__sourceUrl;
+  }
+
+  override isInline(): true {
+    return true;
+  }
+
+  override decorate(): React.ReactElement {
+    return <ComposerMessageReferenceChip sourceUrl={this.__sourceUrl} nodeKey={this.__key} />;
+  }
+}
+
+function $createComposerMessageReferenceNode(sourceUrl: string): ComposerMessageReferenceNode {
+  return $applyNodeReplacement(new ComposerMessageReferenceNode(sourceUrl));
+}
+
 type ComposerInlineTokenNode =
   | ComposerMentionNode
   | ComposerSkillNode
   | ComposerCitationNode
-  | ComposerTerminalContextNode;
+  | ComposerTerminalContextNode
+  | ComposerMessageReferenceNode;
 
 function isComposerInlineTokenNode(candidate: unknown): candidate is ComposerInlineTokenNode {
   return (
     candidate instanceof ComposerMentionNode ||
     candidate instanceof ComposerSkillNode ||
     candidate instanceof ComposerCitationNode ||
-    candidate instanceof ComposerTerminalContextNode
+    candidate instanceof ComposerTerminalContextNode ||
+    candidate instanceof ComposerMessageReferenceNode
   );
 }
 
@@ -875,6 +947,10 @@ function $setComposerEditorPrompt(
       if (segment.context) {
         paragraph.append($createComposerTerminalContextNode(segment.context));
       }
+      continue;
+    }
+    if (segment.type === "message-reference") {
+      paragraph.append($createComposerMessageReferenceNode(segment.sourceUrl));
       continue;
     }
     $appendTextWithLineBreaks(paragraph, segment.text);
@@ -1354,6 +1430,7 @@ function ComposerInlineTokenPastePlugin() {
       registerComposerInlineTokenPaste(editor, {
         createMentionNode: $createComposerMentionNode,
         createCitationNode: $createComposerCitationNode,
+        createMessageReferenceNode: $createComposerMessageReferenceNode,
         getExpandedAbsoluteOffsetForPoint,
       }),
     [editor],
@@ -2092,6 +2169,7 @@ export function ComposerPromptEditor({
         ComposerSkillNode,
         ComposerCitationNode,
         ComposerTerminalContextNode,
+        ComposerMessageReferenceNode,
       ],
       editorState: () => {
         $setComposerEditorPrompt(

@@ -4,27 +4,35 @@ import {
   type AssistantCitation,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { QuoteIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LinkIcon, QuoteIcon } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import {
   captureAssistantTextSelection,
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
+import { buildMessageLink } from "~/lib/messageLink";
 import {
   observeSelectionActions,
   resolveSelectionActionPosition,
   type SelectionActionPoint,
 } from "~/lib/selectionActions";
+import {
+  ANCHORED_COPY_TOAST_TIMEOUT_MS,
+  showAnchoredCopyErrorToast,
+} from "../ui/anchoredCopyToast";
 import { Button } from "../ui/button";
 
 export function AssistantSelectionToolbar({
   viewport,
   threadRef,
+  messageLinkOrigin,
   onCite,
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
+  messageLinkOrigin: string;
   onCite: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
 }) {
   const [selection, setSelection] = useState<{
@@ -32,8 +40,22 @@ export function AssistantSelectionToolbar({
     position: SelectionActionPoint;
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
-  const toolbarRef = useRef<HTMLButtonElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const copyButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
+  const dismiss = useCallback(() => {
+    actionsRef.current?.cancel();
+    setSelection(null);
+  }, []);
+  const { copyToClipboard } = useCopyToClipboard<void>({
+    target: "assistant message link",
+    timeout: ANCHORED_COPY_TOAST_TIMEOUT_MS,
+    onCopy: () => {
+      window.getSelection()?.removeAllRanges();
+      dismiss();
+    },
+    onError: (error) => showAnchoredCopyErrorToast(copyButtonRef, error),
+  });
 
   useLayoutEffect(() => {
     const toolbar = toolbarRef.current;
@@ -99,10 +121,11 @@ export function AssistantSelectionToolbar({
       ) {
         return;
       }
-      if (toolbar.disabled) return;
+      const firstAction = toolbar.querySelector<HTMLButtonElement>("button:not(:disabled)");
+      if (!firstAction) return;
       event.preventDefault();
       event.stopPropagation();
-      toolbar.focus({ preventScroll: true });
+      firstAction.focus({ preventScroll: true });
     };
     document.addEventListener("keydown", focusActions, true);
     document.addEventListener("selectionchange", actions.selectionChanged);
@@ -116,10 +139,16 @@ export function AssistantSelectionToolbar({
 
   if (!selection) return null;
   const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
-  const dismiss = () => {
-    actionsRef.current?.cancel();
-    setSelection(null);
-  };
+  const messageLink =
+    messageLinkOrigin === ""
+      ? null
+      : buildMessageLink(
+          {
+            ...threadRef,
+            messageId: selection.citation.messageId,
+          },
+          messageLinkOrigin,
+        );
   const cite = () => {
     if (tooLong || !onCite(selection.citation, selection.sourceAnchor)) return false;
     window.getSelection()?.removeAllRanges();
@@ -127,17 +156,13 @@ export function AssistantSelectionToolbar({
     return true;
   };
   return createPortal(
-    <Button
+    <div
       ref={toolbarRef}
-      type="button"
-      size="xs"
-      variant="glass"
-      disabled={tooLong}
-      aria-label={tooLong ? "Selection is too long to cite" : "Cite selection in composer"}
-      className="fixed z-50 max-w-[calc(100vw-1rem)] rounded-full px-2.5"
+      role="toolbar"
+      aria-label="Assistant selection actions"
+      className="fixed z-50 flex max-w-[calc(100vw-1rem)] items-center gap-1"
       style={{ left: selection.position.x, top: selection.position.y }}
       onPointerDown={(event) => event.preventDefault()}
-      onClick={cite}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Escape" && !event.nativeEvent.isComposing) {
@@ -146,9 +171,33 @@ export function AssistantSelectionToolbar({
         }
       }}
     >
-      <QuoteIcon aria-hidden="true" className="size-3.5" />
-      {tooLong ? "Shorten selection" : "Cite"}
-    </Button>,
+      <Button
+        type="button"
+        size="xs"
+        variant="glass"
+        disabled={tooLong}
+        aria-label={tooLong ? "Selection is too long to cite" : "Cite selection in composer"}
+        className="rounded-full px-2.5"
+        onClick={cite}
+      >
+        <QuoteIcon aria-hidden="true" className="size-3.5" />
+        {tooLong ? "Shorten selection" : "Cite"}
+      </Button>
+      {messageLink ? (
+        <Button
+          ref={copyButtonRef}
+          type="button"
+          size="xs"
+          variant="glass"
+          aria-label="Copy link to assistant message"
+          className="rounded-full px-2.5"
+          onClick={() => copyToClipboard(messageLink, undefined)}
+        >
+          <LinkIcon aria-hidden="true" className="size-3.5" />
+          Copy Link
+        </Button>
+      ) : null}
+    </div>,
     document.body,
   );
 }

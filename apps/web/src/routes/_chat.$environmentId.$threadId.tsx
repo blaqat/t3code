@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { MessageId } from "@t3tools/contracts";
+import { useCallback, useEffect } from "react";
 
 import ChatView from "../components/ChatView";
 import { threadHasStarted } from "../components/ChatView.logic";
@@ -16,6 +17,16 @@ function ChatThreadRouteView() {
   const threadRef = Route.useParams({
     select: (params) => resolveThreadRouteRef(params),
   });
+  const { message: linkedMessageId } = Route.useSearch();
+  const clearLinkedMessage = useCallback(() => {
+    if (!threadRef) return;
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: { environmentId: threadRef.environmentId, threadId: threadRef.threadId },
+      search: {},
+      replace: true,
+    });
+  }, [navigate, threadRef]);
   const shell = useEnvironmentQuery(
     threadRef === null ? null : environmentShell.stateAtom(threadRef.environmentId),
   );
@@ -84,11 +95,20 @@ function ChatThreadRouteView() {
         environmentId={threadRef.environmentId}
         threadId={threadRef.threadId}
         routeKind="server"
+        linkedMessageId={linkedMessageId ?? null}
+        onLinkedMessageHandled={clearLinkedMessage}
       />
     </SidebarInset>
   );
 }
 
+const decodeLinkedMessageId = (value: unknown): MessageId | undefined =>
+  typeof value === "string" && value.trim().length > 0 ? MessageId.make(value) : undefined;
+
 export const Route = createFileRoute("/_chat/$environmentId/$threadId")({
+  validateSearch: (search: Record<string, unknown>) => {
+    const message = decodeLinkedMessageId(search.message);
+    return message === undefined ? {} : { message };
+  },
   component: ChatThreadRouteView,
 });

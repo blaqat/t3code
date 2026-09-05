@@ -52,6 +52,7 @@ function createCitationEditor(text = "") {
   registerComposerInlineTokenPaste(editor, {
     createMentionNode: (path) => $createTextNode(`<mention:${path}>`),
     createCitationNode: $createComposerCitationNode,
+    createMessageReferenceNode: (sourceUrl) => $createTextNode(`<message:${sourceUrl}>`),
     getExpandedAbsoluteOffsetForPoint: (_node, offset) => offset,
   });
   return editor;
@@ -113,6 +114,7 @@ describe("registerComposerInlineTokenPaste", () => {
     registerComposerInlineTokenPaste(editor, {
       createMentionNode: (path) => $createTextNode(`<mention:${path}>`),
       createCitationNode: $createComposerCitationNode,
+      createMessageReferenceNode: (sourceUrl) => $createTextNode(`<message:${sourceUrl}>`),
       getExpandedAbsoluteOffsetForPoint: () => 0,
     });
     editor.registerCommand(PASTE_COMMAND, plainTextFallback, COMMAND_PRIORITY_EDITOR);
@@ -159,6 +161,7 @@ describe("registerComposerInlineTokenPaste", () => {
     registerComposerInlineTokenPaste(editor, {
       createMentionNode: (path) => $createTextNode(`<mention:${path}>`),
       createCitationNode: $createComposerCitationNode,
+      createMessageReferenceNode: (sourceUrl) => $createTextNode(`<message:${sourceUrl}>`),
       getExpandedAbsoluteOffsetForPoint: () => 0,
     });
     editor.registerCommand(PASTE_COMMAND, plainTextFallback, COMMAND_PRIORITY_EDITOR);
@@ -194,6 +197,7 @@ describe("registerComposerInlineTokenPaste", () => {
     registerComposerInlineTokenPaste(editor, {
       createMentionNode: (path) => $createTextNode(`<mention:${path}>`),
       createCitationNode: $createComposerCitationNode,
+      createMessageReferenceNode: (sourceUrl) => $createTextNode(`<message:${sourceUrl}>`),
       getExpandedAbsoluteOffsetForPoint: () => 0,
     });
     editor.registerCommand(PASTE_COMMAND, plainTextFallback, COMMAND_PRIORITY_EDITOR);
@@ -213,6 +217,71 @@ describe("registerComposerInlineTokenPaste", () => {
     expect(editor.getEditorState().read(() => $getRoot().getTextContent())).toBe(
       "<mention:@scope/pkg/sub> ",
     );
+  });
+
+  it("pastes a same-origin message link as a reference chip", () => {
+    vi.stubGlobal("ClipboardEvent", TestClipboardEvent);
+    const editor = createEditor();
+    const origin = "http://localhost:4773";
+    const link = `${origin}/env-1/thread-1?message=msg-1`;
+    const plainTextFallback = vi.fn(() => true);
+    editor.update(
+      () => {
+        const paragraph = $createParagraphNode();
+        $getRoot().append(paragraph);
+        paragraph.selectEnd();
+      },
+      { discrete: true },
+    );
+    registerComposerInlineTokenPaste(editor, {
+      createMentionNode: (path) => $createTextNode(`<mention:${path}>`),
+      createCitationNode: $createComposerCitationNode,
+      createMessageReferenceNode: (sourceUrl) => $createTextNode(`<message:${sourceUrl}>`),
+      getExpandedAbsoluteOffsetForPoint: () => 0,
+      resolveOrigin: () => origin,
+    });
+    editor.registerCommand(PASTE_COMMAND, plainTextFallback, COMMAND_PRIORITY_EDITOR);
+
+    const event = pasteText(editor, `Build on this: ${link}`);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(plainTextFallback).not.toHaveBeenCalled();
+    expect(editor.getEditorState().read(() => $getRoot().getTextContent())).toBe(
+      `Build on this: <message:${link}>`,
+    );
+  });
+
+  it("leaves cross-origin message links to plain-text paste", () => {
+    vi.stubGlobal("ClipboardEvent", TestClipboardEvent);
+    const editor = createEditor();
+    const link = "https://other.example/env-1/thread-1?message=msg-1";
+    const plainTextFallback = vi.fn((event: ClipboardEvent) => {
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return false;
+      selection.insertText(event.clipboardData?.getData("text/plain") ?? "");
+      return true;
+    });
+    editor.update(
+      () => {
+        const paragraph = $createParagraphNode();
+        $getRoot().append(paragraph);
+        paragraph.selectEnd();
+      },
+      { discrete: true },
+    );
+    registerComposerInlineTokenPaste(editor, {
+      createMentionNode: (path) => $createTextNode(`<mention:${path}>`),
+      createCitationNode: $createComposerCitationNode,
+      createMessageReferenceNode: (sourceUrl) => $createTextNode(`<message:${sourceUrl}>`),
+      getExpandedAbsoluteOffsetForPoint: () => 0,
+      resolveOrigin: () => "http://localhost:4773",
+    });
+    editor.registerCommand(PASTE_COMMAND, plainTextFallback, COMMAND_PRIORITY_EDITOR);
+
+    pasteText(editor, link);
+
+    expect(plainTextFallback).toHaveBeenCalledOnce();
+    expect(editor.getEditorState().read(() => $getRoot().getTextContent())).toBe(link);
   });
 
   it("restores multiple citation nodes beside punctuation and Unicode without changing their source", () => {

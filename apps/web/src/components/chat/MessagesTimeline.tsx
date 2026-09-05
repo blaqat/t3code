@@ -93,6 +93,7 @@ import {
   EyeIcon,
   GitForkIcon,
   GlobeIcon,
+  LinkIcon,
   type LucideIcon,
   MessageCircleIcon,
   MousePointerClickIcon,
@@ -129,6 +130,16 @@ import {
   timelineContentOverflowsViewport,
 } from "./timelineScrollAnchoring";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { useCopyToClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { buildMessageLink, resolveMessageLinkOrigin } from "~/lib/messageLink";
+import { readLocalApi } from "~/localApi";
+import { useEnvironmentHttpBaseUrl } from "~/state/environments";
+import {
+  ANCHORED_COPY_TOAST_TIMEOUT_MS,
+  showAnchoredCopyErrorToast,
+  showAnchoredCopySuccessToast,
+} from "../ui/anchoredCopyToast";
+import { toastManager } from "../ui/toast";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
@@ -214,6 +225,7 @@ interface TimelineRowSharedState {
   timestampFormat: TimestampFormat;
   routeThreadKey: string;
   threadRef: ScopedThreadRef | null;
+  messageLinkOrigin: string;
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;
@@ -256,6 +268,32 @@ interface TimelineRowActivityState {
 
 const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
 const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
+const MESSAGE_LINK_TARGET_PULSE_CLASS = "message-link-target-pulse";
+
+function applyMessageLinkTargetPulse(element: HTMLElement): void {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  element.classList.remove(MESSAGE_LINK_TARGET_PULSE_CLASS);
+  void element.offsetWidth;
+  element.classList.add(MESSAGE_LINK_TARGET_PULSE_CLASS);
+}
+
+function pulseMessageLinkTargetWhenRendered(
+  container: HTMLElement | null,
+  messageId: MessageId,
+): void {
+  if (container === null) return;
+  const attempt = (remainingFrames: number) => {
+    const element = container.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(messageId)}"]`,
+    );
+    if (element !== null) {
+      applyMessageLinkTargetPulse(element);
+    } else if (remainingFrames > 0) {
+      requestAnimationFrame(() => attempt(remainingFrames - 1));
+    }
+  };
+  attempt(12);
+}
 
 interface WorkGroupViewState {
   scrollPositions: Map<string, WorkGroupScrollAnchor>;
@@ -355,6 +393,8 @@ interface MessagesTimelineProps {
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
+  deepLinkMessageId?: MessageId | null;
+  messageScrollRequest?: { messageId: MessageId; nonce: number } | null;
   contentInsetEndAdjustment: number;
   onIsAtEndChange: (isAtEnd: boolean) => void;
   /**
@@ -420,6 +460,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   anchorMessageId,
   onAnchorReady,
   onAnchorSizeChanged,
+  deepLinkMessageId = null,
+  messageScrollRequest = null,
   contentInsetEndAdjustment,
   onIsAtEndChange,
   onContentOverflowChange,
@@ -770,6 +812,51 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return () => cancelAnimationFrame(frame);
   }, [handleScroll, rows.length]);
 
+  const deepLinkTargetMessageId = deepLinkMessageId ?? messageScrollRequest?.messageId ?? null;
+  const deepLinkTargetIndex =
+    deepLinkTargetMessageId === null
+      ? -1
+      : rows.findIndex(
+          (row) => row.kind === "message" && row.message.id === deepLinkTargetMessageId,
+        );
+  const [settledDeepLinkNonce, setSettledDeepLinkNonce] = useState<number | null>(null);
+  const deepLinkScrollPending =
+    deepLinkTargetMessageId !== null &&
+    (messageScrollRequest === null || settledDeepLinkNonce !== messageScrollRequest.nonce);
+  const handledMessageScrollNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      messageScrollRequest === null ||
+      handledMessageScrollNonceRef.current === messageScrollRequest.nonce
+    ) {
+      return;
+    }
+    const index = rows.findIndex(
+      (row) => row.kind === "message" && row.message.id === messageScrollRequest.messageId,
+    );
+    if (index < 0) return;
+    onManualNavigation();
+
+    let cancelled = false;
+    const attemptScroll = (remainingFrames: number) => {
+      if (cancelled) return;
+      if (listRef.current) {
+        handledMessageScrollNonceRef.current = messageScrollRequest.nonce;
+        setSettledDeepLinkNonce(messageScrollRequest.nonce);
+        void listRef.current.scrollToIndex({ index, animated: false, viewOffset: 96 });
+        pulseMessageLinkTargetWhenRendered(timelineViewportElement, messageScrollRequest.messageId);
+      } else if (remainingFrames > 0) {
+        requestAnimationFrame(() => attemptScroll(remainingFrames - 1));
+      }
+    };
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => attemptScroll(24));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [listRef, messageScrollRequest, onManualNavigation, rows, timelineViewportElement]);
+
   useEffect(() => {
     if (!timelineViewportElement) {
       return;
@@ -796,6 +883,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     };
   }, [timelineViewportElement, rows.length, reportContentOverflow]);
 
+  const environmentHttpBaseUrl = useEnvironmentHttpBaseUrl(activeThreadEnvironmentId);
+  const messageLinkOrigin = resolveMessageLinkOrigin(undefined, environmentHttpBaseUrl);
   const sharedState = useMemo<TimelineRowSharedState>(
     () => ({
       citationRequest: readyCitationRequest,
@@ -804,6 +893,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       routeThreadKey,
       // Keep Markdown callbacks memoized during unrelated activity updates.
       threadRef: citationThreadRef,
+      messageLinkOrigin,
       markdownCwd,
       resolvedTheme,
       workspaceRoot,
@@ -832,6 +922,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       timestampFormat,
       routeThreadKey,
       citationThreadRef,
+      messageLinkOrigin,
       markdownCwd,
       resolvedTheme,
       workspaceRoot,
@@ -948,6 +1039,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             <AssistantSelectionToolbar
               viewport={timelineViewportElement}
               threadRef={citationThreadRef}
+              messageLinkOrigin={messageLinkOrigin}
               onCite={onCiteAssistantText}
             />
           ) : null}
@@ -959,7 +1051,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             getItemType={getItemType}
             renderItem={renderItem}
             estimatedItemSize={90}
-            initialScrollAtEnd={citationRequest === null}
+            initialScrollAtEnd={citationRequest === null && !deepLinkScrollPending}
+            {...(deepLinkTargetIndex >= 0
+              ? { initialScrollIndex: { index: deepLinkTargetIndex, viewOffset: 96 } }
+              : {})}
             // Legend needs a data refresh to mount new pins without a scroll event.
             {...(readyCitationRequest ? { dataVersion: readyCitationRequest.key } : {})}
             {...(citationAlwaysRender ? { alwaysRender: citationAlwaysRender } : {})}
@@ -970,7 +1065,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
               citationPositioning ||
               anchoredEndSpace ||
               !liveFollowEnabled ||
-              disclosureToggleSettling
+              disclosureToggleSettling ||
+              deepLinkScrollPending
                 ? false
                 : TIMELINE_MAINTAIN_SCROLL_AT_END
             }
@@ -1403,10 +1499,48 @@ type TimelineWorkEntry = Extract<MessagesTimelineRow, { kind: "work" }>["grouped
 type TimelineRow = MessagesTimelineRow;
 
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+  const ctx = use(TimelineRowCtx);
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isSubagentGroup = row.kind === "event" && row.projectedItem.item.type === "subagent";
   const isExpandedToolGroupHeader =
     (row.kind === "work-toggle" && row.expanded) || (row.kind === "work-live" && row.expanded);
+  const linkedMessage =
+    row.kind === "message" || row.kind === "assistant-meta" ? row.message : null;
+  const handleMessageContextMenu = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      if (linkedMessage === null || ctx.threadRef === null || !ctx.messageLinkOrigin) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.toString().trim()) {
+        const anchorNode = selection.anchorNode;
+        if (anchorNode && event.currentTarget.contains(anchorNode)) return;
+      }
+      const api = readLocalApi();
+      if (!api) return;
+      event.preventDefault();
+      const link = buildMessageLink(
+        { ...ctx.threadRef, messageId: linkedMessage.id },
+        ctx.messageLinkOrigin,
+      );
+      void (async () => {
+        try {
+          const action = await api.contextMenu.show(
+            [{ id: "copy-message-link", label: "Copy message link" }],
+            { x: event.clientX, y: event.clientY },
+          );
+          if (action !== "copy-message-link") return;
+          await writeTextToClipboard(link, "message link");
+          toastManager.add({ type: "success", title: "Message link copied" });
+        } catch (error) {
+          toastManager.add({
+            type: "error",
+            title: "Failed to copy",
+            description: error instanceof Error ? error.message : String(error),
+          });
+        }
+      })();
+    },
+    [ctx.messageLinkOrigin, ctx.threadRef, linkedMessage],
+  );
 
   return (
     <div
@@ -1441,6 +1575,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
         row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
       }
       data-message-role={row.kind === "message" ? row.message.role : undefined}
+      onContextMenu={linkedMessage === null ? undefined : handleMessageContextMenu}
     >
       {row.kind === "work" ? (
         <WorkGroupSection
@@ -1802,10 +1937,46 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             {displayedUserMessage.copyText && (
               <MessageCopyButton text={displayedUserMessage.copyText} variant="ghost" />
             )}
+            <MessageLinkCopyButton messageId={row.message.id} />
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function MessageLinkCopyButton({ messageId }: { messageId: MessageId }) {
+  const ctx = use(TimelineRowCtx);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
+    target: "message link",
+    timeout: ANCHORED_COPY_TOAST_TIMEOUT_MS,
+    onCopy: () => showAnchoredCopySuccessToast(buttonRef),
+    onError: (error) => showAnchoredCopyErrorToast(buttonRef, error),
+  });
+  if (ctx.threadRef === null || !ctx.messageLinkOrigin) return null;
+  const link = buildMessageLink({ ...ctx.threadRef, messageId }, ctx.messageLinkOrigin);
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            ref={buttonRef}
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label="Copy message link"
+            disabled={isCopied}
+            onClick={() => copyToClipboard(link, undefined)}
+            className="text-muted-foreground hover:text-foreground"
+          />
+        }
+      >
+        {isCopied ? <CheckIcon className="size-3 text-primary" /> : <LinkIcon className="size-3" />}
+      </TooltipTrigger>
+      <TooltipPopup side="top">Copy message link</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -2069,6 +2240,7 @@ function AssistantMessageMeta({
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
+      <MessageLinkCopyButton messageId={message.id} />
       {!message.streaming && (
         <Tooltip>
           <TooltipTrigger render={<p className="text-muted-foreground text-xs tabular-nums" />}>

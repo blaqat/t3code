@@ -12,11 +12,65 @@ import {
 } from "lexical";
 
 import { collectComposerPromptInlineTokens } from "../composer-editor-mentions";
+import {
+  collectMessageLinks,
+  isSameOriginMessageLink,
+  resolveMessageLinkOrigin,
+} from "../lib/messageLink";
+
+export type ComposerPasteInlineToken =
+  | {
+      readonly type: "mention";
+      readonly value: string;
+      readonly start: number;
+      readonly end: number;
+    }
+  | {
+      readonly type: "citation";
+      readonly citation: AssistantCitation;
+      readonly source: string;
+      readonly start: number;
+      readonly end: number;
+    }
+  | {
+      readonly type: "message-link";
+      readonly source: string;
+      readonly start: number;
+      readonly end: number;
+    };
+
+export function collectComposerPasteInlineTokens(
+  text: string,
+  origin: string = resolveMessageLinkOrigin(),
+): ComposerPasteInlineToken[] {
+  const tokens: ComposerPasteInlineToken[] = [];
+  for (const token of collectComposerPromptInlineTokens(`${text}\n`)) {
+    if ((token.type === "mention" || token.type === "citation") && token.end <= text.length) {
+      tokens.push(token);
+    }
+  }
+  if (origin) {
+    for (const match of collectMessageLinks(text)) {
+      if (isSameOriginMessageLink(match.source, origin)) {
+        tokens.push({
+          type: "message-link",
+          source: match.source,
+          start: match.start,
+          end: match.end,
+        });
+      }
+    }
+  }
+  tokens.sort((left, right) => left.start - right.start || left.end - right.end);
+  return tokens;
+}
 
 interface ComposerInlineTokenPasteOptions {
   createMentionNode: (path: string) => LexicalNode;
   createCitationNode: (citation: AssistantCitation, source: string) => LexicalNode;
+  createMessageReferenceNode: (sourceUrl: string) => LexicalNode;
   getExpandedAbsoluteOffsetForPoint: (node: LexicalNode, pointOffset: number) => number;
+  resolveOrigin?: () => string;
 }
 
 export function registerComposerInlineTokenPaste(
@@ -36,11 +90,9 @@ export function registerComposerInlineTokenPaste(
       if (text.length === 0) {
         return false;
       }
-      // Token grammar requires trailing whitespace; a virtual newline lets a
-      // mention at the very end of the pasted text still parse.
-      const tokens = collectComposerPromptInlineTokens(`${text}\n`).filter(
-        (token) =>
-          (token.type === "mention" || token.type === "citation") && token.end <= text.length,
+      const tokens = collectComposerPasteInlineTokens(
+        text,
+        options.resolveOrigin?.() ?? resolveMessageLinkOrigin(),
       );
       if (tokens.length === 0) {
         return false;
@@ -88,11 +140,13 @@ export function registerComposerInlineTokenPaste(
         if (token.start > cursor) {
           appendText(text.slice(cursor, token.start));
         }
-        nodes.push(
-          token.type === "citation"
-            ? options.createCitationNode(token.citation, token.source)
-            : options.createMentionNode(token.value),
-        );
+        if (token.type === "citation") {
+          nodes.push(options.createCitationNode(token.citation, token.source));
+        } else if (token.type === "mention") {
+          nodes.push(options.createMentionNode(token.value));
+        } else {
+          nodes.push(options.createMessageReferenceNode(token.source));
+        }
         cursor = token.end;
       }
       if (cursor < text.length) {

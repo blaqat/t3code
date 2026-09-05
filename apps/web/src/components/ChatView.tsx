@@ -230,6 +230,7 @@ import {
   projectScriptIdFromCommand,
 } from "~/projectScripts";
 import { newDraftId, newMessageId, newThreadId } from "~/lib/utils";
+import { expandMessageReferences, type MessageReferenceLookup } from "~/lib/messageLink";
 import { registerFaviconProjectForThread } from "~/browserFaviconStore";
 import { getProviderModelCapabilities } from "../providerModels";
 import {
@@ -298,7 +299,7 @@ import {
   serverEnvironment,
 } from "../state/server";
 import { terminalEnvironment } from "../state/terminal";
-import { threadEnvironment } from "../state/threads";
+import { environmentThreadDetails, threadEnvironment } from "../state/threads";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { vcsEnvironment } from "../state/vcs";
 import { useEnvironments, usePrimaryEnvironment } from "../state/environments";
@@ -664,6 +665,19 @@ function formatOutgoingPrompt(params: {
 const SCRIPT_TERMINAL_COLS = 120;
 const SCRIPT_TERMINAL_ROWS = 30;
 
+const messageReferenceLookup: MessageReferenceLookup = (ref) => {
+  const detail = appAtomRegistry.get(environmentThreadDetails.threadAtom(ref));
+  const projection = detail?.projection ?? null;
+  const message = projection?.messages.find((candidate) => candidate.id === ref.messageId) ?? null;
+  if (projection === null || message === null) return null;
+  return {
+    threadTitle: projection.thread.title,
+    role: message.role,
+    createdAt: String(message.createdAt),
+    text: message.text,
+  };
+};
+
 function isCompactCommandMessage(message: ChatMessage): boolean {
   const text = message.text.trim().toLowerCase();
   return message.role === "user" && text === "/compact" && !message.attachments?.length;
@@ -678,6 +692,8 @@ type ChatViewProps =
       forceExpandedMobileComposer?: boolean;
       routeKind: "server";
       draftId?: never;
+      linkedMessageId?: MessageId | null;
+      onLinkedMessageHandled?: () => void;
     }
   | {
       environmentId: EnvironmentId;
@@ -1387,6 +1403,8 @@ export default function ChatView(props: ChatViewProps) {
     forceExpandedMobileComposer = false,
   } = props;
   const draftId = routeKind === "draft" ? props.draftId : null;
+  const linkedMessageId = routeKind === "server" ? (props.linkedMessageId ?? null) : null;
+  const onLinkedMessageHandled = routeKind === "server" ? props.onLinkedMessageHandled : undefined;
   const handleNewThread = useNewThreadHandler();
   const { settleThread, pinThread, confirmAndUnpinThread } = useThreadActions();
   const routeThreadRef = useMemo(
@@ -5267,6 +5285,63 @@ export default function ChatView(props: ChatViewProps) {
     cancelTimelineLiveFollowForUserNavigationRef.current =
       cancelTimelineLiveFollowForUserNavigation;
   }, [cancelTimelineLiveFollowForUserNavigation]);
+  const [messageScrollRequest, setMessageScrollRequest] = useState<{
+    messageId: MessageId;
+    nonce: number;
+  } | null>(null);
+  const handledLinkedMessageIdRef = useRef<MessageId | null>(null);
+  const linkedMessageIdRef = useRef(linkedMessageId);
+  linkedMessageIdRef.current = linkedMessageId;
+  useEffect(() => {
+    if (linkedMessageId === null) {
+      handledLinkedMessageIdRef.current = null;
+      return;
+    }
+    if (threadDetailLoading || handledLinkedMessageIdRef.current === linkedMessageId) return;
+    const targetExists = timelineEntries.some(
+      (entry) => entry.kind === "message" && entry.message.id === linkedMessageId,
+    );
+    if (targetExists) {
+      handledLinkedMessageIdRef.current = linkedMessageId;
+      cancelTimelineLiveFollowForUserNavigation();
+      setMessageScrollRequest({ messageId: linkedMessageId, nonce: Date.now() });
+      onLinkedMessageHandled?.();
+      return;
+    }
+    if (
+      routeKind === "server" &&
+      serverThreadHistory.hasMoreHistory &&
+      !serverThreadHistory.loading &&
+      serverThreadHistory.error === null
+    ) {
+      void loadEarlierThreadHistory({
+        environmentId: routeThreadRef.environmentId,
+        input: { threadId: routeThreadRef.threadId },
+      });
+      return;
+    }
+    if (serverThreadHistory.loading) return;
+    handledLinkedMessageIdRef.current = linkedMessageId;
+    toastManager.add(
+      stackedThreadToast({
+        type: "info",
+        title: "Message not found",
+        description: "The linked message is not in this thread.",
+      }),
+    );
+    onLinkedMessageHandled?.();
+  }, [
+    cancelTimelineLiveFollowForUserNavigation,
+    linkedMessageId,
+    loadEarlierThreadHistory,
+    onLinkedMessageHandled,
+    routeKind,
+    routeThreadRef.environmentId,
+    routeThreadRef.threadId,
+    serverThreadHistory,
+    threadDetailLoading,
+    timelineEntries,
+  ]);
   useEffect(() => {
     const observed = observedTimelineActivityRef.current;
     if (observed.threadKey !== activeThreadKey) {
@@ -5672,15 +5747,22 @@ export default function ChatView(props: ChatViewProps) {
     setPullRequestDialogState(null);
     isAtEndRef.current = true;
     timelineScrollIntentRef.current = null;
-    timelineScrollModeRef.current = "following-end";
-    liveFollowUserScrollGenerationRef.current = anchorUserScrollGenerationRef.current;
-    setTimelineLiveFollowEnabled(true);
     pendingTimelineAnchorRef.current = null;
     positionedTimelineAnchorRef.current = null;
     settledTimelineAnchorRef.current = null;
     activeTimelineAnchorIndexRef.current = null;
     showScrollDebouncer.current.cancel();
     setShowScrollToBottom(false);
+    if (linkedMessageIdRef.current !== null) {
+      anchorUserScrollGenerationRef.current += 1;
+      timelineScrollModeRef.current = "free-scrolling";
+      liveFollowUserScrollGenerationRef.current = null;
+      setTimelineLiveFollowEnabled(false);
+    } else {
+      timelineScrollModeRef.current = "following-end";
+      liveFollowUserScrollGenerationRef.current = anchorUserScrollGenerationRef.current;
+      setTimelineLiveFollowEnabled(true);
+    }
     // activeThreadRef resets transitively with the active thread.
   }, [activeThread?.id]);
 
@@ -7165,7 +7247,7 @@ export default function ChatView(props: ChatViewProps) {
       // Edit mode repurposes the composer: sending saves the queued message
       // in place instead of dispatching a new turn.
       if (queuedEditSaveInFlightRef.current) return;
-      const editText = promptForSend.trim();
+      const editText = expandMessageReferences(promptForSend.trim(), messageReferenceLookup);
       const newEditImages = [...composerImages];
       if (
         editText.length === 0 &&
@@ -7388,8 +7470,12 @@ export default function ChatView(props: ChatViewProps) {
     const composerElementContextsSnapshot = [...composerElementContexts];
     const composerPreviewAnnotationsSnapshot = [...composerPreviewAnnotations];
     const composerReviewCommentsSnapshot: ReviewCommentContext[] = [...composerReviewComments];
+    const promptWithMessageReferences = expandMessageReferences(
+      promptForSend,
+      messageReferenceLookup,
+    );
     const messageTextWithContexts = appendElementContextsToPrompt(
-      appendTerminalContextsToPrompt(promptForSend, composerTerminalContextsSnapshot),
+      appendTerminalContextsToPrompt(promptWithMessageReferences, composerTerminalContextsSnapshot),
       composerElementContextsSnapshot,
     );
     const messageTextWithPreviewAnnotations = composerPreviewAnnotationsSnapshot.reduce(
@@ -8007,7 +8093,7 @@ export default function ChatView(props: ChatViewProps) {
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
-      text: trimmed,
+      text: expandMessageReferences(trimmed, messageReferenceLookup),
     });
 
     sendInFlightRef.current = true;
@@ -8879,6 +8965,8 @@ export default function ChatView(props: ChatViewProps) {
                 anchorMessageId={timelineAnchorMessageId}
                 onAnchorReady={onTimelineAnchorReady}
                 onAnchorSizeChanged={onTimelineAnchorSizeChanged}
+                deepLinkMessageId={linkedMessageId ?? messageScrollRequest?.messageId ?? null}
+                messageScrollRequest={messageScrollRequest}
                 contentInsetEndAdjustment={composerTimelineInset}
                 liveFollowEnabled={timelineLiveFollowEnabled}
                 onIsAtEndChange={onIsAtEndChange}

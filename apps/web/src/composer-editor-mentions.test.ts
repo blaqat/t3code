@@ -221,6 +221,29 @@ describe("splitPromptIntoComposerSegments", () => {
     ]);
   });
 
+  it("rehydrates same-origin message links as reference chips", () => {
+    const origin = "http://localhost:4773";
+    const link = `${origin}/env-1/thread-1?message=msg-1`;
+    expect(
+      splitPromptIntoComposerSegments(`Build on this: ${link} please`, [], {
+        messageLinkOrigin: origin,
+      }),
+    ).toEqual([
+      { type: "text", text: "Build on this: " },
+      { type: "message-reference", sourceUrl: link },
+      { type: "text", text: " please" },
+    ]);
+  });
+
+  it("leaves cross-origin message links as plain text", () => {
+    const link = "https://other.example/env-1/thread-1?message=msg-1";
+    expect(
+      splitPromptIntoComposerSegments(`See ${link}`, [], {
+        messageLinkOrigin: "http://localhost:4773",
+      }),
+    ).toEqual([{ type: "text", text: `See ${link}` }]);
+  });
+
   it("does not convert an incomplete trailing skill token", () => {
     expect(splitPromptIntoComposerSegments("Use $review-follow-up")).toEqual([
       { type: "text", text: "Use $review-follow-up" },

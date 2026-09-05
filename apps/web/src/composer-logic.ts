@@ -38,6 +38,15 @@ export function composerSubmissionIntentForEnter(input: {
 
 const isInlineTokenSegment = (segment: ComposerPromptSegment): boolean => segment.type !== "text";
 
+function expandedInlineTokenLength(
+  segment: Exclude<ComposerPromptSegment, { type: "text" }>,
+): number {
+  if (segment.type === "mention" || segment.type === "citation") return segment.source.length;
+  if (segment.type === "skill") return segment.name.length + 1;
+  if (segment.type === "message-reference") return segment.sourceUrl.length;
+  return 1;
+}
+
 function clampCursor(text: string, cursor: number): number {
   if (!Number.isFinite(cursor)) return text.length;
   return Math.max(0, Math.min(text.length, Math.floor(cursor)));
@@ -72,8 +81,8 @@ export function expandCollapsedComposerCursor(text: string, cursorInput: number)
   let expandedCursor = 0;
 
   for (const segment of segments) {
-    if (segment.type === "mention" || segment.type === "citation") {
-      const expandedLength = segment.source.length;
+    if (segment.type !== "text") {
+      const expandedLength = expandedInlineTokenLength(segment);
       if (remaining <= 1) {
         return expandedCursor + (remaining === 0 ? 0 : expandedLength);
       }
@@ -81,24 +90,6 @@ export function expandCollapsedComposerCursor(text: string, cursorInput: number)
       expandedCursor += expandedLength;
       continue;
     }
-    if (segment.type === "skill") {
-      const expandedLength = segment.name.length + 1;
-      if (remaining <= 1) {
-        return expandedCursor + (remaining === 0 ? 0 : expandedLength);
-      }
-      remaining -= 1;
-      expandedCursor += expandedLength;
-      continue;
-    }
-    if (segment.type === "terminal-context") {
-      if (remaining <= 1) {
-        return expandedCursor + remaining;
-      }
-      remaining -= 1;
-      expandedCursor += 1;
-      continue;
-    }
-
     const segmentLength = segment.text.length;
     if (remaining <= segmentLength) {
       return expandedCursor + remaining;
@@ -149,8 +140,8 @@ export function collapseExpandedComposerCursor(text: string, cursorInput: number
   let collapsedCursor = 0;
 
   for (const segment of segments) {
-    if (segment.type === "mention" || segment.type === "citation") {
-      const expandedLength = segment.source.length;
+    if (segment.type !== "text") {
+      const expandedLength = expandedInlineTokenLength(segment);
       if (remaining === 0) {
         return collapsedCursor;
       }
@@ -161,27 +152,6 @@ export function collapseExpandedComposerCursor(text: string, cursorInput: number
       collapsedCursor += 1;
       continue;
     }
-    if (segment.type === "skill") {
-      const expandedLength = segment.name.length + 1;
-      if (remaining === 0) {
-        return collapsedCursor;
-      }
-      if (remaining <= expandedLength) {
-        return collapsedCursor + 1;
-      }
-      remaining -= expandedLength;
-      collapsedCursor += 1;
-      continue;
-    }
-    if (segment.type === "terminal-context") {
-      if (remaining <= 1) {
-        return collapsedCursor + remaining;
-      }
-      remaining -= 1;
-      collapsedCursor += 1;
-      continue;
-    }
-
     const segmentLength = segment.text.length;
     if (remaining <= segmentLength) {
       return collapsedCursor + remaining;

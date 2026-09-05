@@ -4,7 +4,7 @@ import {
   expandAssistantCitationsForProvider,
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   clampCollapsedComposerCursor,
@@ -31,6 +31,8 @@ const citation: AssistantCitation = {
   suffix: " 後",
 };
 const citationSource = serializeAssistantCitation(citation).replaceAll("+", "%20");
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("formatAssistantCitationForComposer", () => {
   it.each([undefined, "", " \n\t "])(
@@ -243,6 +245,20 @@ describe("replaceTextRange", () => {
 describe("expandCollapsedComposerCursor", () => {
   it("keeps cursor unchanged when no mention segment is present", () => {
     expect(expandCollapsedComposerCursor("plain text", 5)).toBe(5);
+  });
+
+  it("maps message-reference chips to the full same-origin URL", () => {
+    const origin = "http://localhost:4773";
+    vi.stubGlobal("window", { location: { origin } });
+    const link = `${origin}/env-1/thread-1?message=msg-1`;
+    const text = `Build on this: ${link} please`;
+    const collapsedCursorAfterChip = "Build on this: ".length + 1;
+    expect(expandCollapsedComposerCursor(text, collapsedCursorAfterChip)).toBe(
+      "Build on this: ".length + link.length,
+    );
+    expect(collapseExpandedComposerCursor(text, "Build on this: ".length + link.length)).toBe(
+      collapsedCursorAfterChip,
+    );
   });
 
   it("maps collapsed mention cursor to expanded text cursor", () => {

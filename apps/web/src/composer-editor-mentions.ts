@@ -8,6 +8,11 @@ import {
   collectComposerInlineTokens,
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
+import {
+  collectMessageLinks,
+  isSameOriginMessageLink,
+  resolveMessageLinkOrigin,
+} from "./lib/messageLink";
 
 export type ComposerPromptSegment =
   | {
@@ -29,9 +34,17 @@ export type ComposerPromptSegment =
       source: string;
     }
   | {
+      type: "message-reference";
+      sourceUrl: string;
+    }
+  | {
       type: "terminal-context";
       context: TerminalContextDraft | null;
     };
+
+export interface SplitPromptIntoComposerSegmentsOptions {
+  readonly messageLinkOrigin?: string | null;
+}
 
 function rangeIncludesIndex(start: number, end: number, index: number): boolean {
   return start <= index && index < end;
@@ -146,13 +159,37 @@ export function collectComposerPromptInlineTokens(text: string) {
   ].sort((left, right) => left.start - right.start);
 }
 
-function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegment[] {
+function splitPromptTextIntoComposerSegments(
+  text: string,
+  messageLinkOrigin: string | null,
+): ComposerPromptSegment[] {
   const segments: ComposerPromptSegment[] = [];
   if (!text) {
     return segments;
   }
 
-  const tokenMatches = collectComposerPromptInlineTokens(text);
+  const tokenMatches: Array<
+    | ReturnType<typeof collectComposerPromptInlineTokens>[number]
+    | {
+        type: "message-reference";
+        sourceUrl: string;
+        start: number;
+        end: number;
+      }
+  > = [...collectComposerPromptInlineTokens(text)];
+  if (messageLinkOrigin) {
+    for (const match of collectMessageLinks(text)) {
+      if (isSameOriginMessageLink(match.source, messageLinkOrigin)) {
+        tokenMatches.push({
+          type: "message-reference",
+          sourceUrl: match.source,
+          start: match.start,
+          end: match.end,
+        });
+      }
+    }
+    tokenMatches.sort((left, right) => left.start - right.start || left.end - right.end);
+  }
   let cursor = 0;
   for (const match of tokenMatches) {
     if (match.start < cursor) {
@@ -171,8 +208,10 @@ function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegmen
         path: match.value,
         source: match.source,
       });
-    } else {
+    } else if (match.type === "skill") {
       segments.push({ type: "skill", name: match.value });
+    } else {
+      segments.push({ type: "message-reference", sourceUrl: match.sourceUrl });
     }
 
     cursor = match.end;
@@ -222,16 +261,22 @@ export function selectionTouchesMentionBoundary(
 export function splitPromptIntoComposerSegments(
   prompt: string,
   terminalContexts: ReadonlyArray<TerminalContextDraft> = [],
+  options: SplitPromptIntoComposerSegmentsOptions = {},
 ): ComposerPromptSegment[] {
   if (!prompt) {
     return [];
   }
 
+  const messageLinkOrigin =
+    options.messageLinkOrigin === undefined
+      ? resolveMessageLinkOrigin() || null
+      : options.messageLinkOrigin;
+
   const segments: ComposerPromptSegment[] = [];
   let terminalContextIndex = 0;
   forEachPromptSegmentSlice(prompt, (slice) => {
     if (slice.type === "text") {
-      segments.push(...splitPromptTextIntoComposerSegments(slice.text));
+      segments.push(...splitPromptTextIntoComposerSegments(slice.text, messageLinkOrigin));
       return false;
     }
 
