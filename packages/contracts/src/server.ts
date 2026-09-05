@@ -518,6 +518,13 @@ const environmentThemeFields = {
       dark: Schema.optional(EnvironmentThemeColors),
     }),
   ),
+  /** Sidebar stage art. Omitted themes default to off, with hue from accent. */
+  sidebarArtwork: Schema.optional(
+    Schema.Struct({
+      version: Schema.Literals(["off", "nightly", "dev"]),
+      hue: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+    }),
+  ),
 };
 
 /** One published theme file. The id is the filename, not part of the content,

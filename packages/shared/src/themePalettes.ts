@@ -107,6 +107,21 @@ export const THEME_COLOR_ROLES = [
 export type ThemeColorRole = (typeof THEME_COLOR_ROLES)[number];
 export type ThemeColors = Readonly<Record<ThemeColorRole, string>>;
 export type ThemeVariants = Readonly<Partial<Record<ThemeAppearance, ThemeColors>>>;
+
+/** Artwork styles a theme may pin, or `off` to hide the sidebar art. */
+export const SIDEBAR_ARTWORK_VERSIONS = ["off", "nightly", "dev"] as const;
+export type SidebarArtworkVersion = (typeof SIDEBAR_ARTWORK_VERSIONS)[number];
+
+/**
+ * Custom-theme artwork. Built-ins still use `sidebarArtwork: true` to follow
+ * the current app stage. Missing settings default to off, with hue falling
+ * back to the theme accent.
+ */
+export type ThemeSidebarArtwork = Readonly<{
+  version: SidebarArtworkVersion;
+  hue?: string;
+}>;
+
 export type ThemeDefinition = Readonly<{
   id: string;
   label: string;
@@ -115,8 +130,11 @@ export type ThemeDefinition = Readonly<{
   variants?: ThemeVariants;
   /** Groups related imported variants into one library card. */
   collection?: Readonly<{ id: string; label: string }>;
-  /** Allows reviewed built-ins to render product artwork over their sidebar. */
-  sidebarArtwork?: boolean;
+  /**
+   * Built-ins use `true` to follow the current app stage. Custom themes store
+   * an explicit version and optional hue; omitted settings default to off.
+   */
+  sidebarArtwork?: boolean | ThemeSidebarArtwork;
   /** Generated from the guided editor's canvas and accent roles. */
   managed?: boolean;
 }>;

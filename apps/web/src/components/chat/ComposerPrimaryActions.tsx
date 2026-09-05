@@ -9,7 +9,7 @@ import {
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
-import { StageBackdropButtonArt, useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
+import { StageBackdropButtonArt, useSidebarArtworkPresentation } from "../SidebarStageBackdrop";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
@@ -95,9 +95,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     !isEditingQueuedMessage &&
     (shortcutModifiers.metaKey || shortcutModifiers.ctrlKey);
   const isSendDisabled = sendDisabledReason !== null;
-  const stageBackdropVariant = useSidebarStageBackdropVariant(
-    environmentIdentificationMode === "artwork",
-  );
+  const stageBackdrop = useSidebarArtworkPresentation(environmentIdentificationMode === "artwork");
+  const stageBackdropVariant = stageBackdrop?.variant ?? null;
 
   const renderStopGenerationButton = (insidePendingAction: boolean) => (
     <Tooltip key="interrupt">
@@ -284,7 +283,10 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     >
       {stageBackdropVariant ? (
         <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
-          <StageBackdropButtonArt variant={stageBackdropVariant} />
+          <StageBackdropButtonArt
+            hueRotateDeg={stageBackdrop?.hueRotateDeg ?? 0}
+            variant={stageBackdropVariant}
+          />
         </span>
       ) : null}
       {isConnecting || isSendBusy ? (

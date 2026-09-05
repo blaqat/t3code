@@ -17,16 +17,20 @@ import {
   installCustomTheme,
   canonicalThemePreference,
   parseThemeFile,
+  persistableThemeSidebarArtwork,
   parseThemeHalves,
   removeCustomTheme,
   removeCustomThemes,
   replaceCustomThemeCollection,
   resolveDesktopTheme,
   resolveThemeAppearance,
+  resolveThemeSidebarArtwork,
   serializeThemeFile,
+  sidebarArtworkHueRotateDeg,
   subscribeToThemePreview,
   subscribeToCustomThemes,
   themeAllowsSidebarArtwork,
+  themeSidebarArtworkIsEnabled,
   T3_CHAT_THEME,
   EMBER_THEME,
   GROVE_THEME,
@@ -329,6 +333,85 @@ describe("theme files", () => {
 
     expect(theme.sidebarArtwork).toBeUndefined();
     expect(JSON.parse(serializeThemeFile(theme))).not.toHaveProperty("sidebarArtwork");
+    expect(resolveThemeSidebarArtwork(theme.sidebarArtwork, theme.colors.accent)).toEqual({
+      version: "off",
+      hue: theme.colors.accent,
+    });
+  });
+
+  it("persists explicit sidebar artwork version and hue on custom themes", () => {
+    const theme = parseThemeFile({
+      version: THEME_FILE_VERSION,
+      name: "Night sky",
+      appearance: "light",
+      colors: { accent: "#5b6cff" },
+      sidebarArtwork: { version: "nightly", hue: "#ff5a7a" },
+    });
+
+    expect(theme.sidebarArtwork).toEqual({
+      version: "nightly",
+      hue: canonical("#ff5a7a"),
+    });
+    expect(JSON.parse(serializeThemeFile(theme)).sidebarArtwork).toEqual({
+      version: "nightly",
+      hue: canonical("#ff5a7a"),
+    });
+    expect(themeSidebarArtworkIsEnabled(theme.sidebarArtwork)).toBe(true);
+  });
+
+  it("defaults missing artwork hue to the theme accent and omits off from files", () => {
+    const theme = parseThemeFile({
+      version: THEME_FILE_VERSION,
+      name: "Blueprint",
+      appearance: "light",
+      colors: { accent: "#5b6cff" },
+      sidebarArtwork: { version: "dev" },
+    });
+
+    expect(theme.sidebarArtwork).toEqual({ version: "dev" });
+    expect(resolveThemeSidebarArtwork(theme.sidebarArtwork, theme.colors.accent)).toEqual({
+      version: "dev",
+      hue: theme.colors.accent,
+    });
+    expect(persistableThemeSidebarArtwork(theme.sidebarArtwork, theme.colors.accent)).toEqual({
+      version: "dev",
+    });
+    expect(
+      persistableThemeSidebarArtwork(
+        { version: "off", hue: theme.colors.accent },
+        theme.colors.accent,
+      ),
+    ).toBeUndefined();
+    expect(sidebarArtworkHueRotateDeg("dev", theme.colors.accent)).not.toBe(0);
+  });
+
+  it("previews opted-in sidebar artwork on a live custom-theme draft", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeToThemePreview(listener);
+    vi.stubGlobal("document", {
+      documentElement: {
+        classList: { toggle: vi.fn() },
+        dataset: {},
+        style: { removeProperty: vi.fn(), setProperty: vi.fn() },
+      },
+    });
+
+    applyThemeColorPreview(T3_CHAT_THEME.colors, "light", {
+      version: "nightly",
+      hue: T3_CHAT_THEME.colors.accent,
+    });
+    expect(getThemePreviewSidebarArtwork()).toEqual({
+      version: "nightly",
+      hue: T3_CHAT_THEME.colors.accent,
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    applyThemePalette("system");
+    expect(getThemePreviewSidebarArtwork()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    vi.unstubAllGlobals();
   });
 
   it("suppresses sidebar artwork during a live custom-theme preview", () => {
@@ -729,7 +812,7 @@ describe("theme files", () => {
         name: "Aurora",
         appearance: "light",
         colors: { canvas: "#f8fbff", accent: "#5b6cff" },
-        sidebarArtwork: true,
+        sidebarArtwork: { version: "dev", hue: "#ff5a7a" },
       }),
     );
     const updatedTheme = updateCustomTheme({
@@ -742,16 +825,17 @@ describe("theme files", () => {
       id: "aurora",
       label: "Aurora Night",
       colors: { accent: canonical("hsl(263 70% 58%)") },
+      sidebarArtwork: { version: "dev", hue: canonical("#ff5a7a") },
     });
-    expect(updatedTheme).not.toHaveProperty("sidebarArtwork");
+    expect(themeAllowsSidebarArtwork("aurora")).toBe(true);
     const storedThemes = JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]");
     expect(storedThemes[0]).toEqual(untouchedTheme);
     expect(storedThemes[1]).toMatchObject({
       id: "aurora",
       label: "Aurora Night",
       colors: { accent: canonical("hsl(263 70% 58%)") },
+      sidebarArtwork: { version: "dev", hue: canonical("#ff5a7a") },
     });
-    expect(storedThemes[1]).not.toHaveProperty("sidebarArtwork");
     invalidateCustomThemes();
     expect(getCustomThemes().find((theme) => theme.id === "aurora")).toMatchObject({
       id: "aurora",

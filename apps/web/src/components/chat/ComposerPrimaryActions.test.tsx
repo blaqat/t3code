@@ -12,7 +12,10 @@ vi.mock("~/hooks/useSettings", () => ({
 }));
 vi.mock("../SidebarStageBackdrop", () => ({
   StageBackdropButtonArt: ({ variant }: { variant: string }) => `stage-${variant}`,
-  useSidebarStageBackdropVariant: (enabled = true) => (enabled ? stageArtworkState.variant : null),
+  useSidebarArtworkPresentation: (enabled = true) =>
+    enabled && stageArtworkState.variant
+      ? { variant: stageArtworkState.variant, hueRotateDeg: 0 }
+      : null,
 }));
 
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";

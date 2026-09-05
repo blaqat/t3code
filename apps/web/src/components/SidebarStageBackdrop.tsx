@@ -1,9 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useId } from "react";
+import { useId, useSyncExternalStore } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
+import { useTheme } from "../hooks/useTheme";
 import { primaryServerConfigAtom } from "../state/server";
+import {
+  getThemeColorsForMode,
+  getThemeDefinition,
+  getThemePreviewSidebarArtwork,
+  resolveThemeHalf,
+  sidebarArtworkHueRotateDeg,
+  subscribeToThemePreview,
+  type ThemeSidebarArtwork,
+} from "../themePalette";
 
 export type SidebarStageBackdropVariant = "nightly" | "dev" | "litter";
 export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
@@ -56,31 +66,116 @@ export function useEnvironmentStageLabel(): string {
 }
 
 export function useSidebarStageBackdropVariant(enabled = true): SidebarStageBackdropVariant | null {
-  return resolveSidebarStageBackdropVariant(useEnvironmentStageLabel(), enabled);
+  return useSidebarArtworkPresentation(enabled)?.variant ?? null;
+}
+
+export type SidebarArtworkPresentation = Readonly<{
+  variant: SidebarStageBackdropVariant;
+  hueRotateDeg: number;
+}>;
+
+export function resolveSidebarArtworkPresentation(input: {
+  stageLabel: string;
+  identificationEnabled: boolean;
+  themeArtwork?: boolean | ThemeSidebarArtwork | undefined;
+  accent: string;
+  previewArtwork?: ThemeSidebarArtwork | false | null;
+}): SidebarArtworkPresentation | null {
+  const preview = input.previewArtwork;
+  if (preview === false) return null;
+  if (preview && (preview.version === "nightly" || preview.version === "dev")) {
+    return {
+      variant: preview.version,
+      hueRotateDeg: sidebarArtworkHueRotateDeg(preview.version, preview.hue ?? input.accent),
+    };
+  }
+
+  const themeArtwork = input.themeArtwork;
+  if (themeArtwork && typeof themeArtwork === "object") {
+    if (themeArtwork.version !== "nightly" && themeArtwork.version !== "dev") return null;
+    return {
+      variant: themeArtwork.version,
+      hueRotateDeg: sidebarArtworkHueRotateDeg(
+        themeArtwork.version,
+        themeArtwork.hue ?? input.accent,
+      ),
+    };
+  }
+
+  const variant = resolveSidebarStageBackdropVariant(input.stageLabel, input.identificationEnabled);
+  if (!variant || themeArtwork !== true) return null;
+  return { variant, hueRotateDeg: 0 };
+}
+
+export function useSidebarArtworkPresentation(
+  identificationEnabled = true,
+): SidebarArtworkPresentation | null {
+  const stageLabel = useEnvironmentStageLabel();
+  const previewArtwork = useSyncExternalStore(
+    subscribeToThemePreview,
+    getThemePreviewSidebarArtwork,
+    () => null,
+  );
+  const { resolvedTheme, theme, themeHalves } = useTheme();
+  const activeTheme = resolveThemeHalf(theme, themeHalves, resolvedTheme);
+  const definition = getThemeDefinition(activeTheme);
+  const colors = definition
+    ? (getThemeColorsForMode(definition, resolvedTheme) ?? definition.colors)
+    : null;
+
+  return resolveSidebarArtworkPresentation({
+    stageLabel,
+    identificationEnabled,
+    themeArtwork: definition?.sidebarArtwork,
+    accent: colors?.accent ?? "",
+    previewArtwork,
+  });
 }
 
 /** Stage-channel header art; palettes mirror the per-channel app icons in `assets/`. */
-export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdropVariant }) {
+export function SidebarStageBackdrop({
+  variant,
+  hueRotateDeg = 0,
+}: {
+  variant: SidebarStageBackdropVariant;
+  hueRotateDeg?: number;
+}) {
   return (
     <div
       aria-hidden
       className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden"
     >
-      <StageBackdropArt variant={variant} />
+      <StageBackdropArt hueRotateDeg={hueRotateDeg} variant={variant} />
     </div>
   );
 }
 
-export function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  if (variant === "litter") return <LitterBlueprintArt />;
-  if (variant === "nightly") return <NightlySkyArt />;
-  return <DevBlueprintArt />;
+export function StageBackdropArt({
+  variant,
+  hueRotateDeg = 0,
+}: {
+  variant: SidebarStageBackdropVariant;
+  hueRotateDeg?: number;
+}) {
+  if (variant === "litter") return <LitterBlueprintArt hueRotateDeg={hueRotateDeg} />;
+  if (variant === "nightly") return <NightlySkyArt hueRotateDeg={hueRotateDeg} />;
+  return <DevBlueprintArt hueRotateDeg={hueRotateDeg} />;
 }
 
-export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  if (variant === "litter") return <LitterBlueprintArt compact />;
-  if (variant === "nightly") return <NightlySkyArt compact />;
-  return <DevBlueprintArt compact />;
+export function StageBackdropButtonArt({
+  variant,
+  hueRotateDeg = 0,
+}: {
+  variant: SidebarStageBackdropVariant;
+  hueRotateDeg?: number;
+}) {
+  if (variant === "litter") return <LitterBlueprintArt compact hueRotateDeg={hueRotateDeg} />;
+  if (variant === "nightly") return <NightlySkyArt compact hueRotateDeg={hueRotateDeg} />;
+  return <DevBlueprintArt compact hueRotateDeg={hueRotateDeg} />;
+}
+
+function stageArtFilterStyle(hueRotateDeg: number): { filter: string } | undefined {
+  return hueRotateDeg === 0 ? undefined : { filter: `hue-rotate(${hueRotateDeg}deg)` };
 }
 
 const NIGHTLY_STARS: ReadonlyArray<{
@@ -114,7 +209,13 @@ const NIGHTLY_SPARKLES: ReadonlyArray<{ x: number; y: number }> = [
   { x: 246, y: 26 },
 ];
 
-function NightlySkyArt({ compact = false }: { compact?: boolean }) {
+function NightlySkyArt({
+  compact = false,
+  hueRotateDeg = 0,
+}: {
+  compact?: boolean;
+  hueRotateDeg?: number;
+}) {
   const idPrefix = useId().replaceAll(":", "");
   const skyId = `${idPrefix}-stage-night-sky`;
   const glowId = `${idPrefix}-stage-night-glow`;
@@ -128,6 +229,7 @@ function NightlySkyArt({ compact = false }: { compact?: boolean }) {
       className="stage-art stage-nightly h-full w-full"
       fill="none"
       preserveAspectRatio="xMinYMin slice"
+      style={stageArtFilterStyle(hueRotateDeg)}
       viewBox={compact ? "96 0 8192 96" : STAGE_BACKDROP_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >
@@ -225,7 +327,13 @@ function NightlySkyArt({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
+function DevBlueprintArt({
+  compact = false,
+  hueRotateDeg = 0,
+}: {
+  compact?: boolean;
+  hueRotateDeg?: number;
+}) {
   const idPrefix = useId().replaceAll(":", "");
   const paperId = `${idPrefix}-stage-bp-paper`;
   const glowId = `${idPrefix}-stage-bp-glow`;
@@ -242,6 +350,7 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
       className="stage-art stage-blueprint h-full w-full"
       fill="none"
       preserveAspectRatio="xMinYMin slice"
+      style={stageArtFilterStyle(hueRotateDeg)}
       viewBox={compact ? "64 0 8192 96" : STAGE_BACKDROP_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >
@@ -405,7 +514,13 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function LitterBlueprintArt({ compact = false }: { compact?: boolean }) {
+function LitterBlueprintArt({
+  compact = false,
+  hueRotateDeg = 0,
+}: {
+  compact?: boolean;
+  hueRotateDeg?: number;
+}) {
   const idPrefix = useId().replaceAll(":", "");
   const id = (suffix: string) => `${idPrefix}-stage-litter-bp-${suffix}`;
 
@@ -414,6 +529,7 @@ function LitterBlueprintArt({ compact = false }: { compact?: boolean }) {
       className="stage-art stage-blueprint-litter h-full w-full"
       fill="none"
       preserveAspectRatio="xMinYMin slice"
+      style={stageArtFilterStyle(hueRotateDeg)}
       viewBox={compact ? "64 0 8192 96" : STAGE_BACKDROP_VIEW_BOX}
       xmlns="http://www.w3.org/2000/svg"
     >

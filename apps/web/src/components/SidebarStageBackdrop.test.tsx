@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   resolveEnvironmentIdentificationPillLabel,
+  resolveSidebarArtworkPresentation,
   resolveSidebarStageBackdropVariant,
   resolveSidebarStageFocusRingOffsetClass,
   StageBackdropArt,
@@ -10,6 +11,42 @@ import {
 } from "./SidebarStageBackdrop";
 
 describe("SidebarStageBackdrop", () => {
+  it("resolves custom theme artwork independently of the app stage", () => {
+    expect(
+      resolveSidebarArtworkPresentation({
+        stageLabel: "Latest",
+        identificationEnabled: false,
+        themeArtwork: { version: "nightly", hue: "oklch(0.6 0.2 20)" },
+        accent: "oklch(0.6 0.2 260)",
+      }),
+    ).toMatchObject({ variant: "nightly" });
+    expect(
+      resolveSidebarArtworkPresentation({
+        stageLabel: "Dev",
+        identificationEnabled: true,
+        themeArtwork: { version: "off" },
+        accent: "oklch(0.6 0.2 260)",
+      }),
+    ).toBeNull();
+    expect(
+      resolveSidebarArtworkPresentation({
+        stageLabel: "Nightly",
+        identificationEnabled: true,
+        themeArtwork: true,
+        accent: "oklch(0.6 0.2 260)",
+      }),
+    ).toEqual({ variant: "nightly", hueRotateDeg: 0 });
+    expect(
+      resolveSidebarArtworkPresentation({
+        stageLabel: "Dev",
+        identificationEnabled: true,
+        themeArtwork: undefined,
+        accent: "oklch(0.6 0.2 260)",
+        previewArtwork: { version: "dev", hue: "oklch(0.6 0.2 20)" },
+      })?.variant,
+    ).toBe("dev");
+  });
+
   it("resolves stage artwork only when enabled", () => {
     expect(resolveSidebarStageBackdropVariant("Dev")).toBe("dev");
     expect(resolveSidebarStageBackdropVariant("Nightly")).toBe("nightly");
@@ -64,6 +101,11 @@ describe("SidebarStageBackdrop", () => {
     expect(devMarkup).toContain("var(--stage-art-line)");
     expect(nightlyMarkup).not.toMatch(/#[0-9a-f]{3,8}/i);
     expect(devMarkup).not.toMatch(/#[0-9a-f]{3,8}/i);
+  });
+
+  it("applies a hue-rotate filter when the theme shifts artwork color", () => {
+    const markup = renderToStaticMarkup(<StageBackdropArt hueRotateDeg={42} variant="dev" />);
+    expect(markup).toContain("hue-rotate(42deg)");
   });
 
   it.each([

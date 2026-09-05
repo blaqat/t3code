@@ -25,14 +25,19 @@ import {
   installCustomTheme,
   isThemeColor,
   parseThemeFile,
+  persistableThemeSidebarArtwork,
   removeCustomTheme,
+  resolveThemeSidebarArtwork,
+  themeColorToHex,
   themeIdFromName,
   updateThemeColorFamily,
   updateCustomTheme,
+  type SidebarArtworkVersion,
   type ThemeAppearance,
   type ThemeColors,
   type ThemeColorRole,
   type ThemeDefinition,
+  type ThemeSidebarArtwork,
 } from "../../themePalette";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -40,7 +45,7 @@ import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { getThemeRoleLabel, ThemeColorField } from "./ThemeColorPicker";
+import { getThemeRoleLabel, ThemeColorField, ThemeColorPicker } from "./ThemeColorPicker";
 import {
   clearThemeInspectorHover,
   clearThemeInspectorHighlights,
@@ -53,6 +58,27 @@ import {
 } from "./themeInspector";
 
 const THEME_EDITOR_SIMPLE_ROLES: ReadonlyArray<ThemeColorRole> = ["canvas", "accent"];
+
+const SIDEBAR_ARTWORK_VERSION_OPTIONS: ReadonlyArray<{
+  value: SidebarArtworkVersion;
+  label: string;
+}> = [
+  { value: "off", label: "Off" },
+  { value: "nightly", label: "Nightly" },
+  { value: "dev", label: "Dev" },
+];
+
+function editorSidebarArtwork(
+  theme: ThemeDefinition | null | undefined,
+  accent: string,
+): ThemeSidebarArtwork {
+  // Custom themes without a setting start off; built-in `true` does not copy
+  // into a user theme, so a duplicate also starts from the off default.
+  return resolveThemeSidebarArtwork(
+    theme && theme.sidebarArtwork !== true ? theme.sidebarArtwork : undefined,
+    accent,
+  );
+}
 
 type ThemeEditorColorFamily = Readonly<{
   id: string;
@@ -310,6 +336,8 @@ export function ThemeEditorPanel({
     Record<ThemeAppearance, boolean>
   >({ light: false, dark: false });
   const [shouldRegenerateGuidedColors, setShouldRegenerateGuidedColors] = useState(false);
+  const [sidebarArtworkVersion, setSidebarArtworkVersion] = useState<SidebarArtworkVersion>("off");
+  const [sidebarArtworkHue, setSidebarArtworkHue] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
   const [roleQuery, setRoleQuery] = useState("");
@@ -408,6 +436,15 @@ export function ThemeEditorPanel({
       // must stay read-only until a color changes.
       setShouldRegenerateGuidedColors(sourceTheme !== null && sourceTheme.managed !== true);
       setColorsByAppearance(nextColors);
+      const seededArtwork = editorSidebarArtwork(editingTheme, nextColors[nextAppearance].accent);
+      setSidebarArtworkVersion(seededArtwork.version);
+      setSidebarArtworkHue(
+        editingTheme &&
+          typeof editingTheme.sidebarArtwork === "object" &&
+          editingTheme.sidebarArtwork.hue
+          ? seededArtwork.hue
+          : undefined,
+      );
       setSelectedRole(null);
       setUsageCount(null);
       setIsInspecting(false);
@@ -471,8 +508,18 @@ export function ThemeEditorPanel({
   // comes back when the editor closes, including on cancel.
   useEffect(() => {
     if (!open || !isDraftSeeded) return;
-    applyThemeColorPreview(colorsByAppearance[activeAppearance], activeAppearance);
-  }, [activeAppearance, colorsByAppearance, isDraftSeeded, open]);
+    applyThemeColorPreview(colorsByAppearance[activeAppearance], activeAppearance, {
+      version: sidebarArtworkVersion,
+      hue: sidebarArtworkHue ?? colorsByAppearance[activeAppearance].accent,
+    });
+  }, [
+    activeAppearance,
+    colorsByAppearance,
+    isDraftSeeded,
+    open,
+    sidebarArtworkHue,
+    sidebarArtworkVersion,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -787,6 +834,14 @@ export function ThemeEditorPanel({
           }
         : colorsByAppearance;
 
+      const sidebarArtworkForSave = persistableThemeSidebarArtwork(
+        {
+          version: sidebarArtworkVersion,
+          ...(sidebarArtworkHue ? { hue: sidebarArtworkHue } : {}),
+        },
+        colorsForSave[activeAppearance].accent,
+      );
+
       let savedTheme: ThemeDefinition;
       let mergedAppearance: ThemeAppearance | null = null;
       let retiredTheme: ThemeDefinition | null = null;
@@ -814,6 +869,7 @@ export function ThemeEditorPanel({
               ...Object.fromEntries(editedModes.map((mode) => [mode, colorsForSave[mode]])),
             },
             ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
+            ...(sidebarArtworkForSave ? { sidebarArtwork: sidebarArtworkForSave } : {}),
           }),
           ...(mergeTarget.collection ? { collection: mergeTarget.collection } : {}),
         });
@@ -845,6 +901,7 @@ export function ThemeEditorPanel({
               ? { variants: { [variantAppearance]: colorsForSave[variantAppearance] } }
               : {}),
             ...(isAdvanced ? {} : { managed: true }),
+            ...(sidebarArtworkForSave ? { sidebarArtwork: sidebarArtworkForSave } : {}),
           }),
           ...(editingTheme.collection ? { collection: editingTheme.collection } : {}),
         });
@@ -872,6 +929,9 @@ export function ThemeEditorPanel({
               [activeAppearance]: colorsForSave[activeAppearance],
             },
             ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
+            ...(mergeTarget.sidebarArtwork && mergeTarget.sidebarArtwork !== true
+              ? { sidebarArtwork: mergeTarget.sidebarArtwork }
+              : {}),
           }),
           ...(mergeTarget.collection ? { collection: mergeTarget.collection } : {}),
         });
@@ -883,6 +943,7 @@ export function ThemeEditorPanel({
             appearance: activeAppearance,
             colors: colorsForSave[activeAppearance],
             ...(isAdvanced ? {} : { managed: true }),
+            ...(sidebarArtworkForSave ? { sidebarArtwork: sidebarArtworkForSave } : {}),
           }),
         );
       }
@@ -961,6 +1022,62 @@ export function ThemeEditorPanel({
         <TooltipTrigger render={button} />
         <TooltipPopup>{lockReason}</TooltipPopup>
       </Tooltip>
+    );
+  };
+
+  const renderSidebarArtworkControls = () => {
+    const accent = colorsByAppearance[activeAppearance].accent;
+    const hueValue = sidebarArtworkHue ?? accent;
+    const hueHex = themeColorToHex(hueValue) ?? hueValue;
+    const artworkEnabled = sidebarArtworkVersion !== "off";
+
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3">
+          <span className="text-sm font-medium">Sidebar art</span>
+          <ToggleGroup
+            aria-label="Sidebar artwork version"
+            variant="segmented"
+            value={[sidebarArtworkVersion]}
+            onValueChange={(next) => {
+              const version = next[0];
+              if (version === "off" || version === "nightly" || version === "dev") {
+                setSidebarArtworkVersion(version);
+              }
+            }}
+          >
+            {SIDEBAR_ARTWORK_VERSION_OPTIONS.map((option) => (
+              <Toggle key={option.value} value={option.value}>
+                {option.label}
+              </Toggle>
+            ))}
+          </ToggleGroup>
+        </div>
+        {artworkEnabled ? (
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-center gap-3">
+            <div>
+              <span className="text-sm font-medium">Art hue</span>
+              <p className="text-xs text-muted-foreground">Defaults to accent</p>
+            </div>
+            <div className="flex min-w-0 items-center justify-end gap-2">
+              <ThemeColorPicker
+                label="Art hue"
+                onChange={(value) => setSidebarArtworkHue(value)}
+                value={isThemeColor(hueValue) ? hueValue : "#000000"}
+              />
+              <Input
+                aria-label="Art hue hex value"
+                className="w-28 shrink-0 rounded-md border-0 bg-black/10 font-mono text-xs text-foreground shadow-none focus-within:bg-black/15 focus-within:ring-0 dark:bg-black/20 dark:focus-within:bg-black/25 [&_[data-slot=input]]:text-right"
+                nativeInput
+                onChange={(event) => setSidebarArtworkHue(event.currentTarget.value)}
+                size="sm"
+                unstyled
+                value={hueHex}
+              />
+            </div>
+          </div>
+        ) : null}
+      </div>
     );
   };
 
@@ -1249,6 +1366,7 @@ export function ThemeEditorPanel({
               </p>
             ) : null}
             {renderAppearanceButtons()}
+            {renderSidebarArtworkControls()}
             <div className="space-y-3">
               {renderColorsHeader()}
               {renderColorFields()}

@@ -58,6 +58,14 @@ export function environmentThemeDefinition(theme: EnvironmentTheme): ThemeDefini
     appearance: theme.appearance,
     colors: publishedThemeColors(theme, theme.appearance, theme.colors),
     ...(Object.keys(variants).length > 0 ? { variants } : {}),
+    ...(theme.sidebarArtwork && theme.sidebarArtwork.version !== "off"
+      ? {
+          sidebarArtwork: {
+            version: theme.sidebarArtwork.version,
+            ...(theme.sidebarArtwork.hue ? { hue: theme.sidebarArtwork.hue } : {}),
+          },
+        }
+      : {}),
     // Only the pure seeded form is guided-generator output. An exported file,
     // or seeds carrying explicit role overrides, must open Duplicate in the
     // advanced editor -- the guided one regenerates from canvas and accent and

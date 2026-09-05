@@ -63,10 +63,22 @@ describe("environment themes", () => {
     expect(theme.label).toBe("Shared Light");
     expect(theme.colors.accent).toBeTruthy();
     expect(theme.variants?.dark?.canvas).toBeTruthy();
+    expect(theme.sidebarArtwork).toBeUndefined();
     for (const role of THEME_COLOR_ROLES) {
       expect(theme.colors[role], `missing ${role}`).toBeTruthy();
       expect(theme.variants?.dark?.[role], `missing dark ${role}`).toBeTruthy();
     }
+  });
+
+  it("keeps published sidebar artwork and defaults omitted settings to off", () => {
+    const withArt = environmentThemeDefinition({
+      ...NIGHTFALL_THEME,
+      sidebarArtwork: { version: "nightly", hue: "#7aa2f7" },
+    });
+    const withoutArt = environmentThemeDefinition(NIGHTFALL_THEME);
+
+    expect(withArt.sidebarArtwork).toEqual({ version: "nightly", hue: "#7aa2f7" });
+    expect(withoutArt.sidebarArtwork).toBeUndefined();
   });
 
   // The generator follows the seed canvas's luminance, so a dark theme's

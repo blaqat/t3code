@@ -10,16 +10,35 @@ import {
   OCEAN_THEME,
   T3_CHAT_THEME,
   RESERVED_THEME_IDS,
+  SIDEBAR_ARTWORK_VERSIONS,
   THEME_COLOR_ROLES,
+  type SidebarArtworkVersion,
   type ThemeAppearance,
   type ThemeColorRole,
   type ThemeColors,
   type ThemeDefinition,
+  type ThemeSidebarArtwork,
   type ThemeVariants,
 } from "@t3tools/shared/themePalettes";
 
-export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
-export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
+export {
+  EMBER_THEME,
+  GROVE_THEME,
+  IRIS_THEME,
+  OCEAN_THEME,
+  SIDEBAR_ARTWORK_VERSIONS,
+  T3_CHAT_THEME,
+  THEME_COLOR_ROLES,
+};
+export type {
+  SidebarArtworkVersion,
+  ThemeAppearance,
+  ThemeColorRole,
+  ThemeColors,
+  ThemeDefinition,
+  ThemeSidebarArtwork,
+  ThemeVariants,
+};
 
 export const T3_CHAT_THEME_ID = "t3-chat" as const;
 const GROVE_THEME_ID = "grove" as const;
@@ -51,6 +70,7 @@ export type ThemeFile = Readonly<{
   variants?: ThemeVariantOverrides;
   collection?: ThemeCollection;
   managed?: boolean;
+  sidebarArtwork?: ThemeSidebarArtwork;
 }>;
 
 // Reserved ids come from shared so the CLI, the server watcher, and this
@@ -76,9 +96,9 @@ type CustomThemeLibrarySnapshot =
 
 let customThemeLibrarySnapshot: CustomThemeLibrarySnapshot | null = null;
 const themePreviewListeners = new Set<() => void>();
-let themePreviewSidebarArtwork: boolean | null = null;
+let themePreviewSidebarArtwork: ThemeSidebarArtwork | false | null = null;
 
-export function getThemePreviewSidebarArtwork(): boolean | null {
+export function getThemePreviewSidebarArtwork(): ThemeSidebarArtwork | false | null {
   return themePreviewSidebarArtwork;
 }
 
@@ -87,8 +107,17 @@ export function subscribeToThemePreview(listener: () => void): () => void {
   return () => themePreviewListeners.delete(listener);
 }
 
-function setThemePreviewSidebarArtwork(next: boolean | null): void {
-  if (themePreviewSidebarArtwork === next) return;
+function themeSidebarArtworkEquals(
+  left: ThemeSidebarArtwork | false | null,
+  right: ThemeSidebarArtwork | false | null,
+): boolean {
+  if (left === right) return true;
+  if (left === false || right === false || left === null || right === null) return false;
+  return left.version === right.version && left.hue === right.hue;
+}
+
+function setThemePreviewSidebarArtwork(next: ThemeSidebarArtwork | false | null): void {
+  if (themeSidebarArtworkEquals(themePreviewSidebarArtwork, next)) return;
   themePreviewSidebarArtwork = next;
   for (const listener of themePreviewListeners) listener();
 }
@@ -120,6 +149,94 @@ function parseThemeCollection(value: unknown): ThemeCollection | undefined {
     isThemeLabel(value.label)
     ? { id: value.id, label: value.label.trim() }
     : undefined;
+}
+
+export function isSidebarArtworkVersion(value: unknown): value is SidebarArtworkVersion {
+  return (
+    typeof value === "string" && (SIDEBAR_ARTWORK_VERSIONS as readonly string[]).includes(value)
+  );
+}
+
+function parseThemeSidebarArtworkHue(value: unknown): string | undefined {
+  const normalized = toCanonicalThemeColor(value);
+  return normalized ?? undefined;
+}
+
+/**
+ * Reads a stored or imported artwork setting. Built-in `true` stays as-is;
+ * custom themes only keep an explicit version/hue object. Missing or invalid
+ * values are omitted so callers can apply the off + accent defaults.
+ */
+export function parseThemeSidebarArtwork(
+  value: unknown,
+): boolean | ThemeSidebarArtwork | undefined {
+  if (value === true) return true;
+  if (!isRecord(value) || !isSidebarArtworkVersion(value.version)) return undefined;
+  const hue = parseThemeSidebarArtworkHue(value.hue);
+  return {
+    version: value.version,
+    ...(hue ? { hue } : {}),
+  };
+}
+
+export const DEFAULT_SIDEBAR_ARTWORK: ThemeSidebarArtwork = { version: "off" };
+
+/** Native hues of the shipped nightly/dev SVGs, used to compute hue-rotate. */
+export const SIDEBAR_ARTWORK_NATIVE_HUE = {
+  nightly: 278,
+  dev: 260,
+} as const;
+
+export function resolveThemeSidebarArtwork(
+  artwork: boolean | ThemeSidebarArtwork | undefined,
+  accent: string,
+): ThemeSidebarArtwork {
+  if (artwork === true) return { version: "off" };
+  if (artwork && isSidebarArtworkVersion(artwork.version)) {
+    return {
+      version: artwork.version,
+      hue: artwork.hue ?? accent,
+    };
+  }
+  return { version: "off", hue: accent };
+}
+
+export function themeSidebarArtworkIsEnabled(
+  artwork: boolean | ThemeSidebarArtwork | undefined,
+): boolean {
+  if (artwork === true) return true;
+  if (!artwork || typeof artwork !== "object") return false;
+  return artwork.version === "nightly" || artwork.version === "dev";
+}
+
+export function persistableThemeSidebarArtwork(
+  artwork: boolean | ThemeSidebarArtwork | undefined,
+  accent?: string,
+): ThemeSidebarArtwork | undefined {
+  if (artwork === true || !artwork) return undefined;
+  if (artwork.version === "off") return undefined;
+  const hue = artwork.hue && artwork.hue !== accent ? artwork.hue : undefined;
+  return {
+    version: artwork.version,
+    ...(hue ? { hue } : {}),
+  };
+}
+
+/** Hue in degrees from a CSS color, or null when the color has no chroma. */
+export function themeColorHue(value: string): number | null {
+  const parsed = parseThemeColor(value);
+  if (!parsed || parsed.color.C < 0.0000005) return null;
+  return ((parsed.color.h % 360) + 360) % 360;
+}
+
+export function sidebarArtworkHueRotateDeg(
+  variant: "nightly" | "dev",
+  hueColor: string | undefined,
+): number {
+  if (!hueColor) return 0;
+  const targetHue = themeColorHue(hueColor);
+  if (targetHue === null) return 0;
+  return targetHue - SIDEBAR_ARTWORK_NATIVE_HUE[variant];
 }
 
 /**
@@ -176,6 +293,8 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
   if (value.variants !== undefined && variants === null) return null;
   const collection = parseThemeCollection(value.collection);
 
+  const sidebarArtwork = parseThemeSidebarArtwork(value.sidebarArtwork);
+
   return {
     id: value.id,
     label: value.label.trim(),
@@ -184,6 +303,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
     ...(variants ? { variants } : {}),
     ...(collection ? { collection } : {}),
     ...(value.managed === true ? { managed: true } : {}),
+    ...(sidebarArtwork && sidebarArtwork !== true ? { sidebarArtwork } : {}),
   };
 }
 
@@ -574,8 +694,13 @@ function decodeThemeColors(colors: ThemeColors): ThemeColors {
 }
 
 function canonicalizeThemeDefinition(theme: ThemeDefinition): ThemeDefinition {
+  const { sidebarArtwork: rawSidebarArtwork, ...rest } = theme;
+  const sidebarArtwork = persistableThemeSidebarArtwork(
+    parseThemeSidebarArtwork(rawSidebarArtwork),
+    theme.colors.accent,
+  );
   return {
-    ...theme,
+    ...rest,
     colors: decodeThemeColors(theme.colors),
     ...(theme.variants
       ? {
@@ -587,6 +712,7 @@ function canonicalizeThemeDefinition(theme: ThemeDefinition): ThemeDefinition {
           ) as ThemeVariants,
         }
       : {}),
+    ...(sidebarArtwork ? { sidebarArtwork } : {}),
   };
 }
 
@@ -1204,13 +1330,9 @@ export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | nu
   );
 }
 
-/** Artwork palettes are reviewed alongside built-ins; user themes always use the pill fallback. */
+/** Artwork is on for reviewed built-ins and for custom themes that opt into a version. */
 export function themeAllowsSidebarArtwork(theme: ThemePreference): boolean {
-  const themeId = themeIdFromPreference(theme);
-  return (
-    BUILT_IN_THEME_DEFINITIONS.find((definition) => definition.id === themeId)?.sidebarArtwork ===
-    true
-  );
+  return themeSidebarArtworkIsEnabled(getThemeDefinition(theme)?.sidebarArtwork);
 }
 
 /**
@@ -1522,6 +1644,17 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
     }
   }
 
+  if (
+    value.sidebarArtwork !== undefined &&
+    parseThemeSidebarArtwork(value.sidebarArtwork) === undefined
+  ) {
+    throw new Error('sidebarArtwork must be { version: "off" | "nightly" | "dev", hue?: color }.');
+  }
+  const sidebarArtwork = persistableThemeSidebarArtwork(
+    parseThemeSidebarArtwork(value.sidebarArtwork),
+    overrides.accent ?? fallback.accent,
+  );
+
   return {
     id,
     label: name.trim(),
@@ -1530,11 +1663,16 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
     ...(Object.keys(variants).length > 0 ? { variants } : {}),
     ...(collection ? { collection } : {}),
     ...(value.managed === true ? { managed: true } : {}),
+    ...(sidebarArtwork ? { sidebarArtwork } : {}),
   };
 }
 
 export function serializeThemeFile(theme: ThemeDefinition): string {
   const canonicalTheme = canonicalizeThemeDefinition(theme);
+  const sidebarArtwork = persistableThemeSidebarArtwork(
+    canonicalTheme.sidebarArtwork,
+    canonicalTheme.colors.accent,
+  );
   const file: ThemeFile = {
     version: THEME_FILE_VERSION,
     id: canonicalTheme.id,
@@ -1544,6 +1682,7 @@ export function serializeThemeFile(theme: ThemeDefinition): string {
     ...(canonicalTheme.variants ? { variants: canonicalTheme.variants } : {}),
     ...(canonicalTheme.collection ? { collection: canonicalTheme.collection } : {}),
     ...(canonicalTheme.managed ? { managed: true } : {}),
+    ...(sidebarArtwork ? { sidebarArtwork } : {}),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
@@ -1620,14 +1759,17 @@ export const THEME_PREVIEW_ID = "__preview";
  * can be judged against the real interface instead of a miniature. Callers
  * restore the stored theme (refreshTheme) when the draft goes away.
  */
-export function applyThemeColorPreview(colors: ThemeColors, appearance: ThemeAppearance): void {
+export function applyThemeColorPreview(
+  colors: ThemeColors,
+  appearance: ThemeAppearance,
+  sidebarArtwork?: ThemeSidebarArtwork,
+): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   if (!root?.style) return;
 
-  // Drafts become user-controlled themes when saved, so their preview keeps
-  // the fixed stage artwork hidden even when it was seeded from a built-in.
-  setThemePreviewSidebarArtwork(false);
+  const resolvedArtwork = resolveThemeSidebarArtwork(sidebarArtwork, colors.accent);
+  setThemePreviewSidebarArtwork(resolvedArtwork.version === "off" ? false : resolvedArtwork);
   root.dataset.themeId = THEME_PREVIEW_ID;
   root.classList.toggle("dark", appearance === "dark");
   for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
