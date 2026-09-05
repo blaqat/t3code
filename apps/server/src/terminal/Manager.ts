@@ -1295,6 +1295,7 @@ function createTerminalSpawnEnv(
         key === "CODEX_HOME" || key === "CLAUDE_CONFIG_DIR" ? expandHomePath(value) : value;
     }
   }
+  spawnEnv.TERM_PROGRAM = "t3code";
   // An explicit empty override opts out for terminals started without a client.
   // Otherwise both PTY backends feed truecolor-capable terminal clients.
   if (!spawnEnv.COLORTERM && runtimeEnv?.COLORTERM === undefined) {

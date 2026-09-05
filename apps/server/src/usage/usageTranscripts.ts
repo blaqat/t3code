@@ -70,7 +70,9 @@ export function totalTokens(totals: UsageTokenTotals): number {
 export function mightCarryUsage(line: string, provider: UsageProviderKind): boolean {
   if (provider === "claude") return line.includes('"usage"');
   if (provider === "grok") return line.includes('"turn_completed"');
-  return line.includes('"token_count"');
+  if (provider === "codex") return line.includes('"token_count"');
+  // Cursor and OpenCode use dedicated readers (dashboard API / SQLite).
+  return false;
 }
 
 /**

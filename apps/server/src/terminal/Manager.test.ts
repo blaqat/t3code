@@ -1832,6 +1832,7 @@ it.layer(
           PORT: "5173",
           T3CODE_PORT: "3773",
           VITE_DEV_SERVER_URL: "http://localhost:5173",
+          TERM_PROGRAM: "Cursor",
           TEST_TERMINAL_KEEP: "keep-me",
         },
       });
@@ -1843,6 +1844,7 @@ it.layer(
       expect(spawnInput.env.PORT).toBeUndefined();
       expect(spawnInput.env.T3CODE_PORT).toBeUndefined();
       expect(spawnInput.env.VITE_DEV_SERVER_URL).toBeUndefined();
+      expect(spawnInput.env.TERM_PROGRAM).toBe("t3code");
       // Arbitrary host env vars must pass through — terminals inherit the
       // user's environment apart from the explicit blocklist.
       expect(spawnInput.env.TEST_TERMINAL_KEEP).toBe("keep-me");
@@ -1941,6 +1943,7 @@ it.layer(
           env: {
             T3CODE_PROJECT_ROOT: "/repo",
             T3CODE_WORKTREE_PATH: "/repo/worktree-a",
+            TERM_PROGRAM: "custom",
             CUSTOM_FLAG: "1",
           },
         }),
@@ -1951,6 +1954,7 @@ it.layer(
 
       assert.equal(spawnInput.env.T3CODE_PROJECT_ROOT, "/repo");
       assert.equal(spawnInput.env.T3CODE_WORKTREE_PATH, "/repo/worktree-a");
+      assert.equal(spawnInput.env.TERM_PROGRAM, "t3code");
       assert.equal(spawnInput.env.CUSTOM_FLAG, "1");
     }),
   );

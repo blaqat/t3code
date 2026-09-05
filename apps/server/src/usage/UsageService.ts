@@ -1,9 +1,9 @@
 /**
  * UsageService - scans provider transcripts and returns priced usage buckets.
  *
- * The scan reads the provider CLIs' own session files (Claude Code, Codex, and
- * Grok Build) rather than T3 Code's orchestration projections, so usage covers
- * turns driven outside T3 Code too. This is the approach `ccusage` takes.
+ * The scan reads provider session files (Claude Code, Codex, and Grok Build),
+ * Cursor's dashboard API, and OpenCode's local database rather than T3 Code's
+ * orchestration projections, so usage covers turns driven outside T3 Code too.
  *
  * Transcripts are append-only, so parsed records are memoised per file by
  * `(size, mtime)`. A cold 30-day scan of ~1.4 GB lands around 2-3 seconds; warm
@@ -24,7 +24,7 @@ import {
   type UsageSummaryInput,
   UsageReadError,
 } from "@t3tools/contracts";
-import { HostProcessEnvironment } from "@t3tools/shared/hostProcess";
+import { HostProcessEnvironment, HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -44,6 +44,11 @@ import { expandHomePath } from "../pathExpansion.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveClaudeHomePath } from "../provider/Drivers/ClaudeHome.ts";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
+import { fetchCursorUsage } from "./cursorUsageApi.ts";
+import { resolveCursorSessionAuth } from "./cursorUsageAuth.ts";
+import { cursorUsageEventsToRecords } from "./cursorUsageRecords.ts";
+import { openCodeDatabaseExists, resolveOpenCodeDatabasePath } from "./opencodeUsageHome.ts";
+import { readOpenCodeUsageRecords } from "./opencodeUsageReader.ts";
 import { UsageAggregator } from "./usageAggregation.ts";
 import { createOverrideRateTable, parseRateTable, type RateTable } from "./usagePricing.ts";
 import {
@@ -138,6 +143,7 @@ export const make = Effect.gen(function* () {
   const config = yield* ServerConfig;
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const httpClient = yield* HttpClient.HttpClient;
+  const hostPlatform = yield* HostProcessPlatform;
   const hostEnvironment = yield* HostProcessEnvironment;
 
   const fileCache: ScanCache = new Map();
@@ -527,6 +533,153 @@ export const make = Effect.gen(function* () {
         distinctSessions: sessionIds.size,
         message: null,
       });
+    }
+
+    const untilStart = DateTime.make(`${input.untilDay}T00:00:00Z`);
+    const windowEndMs =
+      hourlyWindow?.untilTimeMs ??
+      (Option.isNone(untilStart)
+        ? startedAtMs
+        : DateTime.toEpochMillis(untilStart.value) + 24 * 60 * 60 * 1000 + MTIME_SLACK_MS);
+
+    const cursorAuth = yield* Effect.promise(() =>
+      resolveCursorSessionAuth({ platform: hostPlatform, env: hostEnvironment }),
+    );
+    if (cursorAuth === null) {
+      sources.push({
+        fingerprint: {
+          hostId,
+          provider: "cursor",
+          resolvedHomePath: "cursor.com",
+          volumeId: "",
+        },
+        status: "missing",
+        scannedFiles: 0,
+        skippedFiles: 0,
+        malformedRecords: 0,
+        distinctSessions: 0,
+        message: "No Cursor session is available on this environment.",
+      });
+    } else {
+      const cursorFetch = yield* fetchCursorUsage(cursorAuth.cookieValue, {
+        startMs: windowStartMs,
+        endMs: windowEndMs,
+      }).pipe(
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.catchCause(() => Effect.succeed(null)),
+      );
+      if (cursorFetch === null) {
+        sources.push({
+          fingerprint: {
+            hostId,
+            provider: "cursor",
+            resolvedHomePath: "cursor.com",
+            volumeId: cursorAuth.subject ?? "",
+          },
+          status: "failed",
+          scannedFiles: 0,
+          skippedFiles: 0,
+          malformedRecords: 0,
+          distinctSessions: 0,
+          message: "Cursor usage could not be read from the dashboard API.",
+        });
+      } else {
+        const cursorRecords = cursorUsageEventsToRecords(cursorFetch.events);
+        const cursorSessions = new Set<string>();
+        let scannedRecords = 0;
+        for (const record of cursorRecords) {
+          if (aggregator.add(record)) {
+            scannedRecords += 1;
+            if (record.sessionId.length > 0) cursorSessions.add(record.sessionId);
+          }
+        }
+        sources.push({
+          fingerprint: {
+            hostId,
+            provider: "cursor",
+            resolvedHomePath: cursorFetch.identity.email ?? "cursor.com",
+            volumeId: cursorFetch.identity.subject ?? cursorAuth.subject ?? "",
+          },
+          status: cursorFetch.truncated ? "partial" : "ok",
+          scannedFiles: scannedRecords,
+          skippedFiles: Math.max(0, cursorRecords.length - scannedRecords),
+          malformedRecords: 0,
+          distinctSessions: cursorSessions.size,
+          message: cursorFetch.truncated
+            ? "Cursor usage was truncated before the full window was read."
+            : null,
+        });
+      }
+    }
+
+    const openCodeDbPath = resolveOpenCodeDatabasePath(hostEnvironment);
+    if (!openCodeDatabaseExists(openCodeDbPath)) {
+      sources.push({
+        fingerprint: {
+          hostId,
+          provider: "opencode",
+          resolvedHomePath: openCodeDbPath,
+          volumeId: "",
+        },
+        status: "missing",
+        scannedFiles: 0,
+        skippedFiles: 0,
+        malformedRecords: 0,
+        distinctSessions: 0,
+        message: "No OpenCode database on this environment.",
+      });
+    } else {
+      // The OpenCode reader is synchronous (node:sqlite DatabaseSync). Wrapping
+      // it in Effect.promise makes Effect call `.then` on the result object and
+      // defects the whole summary — including Claude/Codex that already scanned.
+      const openCodeRead = yield* Effect.sync(() => {
+        try {
+          return readOpenCodeUsageRecords(openCodeDbPath, {
+            startMs: windowStartMs,
+            endMs: windowEndMs,
+          });
+        } catch {
+          return null;
+        }
+      });
+      const openCodeVolumeId = yield* Effect.promise(() =>
+        readDirectoryVolumeId(path.dirname(openCodeDbPath)),
+      );
+      if (openCodeRead === null) {
+        sources.push({
+          fingerprint: {
+            hostId,
+            provider: "opencode",
+            resolvedHomePath: openCodeDbPath,
+            volumeId: openCodeVolumeId,
+          },
+          status: "failed",
+          scannedFiles: 0,
+          skippedFiles: 0,
+          malformedRecords: 0,
+          distinctSessions: 0,
+          message: "OpenCode usage could not be read from the local database.",
+        });
+      } else {
+        let scannedRecords = 0;
+        for (const record of openCodeRead.records) {
+          if (aggregator.add(record)) scannedRecords += 1;
+        }
+        sources.push({
+          fingerprint: {
+            hostId,
+            provider: "opencode",
+            resolvedHomePath: openCodeDbPath,
+            volumeId: openCodeVolumeId,
+          },
+          status: "ok",
+          scannedFiles: scannedRecords,
+          skippedFiles: openCodeRead.skippedRows,
+          malformedRecords: 0,
+          distinctSessions: openCodeRead.distinctSessions,
+          message: null,
+        });
+      }
     }
 
     const pruned = pruneScanCache(fileCache, {

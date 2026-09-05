@@ -97,6 +97,26 @@ describe("scan cache round trip", () => {
     expect(restored.get("/codex.jsonl")).toEqual(original.get("/codex.jsonl"));
   });
 
+  it("restores Cursor and OpenCode entries through the incremental cache format", () => {
+    const original: ScanCache = new Map(
+      (["cursor", "opencode"] as const).map((provider) => [
+        `/${provider}.jsonl`,
+        {
+          size: 40,
+          mtimeMs: 300,
+          provider,
+          records: [record({ provider, model: `${provider}-model` })],
+          tailRecords: [],
+          position: position(),
+        },
+      ]),
+    );
+
+    const restored = decodeScanCache(JSON.parse(JSON.stringify(encodeScanCache(original))));
+
+    expect(restored).toEqual(original);
+  });
+
   it("drops an entry whose persisted parse state is corrupt", () => {
     // Resuming with a bad reducer state would attach appended usage to the
     // wrong model or replay fork-copied history; that entry must cold parse.
