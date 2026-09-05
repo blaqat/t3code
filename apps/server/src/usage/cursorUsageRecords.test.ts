@@ -1,13 +1,23 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { buildCursorSessionCookie, decodeJwtSubject } from "./cursorUsageAuth.ts";
+import {
+  buildCursorSessionCookie,
+  cursorDashboardSessionAuthFromRaw,
+  decodeJwtSubject,
+  isCursorDashboardSessionAuth,
+  resolveCursorSessionAuth,
+} from "./cursorUsageAuth.ts";
 import { cursorUsageEventToRecord, cursorUsageEventsToRecords } from "./cursorUsageRecords.ts";
 
-/** Minimal three-segment JWT with payload `{"sub":"user_test"}`. */
-function jwtWithSub(sub: string): string {
+/** Minimal three-segment JWT. */
+function jwtWithClaims(claims: Record<string, unknown>): string {
   const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
-  const payload = Buffer.from(JSON.stringify({ sub, type: "session" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
   return `${header}.${payload}.sig`;
+}
+
+function jwtWithSub(sub: string, extra: Record<string, unknown> = {}): string {
+  return jwtWithClaims({ sub, type: "session", ...extra });
 }
 
 describe("buildCursorSessionCookie", () => {
@@ -54,6 +64,55 @@ describe("decodeJwtSubject", () => {
 
   it("returns null for garbage", () => {
     expect(decodeJwtSubject("not-a-jwt")).toBeNull();
+  });
+});
+
+describe("isCursorDashboardSessionAuth", () => {
+  it("accepts a session JWT", () => {
+    const auth = buildCursorSessionCookie(jwtWithSub("user_01ABC"));
+    expect(auth).not.toBeNull();
+    expect(isCursorDashboardSessionAuth(auth!)).toBe(true);
+  });
+
+  it("rejects cursor-agent API key JWTs", () => {
+    const token = jwtWithClaims({ sub: "user_01ABC", type: "api_key_token" });
+    const auth = buildCursorSessionCookie(token);
+    expect(auth).not.toBeNull();
+    expect(isCursorDashboardSessionAuth(auth!)).toBe(false);
+    expect(cursorDashboardSessionAuthFromRaw(token)).toBeNull();
+  });
+
+  it("rejects expired session JWTs", () => {
+    const token = jwtWithSub("user_01ABC", { exp: 1 });
+    expect(cursorDashboardSessionAuthFromRaw(token)).toBeNull();
+  });
+});
+
+describe("resolveCursorSessionAuth", () => {
+  const isolatedEnv = {
+    HOME: "/tmp/t3-cursor-auth-missing",
+    USERPROFILE: "/tmp/t3-cursor-auth-missing",
+    XDG_CONFIG_HOME: "/tmp/t3-cursor-auth-missing",
+  } satisfies NodeJS.ProcessEnv;
+
+  it("uses an env session token", async () => {
+    const token = jwtWithSub("user_01ENV");
+    const auth = await resolveCursorSessionAuth({
+      platform: "linux",
+      env: { ...isolatedEnv, CURSOR_SESSION_TOKEN: token },
+    });
+    expect(auth?.subject).toBe("user_01ENV");
+  });
+
+  it("skips an env API key so it cannot hide a later session", async () => {
+    const auth = await resolveCursorSessionAuth({
+      platform: "linux",
+      env: {
+        ...isolatedEnv,
+        CURSOR_SESSION_TOKEN: jwtWithClaims({ sub: "user_01KEY", type: "api_key_token" }),
+      },
+    });
+    expect(auth).toBeNull();
   });
 });
 

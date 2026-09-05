@@ -3,11 +3,13 @@
  * Resolves a Cursor dashboard session cookie for usage reads.
  *
  * Cursor does not keep per-request token totals in local ACP stores, so usage
- * comes from cursor.com. Auth reuses the signed-in Cursor app / CLI session:
+ * comes from cursor.com. Auth reuses a signed-in Cursor session cookie, not a
+ * CLI API key. `cursor-agent` writes `cursor-access-token` to the keychain as
+ * an `api_key_token`; that credential is 401 on the dashboard usage API.
  *
  * 1. `CURSOR_SESSION_TOKEN` / `CURSOR_COOKIE` env override
- * 2. macOS keychain `cursor-access-token` (written by `cursor-agent`)
- * 3. Cursor IDE `state.vscdb` `cursorAuth/accessToken`
+ * 2. Cursor IDE `state.vscdb` `cursorAuth/accessToken`
+ * 3. macOS keychain `cursor-access-token` only when it is a session JWT
  *
  * The dashboard cookie is `WorkosCursorSessionToken=<sub>%3A%3A<jwt>`, not the
  * bare JWT.
@@ -53,6 +55,35 @@ export function decodeJwtSubject(token: string): string | null {
   const payload = decodeJwtPayload(token);
   const sub = payload?.["sub"];
   return typeof sub === "string" && sub.length > 0 ? sub : null;
+}
+
+function jwtFromCookieValue(cookieValue: string): string {
+  const encoded = cookieValue.indexOf("%3A%3A");
+  if (encoded >= 0) return cookieValue.slice(encoded + 6);
+  const raw = cookieValue.indexOf("::");
+  if (raw >= 0) return cookieValue.slice(raw + 2);
+  return cookieValue;
+}
+
+/**
+ * Dashboard usage needs a session JWT. Agent CLI keychain tokens are
+ * `api_key_token` and the usage events endpoint rejects them.
+ */
+export function isCursorDashboardSessionAuth(auth: CursorSessionAuth): boolean {
+  const payload = decodeJwtPayload(jwtFromCookieValue(auth.cookieValue));
+  if (payload === null) return false;
+  if (payload["type"] === "api_key_token") return false;
+  const exp = payload["exp"];
+  if (typeof exp === "number" && Number.isFinite(exp) && exp * 1000 <= Date.now()) {
+    return false;
+  }
+  return true;
+}
+
+export function cursorDashboardSessionAuthFromRaw(raw: string): CursorSessionAuth | null {
+  const auth = buildCursorSessionCookie(raw);
+  if (auth === null || !isCursorDashboardSessionAuth(auth)) return null;
+  return auth;
 }
 
 /**
@@ -169,32 +200,38 @@ async function readIdeAccessToken(
 }
 
 /**
- * Resolves the best available Cursor dashboard session for this machine.
+ * Resolves usable Cursor dashboard sessions for this machine.
  *
  * `platform` is required so callers pass `HostProcessPlatform` instead of this
- * helper reading `process.platform` directly.
+ * helper reading `process.platform` directly. API-key and expired JWTs are
+ * skipped so a `cursor-agent` keychain entry cannot hide the IDE session.
  */
+export async function resolveCursorSessionAuths(input: {
+  readonly platform: NodeJS.Platform;
+  readonly env?: NodeJS.ProcessEnv;
+}): Promise<readonly CursorSessionAuth[]> {
+  const env = input.env ?? process.env;
+  const seen = new Set<string>();
+  const candidates: CursorSessionAuth[] = [];
+
+  const add = (raw: string | null | undefined) => {
+    if (typeof raw !== "string" || raw.trim().length === 0) return;
+    const auth = cursorDashboardSessionAuthFromRaw(raw);
+    if (auth === null || seen.has(auth.cookieValue)) return;
+    seen.add(auth.cookieValue);
+    candidates.push(auth);
+  };
+
+  add(env["CURSOR_SESSION_TOKEN"] ?? env["CURSOR_COOKIE"]);
+  add(await readIdeAccessToken(input.platform, env));
+  add(await readMacosKeychainAccessToken(input.platform));
+  return candidates;
+}
+
 export async function resolveCursorSessionAuth(input: {
   readonly platform: NodeJS.Platform;
   readonly env?: NodeJS.ProcessEnv;
 }): Promise<CursorSessionAuth | null> {
-  const env = input.env ?? process.env;
-  const fromEnv = env["CURSOR_SESSION_TOKEN"] ?? env["CURSOR_COOKIE"];
-  if (typeof fromEnv === "string" && fromEnv.trim().length > 0) {
-    const built = buildCursorSessionCookie(fromEnv);
-    if (built !== null) return built;
-  }
-
-  const keychainToken = await readMacosKeychainAccessToken(input.platform);
-  if (keychainToken !== null) {
-    const built = buildCursorSessionCookie(keychainToken);
-    if (built !== null) return built;
-  }
-
-  const ideToken = await readIdeAccessToken(input.platform, env);
-  if (ideToken !== null) {
-    return buildCursorSessionCookie(ideToken);
-  }
-
-  return null;
+  const auths = await resolveCursorSessionAuths(input);
+  return auths[0] ?? null;
 }

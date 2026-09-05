@@ -44,8 +44,8 @@ import { expandHomePath } from "../pathExpansion.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { resolveClaudeHomePath } from "../provider/Drivers/ClaudeHome.ts";
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
-import { fetchCursorUsage } from "./cursorUsageApi.ts";
-import { resolveCursorSessionAuth } from "./cursorUsageAuth.ts";
+import { fetchCursorUsage, type CursorUsageFetchResult } from "./cursorUsageApi.ts";
+import { resolveCursorSessionAuths } from "./cursorUsageAuth.ts";
 import { cursorUsageEventsToRecords } from "./cursorUsageRecords.ts";
 import { openCodeDatabaseExists, resolveOpenCodeDatabasePath } from "./opencodeUsageHome.ts";
 import { readOpenCodeUsageRecords } from "./opencodeUsageReader.ts";
@@ -542,10 +542,10 @@ export const make = Effect.gen(function* () {
         ? startedAtMs
         : DateTime.toEpochMillis(untilStart.value) + 24 * 60 * 60 * 1000 + MTIME_SLACK_MS);
 
-    const cursorAuth = yield* Effect.promise(() =>
-      resolveCursorSessionAuth({ platform: hostPlatform, env: hostEnvironment }),
+    const cursorAuths = yield* Effect.promise(() =>
+      resolveCursorSessionAuths({ platform: hostPlatform, env: hostEnvironment }),
     );
-    if (cursorAuth === null) {
+    if (cursorAuths.length === 0) {
       sources.push({
         fingerprint: {
           hostId,
@@ -561,13 +561,19 @@ export const make = Effect.gen(function* () {
         message: "No Cursor session is available on this environment.",
       });
     } else {
-      const cursorFetch = yield* fetchCursorUsage(cursorAuth.cookieValue, {
-        startMs: windowStartMs,
-        endMs: windowEndMs,
-      }).pipe(
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.catchCause(() => Effect.succeed(null)),
-      );
+      let cursorAuth = cursorAuths[0]!;
+      let cursorFetch: CursorUsageFetchResult | null = null;
+      for (const auth of cursorAuths) {
+        cursorAuth = auth;
+        cursorFetch = yield* fetchCursorUsage(auth.cookieValue, {
+          startMs: windowStartMs,
+          endMs: windowEndMs,
+        }).pipe(
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.catchCause(() => Effect.succeed(null)),
+        );
+        if (cursorFetch !== null) break;
+      }
       if (cursorFetch === null) {
         sources.push({
           fingerprint: {
