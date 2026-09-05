@@ -395,6 +395,45 @@ describe("ProviderInstanceRegistryLive — multi-instance codex slice", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.live("routes a configured upgrade command into the instance's maintenance", () =>
+    Effect.gen(function* () {
+      // A binary path that cannot resolve keeps the upstream resolution
+      // manual-only, so any update action can only come from the envelope.
+      const configuredId = ProviderInstanceId.make("codex_configured");
+      const defaultedId = ProviderInstanceId.make("codex_defaulted");
+      const config = makeCodexConfig({ binaryPath: "/opt/codex-not-installed/bin/codex" });
+      const configMap: ProviderInstanceConfigMap = {
+        [configuredId]: {
+          driver: ProviderDriverKind.make("codex"),
+          enabled: false,
+          upgradeCommand: { executable: "/opt/tools/upgrade-codex", args: ["--channel", "beta"] },
+          config,
+        },
+        [defaultedId]: {
+          driver: ProviderDriverKind.make("codex"),
+          enabled: false,
+          config,
+        },
+      };
+
+      const { registry } = yield* makeProviderInstanceRegistry<CodexDriverEnv>({
+        drivers: [CodexDriver],
+        configMap,
+      });
+
+      const configured = yield* registry.getInstance(configuredId);
+      const configuredCapabilities = yield* configured!.snapshot.resolveMaintenance();
+      expect(configuredCapabilities.update?.executable).toBe("/opt/tools/upgrade-codex");
+      expect(configuredCapabilities.update?.args).toEqual(["--channel", "beta"]);
+      // Only the update action is replaced; ownership metadata is untouched.
+      expect(configuredCapabilities.packageName).toBe("@openai/codex");
+
+      const defaulted = yield* registry.getInstance(defaultedId);
+      const defaultedCapabilities = yield* defaulted!.snapshot.resolveMaintenance();
+      expect(defaultedCapabilities.update).toBeNull();
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.live(
     "shadows instances whose driver is not registered in this build without failing boot",
     () =>

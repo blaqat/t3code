@@ -345,7 +345,7 @@ describe("providerMaintenanceRunner", () => {
     );
   });
 
-  it.effect("re-resolves ownership before running and executes the fresh command", () => {
+  it.effect("re-resolves ownership before running and executes the re-resolved command", () => {
     const calls: Array<{ command: string; args: ReadonlyArray<string> }> = [];
     const fresh: Array<boolean> = [];
     return Effect.gen(function* () {
@@ -358,7 +358,7 @@ describe("providerMaintenanceRunner", () => {
             makeProviderMaintenanceCapabilities({
               provider,
               packageName: "@openai/codex",
-              updateExecutable: options?.fresh ? "/opt/homebrew/bin/brew" : "brew",
+              updateExecutable: "/opt/homebrew/bin/brew",
               updateArgs: ["upgrade", "--cask", "codex"],
               updateLockKey: "homebrew",
             }),
@@ -379,6 +379,47 @@ describe("providerMaintenanceRunner", () => {
           latestVersionHttpClient("0.0.0"),
           mockSpawnerLayer((command, args) => {
             calls.push({ command, args });
+            return { stdout: "updated" };
+          }),
+        ),
+      ),
+    );
+  });
+
+  it.effect("aborts when the executable moved between the advisory and the click", () => {
+    const calls: Array<string> = [];
+    return Effect.gen(function* () {
+      const { registry } = yield* makeRegistry(baseProvider);
+      // Same owner, different binary: the advisory was raised against an
+      // install that is no longer the one on PATH, so the click is stale.
+      const updater = yield* makeTestRunner({
+        ...registry,
+        getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider, options) =>
+          Effect.succeed(
+            makeProviderMaintenanceCapabilities({
+              provider,
+              packageName: "@openai/codex",
+              updateExecutable: options?.fresh ? "/opt/homebrew/bin/brew" : "/usr/local/bin/brew",
+              updateArgs: ["upgrade", "--cask", "codex"],
+              updateLockKey: "homebrew",
+            }),
+          ),
+      });
+
+      const result = yield* updater.updateProvider(CODEX_DRIVER);
+      assert.deepStrictEqual(calls, []);
+      assert.strictEqual(result.providers[0]?.updateState?.status, "failed");
+      assert.strictEqual(
+        result.providers[0]?.updateState?.message,
+        "Provider installation changed. Refresh and try again.",
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          NonWindowsPlatform,
+          latestVersionHttpClient("0.0.0"),
+          mockSpawnerLayer((command) => {
+            calls.push(command);
             return { stdout: "updated" };
           }),
         ),
@@ -417,6 +458,84 @@ describe("providerMaintenanceRunner", () => {
         (yield* Ref.get(updateStatesRef)).map((state) => state.status),
         ["queued", "running", "failed"],
       );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          NonWindowsPlatform,
+          latestVersionHttpClient("0.0.0"),
+          mockSpawnerLayer((command) => {
+            calls.push(command);
+            return { stdout: "updated" };
+          }),
+        ),
+      ),
+    );
+  });
+
+  it.effect("aborts when the fresh argv differs but the lock key is unchanged", () => {
+    const calls: Array<string> = [];
+    return Effect.gen(function* () {
+      const { registry } = yield* makeRegistry(baseProvider);
+      // A settings write can swap an instance's configured upgrade command
+      // between the click and the spawn. Both resolutions are custom commands,
+      // so the lock key alone cannot tell them apart.
+      const updater = yield* makeTestRunner({
+        ...registry,
+        getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider, options) =>
+          Effect.succeed({
+            ...lifecycleFor(provider),
+            update: {
+              command: "custom upgrade",
+              executable: "/usr/local/bin/upgrade-codex",
+              args: options?.fresh ? ["--channel", "nightly"] : ["--channel", "stable"],
+              lockKey: "custom-upgrade:shared",
+            },
+          }),
+      });
+
+      const result = yield* updater.updateProvider(CODEX_DRIVER);
+      assert.deepStrictEqual(calls, []);
+      assert.strictEqual(result.providers[0]?.updateState?.status, "failed");
+      assert.strictEqual(
+        result.providers[0]?.updateState?.message,
+        "Provider installation changed. Refresh and try again.",
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          NonWindowsPlatform,
+          latestVersionHttpClient("0.0.0"),
+          mockSpawnerLayer((command) => {
+            calls.push(command);
+            return { stdout: "updated" };
+          }),
+        ),
+      ),
+    );
+  });
+
+  it.effect("aborts when the fresh resolution changes only the updater environment", () => {
+    const calls: Array<string> = [];
+    return Effect.gen(function* () {
+      const { registry } = yield* makeRegistry(baseProvider);
+      const updater = yield* makeTestRunner({
+        ...registry,
+        getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider, options) =>
+          Effect.succeed({
+            ...lifecycleFor(provider),
+            update: {
+              command: "codex update",
+              executable: "/work/codex-home/packages/standalone/bin/codex",
+              args: ["update"],
+              lockKey: "codex-native",
+              env: { CODEX_HOME: options?.fresh ? "/work/other-home" : "/work/codex-home" },
+            },
+          }),
+      });
+
+      const result = yield* updater.updateProvider(CODEX_DRIVER);
+      assert.deepStrictEqual(calls, []);
+      assert.strictEqual(result.providers[0]?.updateState?.status, "failed");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

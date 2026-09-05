@@ -35,6 +35,7 @@
 import {
   providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
+  resolveProviderUpgradeCommand,
   type ProviderInstanceConfig,
   type ProviderInstanceConfigMap,
   type ProviderDriverKind,
@@ -180,6 +181,7 @@ const buildEntry = <R>(input: {
         accentColor: entry.accentColor,
         environment: entry.environment ?? [],
         enabled: resolveEntryEnabled(entry, typedConfig),
+        upgradeCommand: resolveProviderUpgradeCommand(entry.upgradeCommand),
         config: typedConfig,
       })
       .pipe(Effect.provideService(Scope.Scope, childScope), Effect.result);

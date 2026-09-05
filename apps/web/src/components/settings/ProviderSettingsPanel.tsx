@@ -50,7 +50,7 @@ import {
   connectionPhasePingClassName,
 } from "../ConnectionStatusDot";
 import {
-  isProviderSettingsUpdateCandidate,
+  isProviderSettingsUpgradeTarget,
   isProviderUpdateActive,
   type ProviderSettingsUpdateCandidate,
 } from "../ProviderUpdateLaunchNotification.logic";
@@ -579,11 +579,11 @@ export function EnvironmentProviderSettings({
   const refreshingRef = useRef(false);
   const updatingInstanceIdsRef = useRef<Set<ProviderInstanceId>>(new Set());
 
-  const providerUpdateCandidateByInstanceId = useMemo(
+  const providerUpgradeTargetByInstanceId = useMemo(
     () =>
       new Map(
         serverProviders
-          .filter(isProviderSettingsUpdateCandidate)
+          .filter(isProviderSettingsUpgradeTarget)
           .map((candidate) => [candidate.instanceId, candidate]),
       ),
     [serverProviders],
@@ -872,7 +872,7 @@ export function EnvironmentProviderSettings({
     const liveProvider = serverProviders.find(
       (candidate) => candidate.instanceId === row.instanceId,
     );
-    const updateCandidate = providerUpdateCandidateByInstanceId.get(row.instanceId);
+    const updateCandidate = providerUpgradeTargetByInstanceId.get(row.instanceId);
     const isInstanceUpdateRunning =
       updateCandidate !== undefined &&
       (updatingProviderInstanceIds.has(updateCandidate.instanceId) ||

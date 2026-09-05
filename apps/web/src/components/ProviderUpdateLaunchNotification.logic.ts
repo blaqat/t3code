@@ -156,12 +156,21 @@ export function collectProviderUpdateCandidates(
   return dedupeProvidersByDriver(providers.filter(isProviderUpdateCandidate));
 }
 
-export function isProviderSettingsUpdateCandidate(
+/**
+ * Whether provider settings may dispatch a one-click upgrade for an instance.
+ *
+ * An installation T3 Code cannot compare to a published version — a checkout,
+ * a vendored build, anything upgraded through a hand-configured command —
+ * reports `unknown` forever, and refusing to run its command would leave the
+ * only affordance unreachable. A provider known to be current stays quiet.
+ */
+export function isProviderSettingsUpgradeTarget(
   provider: ServerProvider,
 ): provider is ProviderSettingsUpdateCandidate {
   return (
     provider.enabled &&
-    provider.versionAdvisory?.status === "behind_latest" &&
+    (provider.versionAdvisory?.status === "behind_latest" ||
+      provider.versionAdvisory?.status === "unknown") &&
     provider.versionAdvisory.canUpdate === true &&
     provider.versionAdvisory.updateCommand !== null
   );

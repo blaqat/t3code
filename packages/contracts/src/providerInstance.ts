@@ -50,6 +50,16 @@ const PROVIDER_SLUG_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 const ENVIRONMENT_VARIABLE_NAME_MAX_CHARS = 128;
 const ENVIRONMENT_VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
+export const PROVIDER_UPGRADE_COMMAND_MAX_ARGS = 64;
+export const PROVIDER_UPGRADE_COMMAND_MAX_CHARS = 4096;
+/**
+ * Argv words never reach a shell — the runner spawns `executable` with `args`
+ * verbatim. Control characters are rejected anyway: a value pasted with an
+ * embedded newline reads in the settings UI as a single command while an OS
+ * that tolerates it in argv would carry the tail along.
+ */
+const PROVIDER_UPGRADE_COMMAND_WORD_PATTERN = /^[^\p{Cc}]+$/u;
+
 const slugSchema = TrimmedNonEmptyString.check(
   Schema.isMaxLength(PROVIDER_SLUG_MAX_CHARS),
   Schema.isPattern(PROVIDER_SLUG_PATTERN),
@@ -112,6 +122,63 @@ export type ProviderInstanceEnvironmentVariable = typeof ProviderInstanceEnviron
 export const ProviderInstanceEnvironment = Schema.Array(ProviderInstanceEnvironmentVariable);
 export type ProviderInstanceEnvironment = typeof ProviderInstanceEnvironment.Type;
 
+export const ProviderUpgradeCommandWord = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(PROVIDER_UPGRADE_COMMAND_MAX_CHARS),
+  Schema.isPattern(PROVIDER_UPGRADE_COMMAND_WORD_PATTERN),
+);
+export type ProviderUpgradeCommandWord = typeof ProviderUpgradeCommandWord.Type;
+
+/**
+ * Per-instance replacement for the upgrade command T3 Code derives from where
+ * the provider executable lives.
+ *
+ * The shape is literal argv, not a command line: an installation this build
+ * cannot attribute to a package manager (a checkout, a vendored tarball, a
+ * corporate wrapper) still gets a one-click upgrade, but the user names the
+ * executable and each argument separately so nothing is ever handed to a
+ * shell for splitting or expansion.
+ *
+ * Omitting the key — or leaving the executable blank in the settings UI —
+ * keeps the upstream ownership-derived command, including the case where
+ * ownership is unproven and the provider stays manual-only.
+ */
+export const ProviderUpgradeCommand = Schema.Struct({
+  executable: ProviderUpgradeCommandWord,
+  args: Schema.Array(ProviderUpgradeCommandWord)
+    .check(Schema.isMaxLength(PROVIDER_UPGRADE_COMMAND_MAX_ARGS))
+    .pipe(Schema.withDecodingDefault(Effect.succeed<ReadonlyArray<string>>([]))),
+}).check(
+  Schema.makeFilter(
+    (command) =>
+      providerUpgradeCommandLength(command) <= PROVIDER_UPGRADE_COMMAND_MAX_CHARS ||
+      `An upgrade command may not exceed ${PROVIDER_UPGRADE_COMMAND_MAX_CHARS} characters.`,
+  ),
+);
+export type ProviderUpgradeCommand = typeof ProviderUpgradeCommand.Type;
+
+/**
+ * Total argv budget: every word plus one separator between them, which is
+ * what an operating system charges for the argument block.
+ */
+export function providerUpgradeCommandLength(command: {
+  readonly executable: string;
+  readonly args: ReadonlyArray<string>;
+}): number {
+  return command.args.reduce((total, arg) => total + arg.length + 1, command.executable.length);
+}
+
+const isProviderUpgradeCommandValue = Schema.is(ProviderUpgradeCommand);
+
+/**
+ * Narrow an envelope's `upgradeCommand` to one the runner can execute.
+ * Anything that does not validate — a blank executable, an oversized argv, a
+ * payload written by a newer build — is treated as absent so the instance
+ * falls back to upstream maintenance instead of failing to load.
+ */
+export function resolveProviderUpgradeCommand(value: unknown): ProviderUpgradeCommand | undefined {
+  return isProviderUpgradeCommandValue(value) ? value : undefined;
+}
+
 /**
  * Envelope shape for a provider instance configuration in `ServerSettings`.
  *
@@ -127,6 +194,8 @@ export const ProviderInstanceConfig = Schema.Struct({
   accentColor: Schema.optional(TrimmedNonEmptyString),
   environment: Schema.optionalKey(ProviderInstanceEnvironment),
   enabled: Schema.optionalKey(Schema.Boolean),
+  /** Absent means the driver keeps its ownership-derived upgrade command. */
+  upgradeCommand: Schema.optionalKey(ProviderUpgradeCommand),
   config: Schema.optionalKey(Schema.Unknown),
 });
 export type ProviderInstanceConfig = typeof ProviderInstanceConfig.Type;

@@ -18,10 +18,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   isProviderDriverKind,
   resolveProviderInstanceEnabled,
+  resolveProviderUpgradeCommand,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
   type ProviderDriverKind,
+  type ProviderUpgradeCommand,
   type ServerProvider,
   type ServerProviderModel,
 } from "@t3tools/contracts";
@@ -42,6 +44,7 @@ import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { DriverOption, ProviderEnvironmentFieldDefinition } from "./providerDriverMeta";
+import { ProviderMaintenanceSettings } from "./ProviderMaintenanceSettings";
 import { ProviderSettingsForm } from "./ProviderSettingsForm";
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon, providerInstanceInitials } from "../chat/ProviderInstanceIcon";
@@ -533,7 +536,15 @@ export function ProviderInstanceCard({
       : null;
   const versionLabel = getProviderVersionLabel(liveProvider?.version);
   const versionAdvisory = getProviderVersionAdvisoryPresentation(liveProvider?.versionAdvisory);
-  const updateCommand = versionAdvisory?.updateCommand ?? null;
+  // The server resolves and quotes the command it would run for the host, so
+  // it is the right thing to display even when the advisory itself is absent
+  // because the version is current or could not be determined.
+  const updateCommand = liveProvider?.versionAdvisory?.updateCommand ?? null;
+  const upgradeCommand = resolveProviderUpgradeCommand(instance.upgradeCommand);
+  // An instance whose upgrade command is configured by hand can be upgraded on
+  // demand; the caller decides that by passing `onRunUpdate` regardless of
+  // whether a newer version was detected.
+  const showMaintenancePopover = versionAdvisory !== null || onRunUpdate !== undefined;
   const FallbackIconComponent = driverOption?.icon;
   const displayName =
     instance.displayName?.trim() || driverOption?.label || String(instance.driver);
@@ -593,6 +604,15 @@ export function ProviderInstanceCard({
     onUpdate(
       normalized
         ? ({ ...rest, accentColor: normalized } as ProviderInstanceConfig)
+        : (rest as ProviderInstanceConfig),
+    );
+  };
+
+  const updateUpgradeCommand = (next: ProviderUpgradeCommand | undefined) => {
+    const { upgradeCommand: _omit, ...rest } = instance;
+    onUpdate(
+      next !== undefined
+        ? ({ ...rest, upgradeCommand: next } as ProviderInstanceConfig)
         : (rest as ProviderInstanceConfig),
     );
   };
@@ -808,7 +828,7 @@ export function ProviderInstanceCard({
         aria-disabled={readOnly || undefined}
         className={cn("inline-flex items-center gap-1", readOnly && "opacity-50")}
       >
-        {versionAdvisory ? (
+        {showMaintenancePopover ? (
           <Popover>
             <PopoverTrigger
               render={
@@ -818,11 +838,13 @@ export function ProviderInstanceCard({
                   variant="ghost"
                   className={cn(
                     "[--control-icon-color:currentColor]",
-                    versionAdvisory.emphasis === "strong"
+                    versionAdvisory?.emphasis === "strong"
                       ? "text-warning hover:text-warning"
                       : "text-muted-foreground hover:text-foreground",
                   )}
-                  aria-label="Update available — view details"
+                  aria-label={
+                    versionAdvisory ? "Update available — view details" : "Upgrade provider"
+                  }
                 >
                   <ArrowUpCircleIcon />
                 </Button>
@@ -836,17 +858,18 @@ export function ProviderInstanceCard({
               <div className="grid min-w-0 gap-3">
                 <div className="grid gap-0.5">
                   <p className="text-[13px] font-semibold leading-tight text-foreground">
-                    Update available
+                    {versionAdvisory ? "Update available" : "Upgrade provider"}
                   </p>
                   <p
                     className={cn(
                       "text-xs leading-snug",
-                      versionAdvisory.emphasis === "strong"
+                      versionAdvisory?.emphasis === "strong"
                         ? "text-warning"
                         : "text-muted-foreground",
                     )}
                   >
-                    {versionAdvisory.detail}
+                    {versionAdvisory?.detail ??
+                      "No newer version detected. Running the upgrade command installs whatever it fetches."}
                   </p>
                 </div>
                 {onRunUpdate ? (
@@ -1019,6 +1042,31 @@ export function ProviderInstanceCard({
           />
         </SettingsRow>
       </SettingsSection>
+
+      {driverOption?.supportsCustomUpgradeCommand ? (
+        <SettingsSection
+          title="Maintenance"
+          inert={readOnly}
+          aria-disabled={readOnly || undefined}
+          className={readOnly ? "opacity-50 select-none" : undefined}
+        >
+          <SettingsRow
+            title="Upgrade command"
+            description={
+              upgradeCommand
+                ? "T3 Code runs this instead of the command derived from where the CLI is installed. Clear the executable to go back to the detected command."
+                : "T3 Code derives an upgrade command from where the CLI is installed. Set one here when it cannot, or when this instance should be upgraded differently."
+            }
+          >
+            <ProviderMaintenanceSettings
+              idPrefix={`provider-instance-${instanceId}`}
+              value={upgradeCommand}
+              defaultCommand={upgradeCommand ? null : updateCommand}
+              onChange={updateUpgradeCommand}
+            />
+          </SettingsRow>
+        </SettingsSection>
+      ) : null}
 
       {driverOption !== undefined ? (
         <SettingsSection

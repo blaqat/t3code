@@ -46,6 +46,13 @@ export interface ProviderClientDefinition {
    * built-in default or custom — advertises the same marker.
    */
   readonly badgeLabel?: string;
+  /**
+   * Whether instances of this driver may replace the server's
+   * ownership-derived upgrade command with their own argv. Set for drivers
+   * backed by a real executable the user installed; drivers that only broker
+   * other agents (ACP) have no install of their own to upgrade.
+   */
+  readonly supportsCustomUpgradeCommand?: boolean;
 }
 
 export interface ProviderEnvironmentFieldDefinition {
@@ -60,18 +67,21 @@ const PROVIDER_CLIENT_DEFINITIONS: readonly ProviderClientDefinition[] = [
   {
     value: ProviderDriverKind.make("codex"),
     label: "Codex",
+    supportsCustomUpgradeCommand: true,
     icon: OpenAI,
     settingsSchema: CodexSettings,
   },
   {
     value: ProviderDriverKind.make("claudeAgent"),
     label: "Claude",
+    supportsCustomUpgradeCommand: true,
     icon: ClaudeAI,
     settingsSchema: ClaudeSettings,
   },
   {
     value: ProviderDriverKind.make("cursor"),
     label: "Cursor",
+    supportsCustomUpgradeCommand: true,
     icon: CursorIcon,
     settingsSchema: CursorSettings,
     environmentFields: [
@@ -87,6 +97,7 @@ const PROVIDER_CLIENT_DEFINITIONS: readonly ProviderClientDefinition[] = [
   {
     value: ProviderDriverKind.make("grok"),
     label: "Grok",
+    supportsCustomUpgradeCommand: true,
     icon: GrokIcon,
     settingsSchema: GrokSettings,
   },
@@ -101,12 +112,14 @@ const PROVIDER_CLIENT_DEFINITIONS: readonly ProviderClientDefinition[] = [
   {
     value: ProviderDriverKind.make("opencode"),
     label: "OpenCode",
+    supportsCustomUpgradeCommand: true,
     icon: OpenCodeIcon,
     settingsSchema: OpenCodeSettings,
   },
   {
     value: ProviderDriverKind.make("antigravity"),
     label: "Antigravity",
+    supportsCustomUpgradeCommand: true,
     icon: AntigravityIcon,
     settingsSchema: AntigravitySettings,
   },

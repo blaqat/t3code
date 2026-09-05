@@ -1,5 +1,6 @@
 import {
   ProviderDriverKind,
+  type ProviderUpgradeCommand,
   type ServerProvider,
   type ServerProviderVersionAdvisory,
 } from "@t3tools/contracts";
@@ -197,6 +198,99 @@ export function makeManualOnlyProviderMaintenanceCapabilities(input: {
     updateArgs: [],
     updateLockKey: null,
   });
+}
+
+/**
+ * Lock key for a user-supplied upgrade command. Two instances naming the same
+ * argv reach the same installer and must serialize the way two instances
+ * sharing an npm prefix do; instances naming different argv do not block each
+ * other.
+ */
+function providerUpgradeCommandLockKey(upgradeCommand: ProviderUpgradeCommand): string {
+  return `custom-upgrade:${JSON.stringify([upgradeCommand.executable, ...upgradeCommand.args])}`;
+}
+
+/**
+ * Replace the ownership-derived update action with the user's argv and leave
+ * everything else alone. `packageName` and an installer-proven `latestVersion`
+ * (Homebrew reports its own channel) keep driving the advisory: naming a
+ * different upgrade command does not change where the provider is installed
+ * or which release is current.
+ *
+ * The upstream action's extra environment carries over because it targets this
+ * instance's install rather than the command — a custom replacement for
+ * `codex update` still has to run against the same `CODEX_HOME`.
+ */
+export function applyProviderUpgradeCommandOverride(
+  capabilities: ProviderMaintenanceCapabilities,
+  upgradeCommand: ProviderUpgradeCommand,
+  platform: NodeJS.Platform,
+): ProviderMaintenanceCapabilities {
+  const env = capabilities.update?.env;
+  return {
+    ...capabilities,
+    update: {
+      command: [
+        quoteUpdateExecutable(upgradeCommand.executable, platform),
+        ...upgradeCommand.args.map((arg) => quoteShellWord(arg, platform)),
+      ].join(" "),
+      executable: upgradeCommand.executable,
+      args: upgradeCommand.args,
+      lockKey: providerUpgradeCommandLockKey(upgradeCommand),
+      ...(env ? { env } : {}),
+    },
+  };
+}
+
+/**
+ * Wrap a driver's maintenance resolution so every read — cached or `fresh` —
+ * reports the instance's configured upgrade command. Drivers call this once
+ * per instance; an undefined command returns the resolver untouched, which is
+ * what keeps a blank setting on upstream default maintenance.
+ */
+export function withProviderUpgradeCommand<Options>(
+  resolve: (options?: Options) => Effect.Effect<ProviderMaintenanceCapabilities>,
+  upgradeCommand: ProviderUpgradeCommand | undefined,
+): (options?: Options) => Effect.Effect<ProviderMaintenanceCapabilities> {
+  if (!upgradeCommand) {
+    return resolve;
+  }
+  return (options) =>
+    Effect.zipWith(resolve(options), HostProcessPlatform, (capabilities, platform) =>
+      applyProviderUpgradeCommandOverride(capabilities, upgradeCommand, platform),
+    );
+}
+
+/**
+ * Whether two resolutions describe the same command against the same install.
+ * The runner re-derives ownership between the click and the spawn, so this
+ * compares everything that decides what actually runs — a lock key alone
+ * cannot tell `npm install -g pkg@latest` from a user's replacement argv that
+ * happens to share it.
+ */
+export function isSameProviderMaintenanceCommandAction(
+  left: ProviderMaintenanceCommandAction,
+  right: ProviderMaintenanceCommandAction,
+): boolean {
+  return (
+    left.lockKey === right.lockKey &&
+    left.executable === right.executable &&
+    left.args.length === right.args.length &&
+    left.args.every((arg, index) => arg === right.args[index]) &&
+    isSameCommandEnv(left.env, right.env)
+  );
+}
+
+function isSameCommandEnv(
+  left: NodeJS.ProcessEnv | undefined,
+  right: NodeJS.ProcessEnv | undefined,
+): boolean {
+  const leftEntries = Object.entries(left ?? {});
+  const rightEnv = right ?? {};
+  return (
+    leftEntries.length === Object.keys(rightEnv).length &&
+    leftEntries.every(([key, value]) => rightEnv[key] === value)
+  );
 }
 
 export function normalizeCommandPath(commandPath: string): string {

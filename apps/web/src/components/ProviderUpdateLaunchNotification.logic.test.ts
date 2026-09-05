@@ -23,6 +23,7 @@ import {
   getProviderUpdateRejectedToastView,
   getProviderUpdateSidebarPillView,
   hasOneClickUpdateProviderCandidate,
+  isProviderSettingsUpgradeTarget,
   isProviderUpdateCandidate,
   isTerminalProviderUpdatePhase,
   localEnvironmentUpdateNotificationKey,
@@ -88,6 +89,47 @@ function provider(input: {
 function updateCandidate(input: Parameters<typeof provider>[0]): ProviderUpdateCandidate {
   return provider(input) as ProviderUpdateCandidate;
 }
+
+describe("isProviderSettingsUpgradeTarget", () => {
+  it("accepts an install whose version could not be compared", () => {
+    expect(
+      isProviderSettingsUpgradeTarget(
+        provider({
+          driver: driver("codex"),
+          advisoryStatus: "unknown",
+          latestVersion: null,
+          updateCommand: "/opt/tools/upgrade-codex --channel beta",
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("stays quiet for a provider known to be current", () => {
+    expect(
+      isProviderSettingsUpgradeTarget(
+        provider({ driver: driver("codex"), advisoryStatus: "current" }),
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects targets with no command the server can run", () => {
+    expect(
+      isProviderSettingsUpgradeTarget(
+        provider({ driver: driver("cursor"), advisoryStatus: "unknown", canUpdate: false }),
+      ),
+    ).toBe(false);
+    expect(
+      isProviderSettingsUpgradeTarget(
+        provider({ driver: driver("cursor"), advisoryStatus: "unknown", updateCommand: null }),
+      ),
+    ).toBe(false);
+    expect(
+      isProviderSettingsUpgradeTarget(
+        provider({ driver: driver("cursor"), advisoryStatus: "unknown", enabled: false }),
+      ),
+    ).toBe(false);
+  });
+});
 
 describe("provider update launch notification logic", () => {
   it("detects enabled providers with a latest-version advisory", () => {

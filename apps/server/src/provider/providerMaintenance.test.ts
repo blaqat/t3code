@@ -1,5 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import { expect, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -14,9 +14,11 @@ import * as Stream from "effect/Stream";
 import { HttpClient } from "effect/unstable/http";
 import { ChildProcessSpawner } from "effect/unstable/process";
 import {
+  applyProviderUpgradeCommandOverride,
   createProviderVersionAdvisory,
   enrichProviderSnapshotWithVersionAdvisory,
   homebrewOwnershipFromCommandPath,
+  isSameProviderMaintenanceCommandAction,
   makeCachedProviderMaintenanceResolution,
   makePackageManagedProviderMaintenanceResolver,
   makeProviderMaintenanceCapabilities,
@@ -27,6 +29,7 @@ import {
   resolveLatestProviderVersion,
   resolvePackageManagedProviderMaintenance,
   resolveProviderMaintenanceCapabilitiesEffect,
+  withProviderUpgradeCommand,
   type ProviderMaintenanceCapabilities,
 } from "./providerMaintenance.ts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
@@ -785,4 +788,121 @@ it.layer(NodeServices.layer)("providerMaintenance", (it) => {
       expect(resolutions).toBe(2);
     }),
   );
+});
+
+describe("custom upgrade commands", () => {
+  const brewOwned = makeProviderMaintenanceCapabilities({
+    provider: driver("packageTool"),
+    packageName: "@example/package-tool",
+    updateExecutable: "/opt/homebrew/bin/brew",
+    updateArgs: ["upgrade", "package-tool"],
+    updateLockKey: "homebrew",
+    updateCommand: "brew upgrade package-tool",
+    latestVersion: "1.2.0",
+    platform: "linux",
+  });
+
+  it("gives a manual-only provider a runnable command without inventing an install", () => {
+    const overridden = applyProviderUpgradeCommandOverride(
+      manualPackageTool,
+      { executable: "/opt/tools/upgrade", args: ["--channel", "stable"] },
+      "linux",
+    );
+
+    expect(overridden.provider).toBe(manualPackageTool.provider);
+    expect(overridden.packageName).toBe("@example/package-tool");
+    expect(overridden.update).toEqual({
+      command: "/opt/tools/upgrade --channel stable",
+      executable: "/opt/tools/upgrade",
+      args: ["--channel", "stable"],
+      lockKey: 'custom-upgrade:["/opt/tools/upgrade","--channel","stable"]',
+    });
+  });
+
+  it("keeps the Homebrew evidence the resolver proved", () => {
+    const overridden = applyProviderUpgradeCommandOverride(
+      brewOwned,
+      { executable: "mise", args: ["upgrade", "package-tool"] },
+      "linux",
+    );
+
+    expect(overridden.latestVersion).toBe("1.2.0");
+    expect(overridden.packageName).toBe("@example/package-tool");
+    expect(overridden.update?.executable).toBe("mise");
+  });
+
+  it("quotes the copyable command for the host without changing the argv", () => {
+    const overridden = applyProviderUpgradeCommandOverride(
+      manualPackageTool,
+      { executable: "/opt/my tools/upgrade", args: ["--prefix", "/opt/my tools"] },
+      "linux",
+    );
+
+    expect(overridden.update?.command).toBe("'/opt/my tools/upgrade' --prefix '/opt/my tools'");
+    expect(overridden.update?.args).toEqual(["--prefix", "/opt/my tools"]);
+  });
+
+  it("carries the native updater's environment so it still targets this install", () => {
+    const nativeWithHome: ProviderMaintenanceCapabilities = {
+      ...manualPackageTool,
+      update: {
+        command: "package-tool update",
+        executable: "/work/home/bin/package-tool",
+        args: ["update"],
+        lockKey: "packageTool-native",
+        env: { PACKAGE_TOOL_HOME: "/work/home" },
+      },
+    };
+
+    const overridden = applyProviderUpgradeCommandOverride(
+      nativeWithHome,
+      { executable: "package-tool", args: ["self-update"] },
+      "linux",
+    );
+
+    expect(overridden.update?.env).toEqual({ PACKAGE_TOOL_HOME: "/work/home" });
+  });
+
+  it.effect("applies to both cached and fresh reads, and is a no-op when unset", () =>
+    Effect.gen(function* () {
+      const resolve = () => Effect.succeed(brewOwned);
+      const withCommand = withProviderUpgradeCommand(resolve, {
+        executable: "mise",
+        args: ["upgrade"],
+      });
+
+      expect((yield* withCommand()).update?.executable).toBe("mise");
+      expect((yield* withCommand({ fresh: true })).update?.executable).toBe("mise");
+      expect(withProviderUpgradeCommand(resolve, undefined)).toBe(resolve);
+    }).pipe(Effect.provideService(HostProcessPlatform, "linux")),
+  );
+
+  it("compares argv and environment, not just the lock key", () => {
+    const base = {
+      command: "upgrade --channel stable",
+      executable: "/opt/tools/upgrade",
+      args: ["--channel", "stable"],
+      lockKey: "custom-upgrade:shared",
+    };
+
+    expect(isSameProviderMaintenanceCommandAction(base, { ...base })).toBe(true);
+    expect(
+      isSameProviderMaintenanceCommandAction(base, { ...base, args: ["--channel", "nightly"] }),
+    ).toBe(false);
+    expect(
+      isSameProviderMaintenanceCommandAction(base, { ...base, executable: "/opt/tools/other" }),
+    ).toBe(false);
+    expect(
+      isSameProviderMaintenanceCommandAction(base, { ...base, lockKey: "custom-upgrade:other" }),
+    ).toBe(false);
+    expect(isSameProviderMaintenanceCommandAction(base, { ...base, env: { HOME: "/work" } })).toBe(
+      false,
+    );
+    expect(
+      isSameProviderMaintenanceCommandAction(
+        { ...base, env: { HOME: "/work" } },
+        { ...base, env: { HOME: "/work" } },
+      ),
+    ).toBe(true);
+  });
 });

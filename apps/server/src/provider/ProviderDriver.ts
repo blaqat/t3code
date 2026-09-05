@@ -26,6 +26,7 @@ import type {
   ProviderDriverKind,
   ProviderInstanceEnvironment,
   ProviderInstanceId,
+  ProviderUpgradeCommand,
   ServerProvider,
 } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
@@ -115,6 +116,12 @@ export interface ProviderDriverCreateInput<Config> {
   readonly accentColor?: string | undefined;
   readonly environment: ProviderInstanceEnvironment;
   readonly enabled: boolean;
+  /**
+   * User-supplied replacement for the driver's ownership-derived upgrade
+   * command. Undefined means the driver keeps upstream maintenance, including
+   * "no one-click update available".
+   */
+  readonly upgradeCommand?: ProviderUpgradeCommand | undefined;
   readonly config: Config;
 }
 

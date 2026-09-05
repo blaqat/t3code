@@ -7,6 +7,7 @@ import {
   ProviderInstanceConfigMap,
   ProviderInstanceId,
   ProviderInstanceRef,
+  resolveProviderUpgradeCommand,
 } from "./providerInstance.ts";
 
 const decodeProviderDriverKind = Schema.decodeUnknownSync(ProviderDriverKind);
@@ -170,6 +171,96 @@ describe("ProviderInstanceConfig", () => {
   it("rejects driver values that do not satisfy the slug pattern", () => {
     expect(() => decodeProviderInstanceConfig({ driver: "" })).toThrow();
     expect(() => decodeProviderInstanceConfig({ driver: "has spaces" })).toThrow();
+  });
+});
+
+describe("ProviderUpgradeCommand", () => {
+  it("decodes literal argv and defaults args to empty", () => {
+    const decoded = decodeProviderInstanceConfig({
+      driver: "codex",
+      upgradeCommand: { executable: "/opt/homebrew/bin/mise" },
+    });
+    expect(decoded.upgradeCommand).toEqual({ executable: "/opt/homebrew/bin/mise", args: [] });
+  });
+
+  it("keeps arguments separate rather than parsing a command line", () => {
+    const decoded = decodeProviderInstanceConfig({
+      driver: "claudeAgent",
+      upgradeCommand: { executable: "npm", args: ["install", "-g", "@anthropic-ai/claude-code"] },
+    });
+    expect(decoded.upgradeCommand?.args).toEqual(["install", "-g", "@anthropic-ai/claude-code"]);
+  });
+
+  it("trims words and rejects ones that are blank once trimmed", () => {
+    expect(
+      decodeProviderInstanceConfig({
+        driver: "codex",
+        upgradeCommand: { executable: "  brew  ", args: ["  upgrade  "] },
+      }).upgradeCommand,
+    ).toEqual({ executable: "brew", args: ["upgrade"] });
+
+    expect(() =>
+      decodeProviderInstanceConfig({
+        driver: "codex",
+        upgradeCommand: { executable: "   " },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeProviderInstanceConfig({
+        driver: "codex",
+        upgradeCommand: { executable: "brew", args: ["upgrade", ""] },
+      }),
+    ).toThrow();
+  });
+
+  it.each([
+    ["NUL in the executable", { executable: "br\u0000ew" }],
+    ["newline in the executable", { executable: "brew\nrm -rf /" }],
+    ["carriage return in an argument", { executable: "brew", args: ["upgrade\rcodex"] }],
+    ["NUL in an argument", { executable: "brew", args: ["upg\u0000rade"] }],
+  ])("rejects %s", (_label, upgradeCommand) => {
+    expect(() => decodeProviderInstanceConfig({ driver: "codex", upgradeCommand })).toThrow();
+  });
+
+  it("rejects more than 64 arguments", () => {
+    const args = Array.from({ length: 64 }, (_value, index) => `arg${index}`);
+    expect(
+      decodeProviderInstanceConfig({
+        driver: "codex",
+        upgradeCommand: { executable: "brew", args },
+      }).upgradeCommand?.args,
+    ).toHaveLength(64);
+    expect(() =>
+      decodeProviderInstanceConfig({
+        driver: "codex",
+        upgradeCommand: { executable: "brew", args: [...args, "arg64"] },
+      }),
+    ).toThrow();
+  });
+
+  it("rejects an argv that exceeds the total character budget", () => {
+    const args = Array.from({ length: 8 }, () => "a".repeat(512));
+    expect(() =>
+      decodeProviderInstanceConfig({
+        driver: "codex",
+        upgradeCommand: { executable: "brew", args },
+      }),
+    ).toThrow();
+  });
+});
+
+describe("resolveProviderUpgradeCommand", () => {
+  it("returns a valid command and treats anything else as absent", () => {
+    expect(resolveProviderUpgradeCommand({ executable: "brew", args: ["upgrade"] })).toEqual({
+      executable: "brew",
+      args: ["upgrade"],
+    });
+    expect(resolveProviderUpgradeCommand(undefined)).toBeUndefined();
+    expect(resolveProviderUpgradeCommand({ executable: "", args: [] })).toBeUndefined();
+    expect(resolveProviderUpgradeCommand({ executable: "brew" })).toBeUndefined();
+    expect(
+      resolveProviderUpgradeCommand({ executable: "brew", args: ["up\ngrade"] }),
+    ).toBeUndefined();
   });
 });
 
