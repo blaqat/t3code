@@ -228,6 +228,23 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.UPDATE_STATE_CHANNEL, wrappedListener);
     };
   },
+  appRebuild: {
+    getState: () => ipcRenderer.invoke(IpcChannels.APP_REBUILD_GET_STATE_CHANNEL),
+    build: (request) => ipcRenderer.invoke(IpcChannels.APP_REBUILD_BUILD_CHANNEL, request),
+    install: () => ipcRenderer.invoke(IpcChannels.APP_REBUILD_INSTALL_CHANNEL),
+    relaunch: () => ipcRenderer.invoke(IpcChannels.APP_REBUILD_RELAUNCH_CHANNEL),
+    onState: (listener) => {
+      const wrappedListener = (_event: Electron.IpcRendererEvent, state: unknown) => {
+        if (typeof state !== "object" || state === null) return;
+        listener(state as Parameters<typeof listener>[0]);
+      };
+
+      ipcRenderer.on(IpcChannels.APP_REBUILD_STATE_CHANNEL, wrappedListener);
+      return () => {
+        ipcRenderer.removeListener(IpcChannels.APP_REBUILD_STATE_CHANNEL, wrappedListener);
+      };
+    },
+  },
   appActivation: {
     setReady: (ready) =>
       ipcRenderer.invoke(IpcChannels.DESKTOP_APP_ACTIVATION_READY_CHANNEL, ready),

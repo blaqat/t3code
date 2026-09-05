@@ -1,3 +1,4 @@
+import { APP_REBUILD_COMPLETION_MARKER } from "@t3tools/contracts";
 import { directiveFromMarkdown } from "mdast-util-directive";
 import { directive } from "micromark-extension-directive";
 import {
@@ -31,6 +32,10 @@ export const CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES = [
   "dataSkillName",
 ] as const;
 
+export const APP_REBUILD_OPTION_HAST_PROPERTIES = ["dataAppRebuildOption"] as const;
+
+const PRESERVE_LITERAL_MARKDOWN_TYPES = new Set(["code", "inlineCode"]);
+
 interface MarkdownPosition {
   readonly start: { readonly offset?: number };
   readonly end: { readonly offset?: number };
@@ -44,6 +49,7 @@ interface MarkdownAstNode {
   attributes?: Readonly<Record<string, string | null>>;
   position?: MarkdownPosition;
   data?: {
+    appRebuildOption?: boolean;
     codexArtifactTemplate?: CodexArtifactTemplate;
     codexFileCitationMarkdown?: string;
     hName?: string;
@@ -226,6 +232,137 @@ function renderArtifactTemplate(node: MarkdownAstNode, source: string): void {
   delete node.url;
 }
 
+function isWhitespaceText(node: MarkdownAstNode): boolean {
+  return node.type === "text" && (node.value ?? "").trim() === "";
+}
+
+function isAppRebuildCardNode(node: MarkdownAstNode): boolean {
+  return node.data?.appRebuildOption === true;
+}
+
+function textSliceNode(value: string, startOffset: number | undefined): MarkdownAstNode {
+  return {
+    type: "text",
+    value,
+    ...(startOffset === undefined
+      ? {}
+      : {
+          position: {
+            start: { offset: startOffset },
+            end: { offset: startOffset + value.length },
+          },
+        }),
+  };
+}
+
+function createAppRebuildCardNode(startOffset: number | undefined): MarkdownAstNode {
+  const endOffset =
+    startOffset === undefined ? undefined : startOffset + APP_REBUILD_COMPLETION_MARKER.length;
+  return {
+    type: "paragraph",
+    children: [],
+    ...(startOffset === undefined || endOffset === undefined
+      ? {}
+      : {
+          position: {
+            start: { offset: startOffset },
+            end: { offset: endOffset },
+          },
+        }),
+    data: {
+      appRebuildOption: true,
+      hName: "div",
+      hProperties: {
+        dataAppRebuildOption: "true",
+      },
+    },
+  };
+}
+
+/** The marker is an exact token, not a micromark directive, so a trailing colon cannot leak. */
+function splitTextOnAppRebuildMarker(node: MarkdownAstNode): MarkdownAstNode[] {
+  const value = node.value ?? "";
+  const parts: MarkdownAstNode[] = [];
+  const origin = node.position?.start.offset;
+  let cursor = 0;
+  while (cursor < value.length) {
+    const index = value.indexOf(APP_REBUILD_COMPLETION_MARKER, cursor);
+    if (index === -1) {
+      parts.push(
+        textSliceNode(value.slice(cursor), origin === undefined ? undefined : origin + cursor),
+      );
+      break;
+    }
+    if (index > cursor) {
+      parts.push(
+        textSliceNode(
+          value.slice(cursor, index),
+          origin === undefined ? undefined : origin + cursor,
+        ),
+      );
+    }
+    parts.push(createAppRebuildCardNode(origin === undefined ? undefined : origin + index));
+    cursor = index + APP_REBUILD_COMPLETION_MARKER.length;
+  }
+  return parts;
+}
+
+function explodeParagraphsWithAppRebuildCards(node: MarkdownAstNode): void {
+  const children = node.children;
+  if (children === undefined) return;
+
+  const next: MarkdownAstNode[] = [];
+  for (const child of children) {
+    if (child.type !== "paragraph" || child.children === undefined) {
+      next.push(child);
+      continue;
+    }
+    if (!child.children.some(isAppRebuildCardNode)) {
+      next.push(child);
+      continue;
+    }
+
+    let buffer: MarkdownAstNode[] = [];
+    const flush = () => {
+      if (buffer.length === 0 || buffer.every(isWhitespaceText)) {
+        buffer = [];
+        return;
+      }
+      next.push({ type: "paragraph", children: buffer });
+      buffer = [];
+    };
+    for (const grandchild of child.children) {
+      if (isAppRebuildCardNode(grandchild)) {
+        flush();
+        next.push(grandchild);
+        continue;
+      }
+      buffer.push(grandchild);
+    }
+    flush();
+  }
+  node.children = next;
+}
+
+function replaceAppRebuildCompletionMarkers(node: MarkdownAstNode): void {
+  if (node.type !== undefined && PRESERVE_LITERAL_MARKDOWN_TYPES.has(node.type)) return;
+
+  const children = node.children;
+  if (children === undefined) return;
+
+  const next: MarkdownAstNode[] = [];
+  for (const child of children) {
+    if (child.type === "text" && (child.value ?? "").includes(APP_REBUILD_COMPLETION_MARKER)) {
+      next.push(...splitTextOnAppRebuildMarker(child));
+      continue;
+    }
+    replaceAppRebuildCompletionMarkers(child);
+    next.push(child);
+  }
+  node.children = next;
+  explodeParagraphsWithAppRebuildCards(node);
+}
+
 function transformCodexDirectives(node: MarkdownAstNode, source: string, insideLink = false): void {
   if (node.type === "textDirective" && node.name === CODEX_FILE_CITATION_NAME) {
     renderFileCitation(node, source, insideLink);
@@ -242,7 +379,7 @@ function transformCodexDirectives(node: MarkdownAstNode, source: string, insideL
   }
 }
 
-/** Adds grammar only for the two directives emitted by Codex, then renders them as mdast. */
+/** Adds grammar for Codex directives, then turns the exact rebuild marker into a card node. */
 function attachCodexDirectives(this: Processor) {
   const data = this.data();
   const micromarkExtensions = data.micromarkExtensions ?? (data.micromarkExtensions = []);
@@ -251,7 +388,9 @@ function attachCodexDirectives(this: Processor) {
   fromMarkdownExtensions.push(CODEX_DIRECTIVE_FROM_MARKDOWN);
 
   return (tree: unknown, file: MarkdownFile) => {
-    transformCodexDirectives(tree as MarkdownAstNode, String(file.value));
+    const root = tree as MarkdownAstNode;
+    transformCodexDirectives(root, String(file.value));
+    replaceAppRebuildCompletionMarkers(root);
   };
 }
 
@@ -270,6 +409,7 @@ interface DirectiveMatch {
   readonly end: number;
   readonly markdown?: string;
   readonly template?: CodexArtifactTemplate;
+  readonly strip?: boolean;
 }
 
 function collectDirectiveMatches(node: MarkdownAstNode, matches: DirectiveMatch[]): void {
@@ -282,6 +422,10 @@ function collectDirectiveMatches(node: MarkdownAstNode, matches: DirectiveMatch[
     }
     if (node.data?.codexArtifactTemplate !== undefined) {
       matches.push({ start, end, template: node.data.codexArtifactTemplate });
+      return;
+    }
+    if (node.data?.appRebuildOption === true) {
+      matches.push({ start, end, strip: true });
       return;
     }
   }
@@ -315,12 +459,14 @@ export function renderCodexFileCitationsAsMarkdown(markdown: string): string {
 export function renderCodexDirectivesForCopy(markdown: string): string {
   if (
     !markdown.includes(`:${CODEX_FILE_CITATION_NAME}`) &&
-    !markdown.includes(`::${CODEX_ARTIFACT_TEMPLATE_NAME}`)
+    !markdown.includes(`::${CODEX_ARTIFACT_TEMPLATE_NAME}`) &&
+    !markdown.includes(APP_REBUILD_COMPLETION_MARKER)
   ) {
     return markdown;
   }
 
   return renderDirectiveMatches(markdown, (match) => {
+    if (match.strip === true) return "";
     if (match.markdown !== undefined) return match.markdown;
     if (match.template === undefined) return undefined;
     return `${match.template.displayName} (${codexArtifactTemplatePresentationLabel(match.template.artifactKind)})`;
@@ -368,6 +514,12 @@ export function splitCodexArtifactTemplateMarkdown(
     segments.push({ kind: "markdown", markdown: markdown.slice(cursor), sourceOffset: cursor });
   }
   return segments;
+}
+
+export function appRebuildOptionFromHastProperties(
+  properties: Readonly<Record<string, unknown>> | null | undefined,
+): boolean {
+  return properties?.dataAppRebuildOption === "true";
 }
 
 export function artifactTemplateFromHastProperties(

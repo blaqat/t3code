@@ -1,8 +1,12 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import {
+  APP_REBUILD_COMPLETION_MARKER,
+  EnvironmentId,
+  type AppRebuildThreadTag,
+} from "@t3tools/contracts";
 import { act, type ComponentProps, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { create, type ReactTestRenderer } from "react-test-renderer";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { getSyntaxHighlighterPromise } from "../lib/syntaxHighlighting";
 import { GitHubIcon } from "./Icons";
@@ -40,9 +44,16 @@ vi.mock("../state/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/session")>()),
   usePreparedConnection: () => ({ _tag: "Loading" }),
 }));
+const threadShellState = vi.hoisted(() => ({
+  current: null as {
+    readonly source: { readonly tags?: ReadonlyArray<AppRebuildThreadTag> };
+  } | null,
+}));
+
 vi.mock("../state/entities", () => ({
   readThreadShell: () => null,
   useProjects: () => [],
+  useThreadShell: () => threadShellState.current,
 }));
 vi.mock("../remoteOpen", () => ({
   useRemoteOpenResolution: () => ({ state: { mode: "local-exec" }, isResolved: true }),
@@ -600,6 +611,61 @@ describe("ChatMarkdown artifact-template cards", () => {
 
     expect(html.match(/::artifact-template/g)).toHaveLength(2);
     expect(html).not.toContain("chat-markdown-artifact-template");
+  });
+});
+
+describe("ChatMarkdown app-rebuild cards", () => {
+  afterEach(() => {
+    threadShellState.current = null;
+  });
+
+  it("hides the rebuild marker in an untagged thread", () => {
+    const html = renderToStaticMarkup(
+      <ChatMarkdown cwd="/tmp/project" text={`Done.\n\n${APP_REBUILD_COMPLETION_MARKER}`} />,
+    );
+
+    expect(html).not.toContain(APP_REBUILD_COMPLETION_MARKER);
+    expect(html).not.toContain("give-rebuild-option");
+    expect(html).not.toContain("chat-markdown-app-rebuild");
+    expect(html).not.toContain("<p><div");
+  });
+
+  it("renders a rebuild card in a tagged thread without exposing the marker", () => {
+    threadShellState.current = {
+      source: {
+        tags: [
+          {
+            type: "app_rebuild",
+            reason: "manual_rebuild",
+            repoRoot: "/repo",
+            forkUpdateSessionId: null,
+          },
+        ],
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ChatMarkdown cwd="/tmp/project" text={`Done.\n\n${APP_REBUILD_COMPLETION_MARKER}`} />,
+    );
+
+    expect(html).not.toContain(APP_REBUILD_COMPLETION_MARKER);
+    expect(html).not.toContain("give-rebuild-option");
+    expect(html).toContain("chat-markdown-app-rebuild");
+    expect(html).toContain("Rebuild T3 Code");
+    expect(html).toContain("/repo");
+    expect(html).not.toContain("<p><div");
+  });
+
+  it("preserves rebuild-marker examples inside code", () => {
+    const html = renderToStaticMarkup(
+      <ChatMarkdown
+        cwd="/tmp/project"
+        text={`\`${APP_REBUILD_COMPLETION_MARKER}\`\n\n\`\`\`text\n${APP_REBUILD_COMPLETION_MARKER}\n\`\`\``}
+      />,
+    );
+
+    expect(html.match(/:give-rebuild-option:/g)).toHaveLength(2);
+    expect(html).not.toContain("chat-markdown-app-rebuild");
   });
 });
 

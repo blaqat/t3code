@@ -95,6 +95,7 @@ import { ProviderSessionManagerV2 } from "./orchestration-v2/ProviderSessionMana
 import type { ThreadLaunchService } from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
+import * as ForkUpdateService from "./forkUpdate/ForkUpdateService.ts";
 import {
   archivedShellStreamItemFromThreadShell,
   buildActiveShellSnapshot,
@@ -620,6 +621,7 @@ const makeWsRpcLayer = (
           ),
       );
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
+      const forkUpdate = yield* ForkUpdateService.ForkUpdateService;
       const pullRequests = yield* PullRequestService.PullRequestService;
       const usage = yield* UsageService.UsageService;
       const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
@@ -2404,6 +2406,50 @@ const makeWsRpcLayer = (
               .initRepository(input)
               .pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
             { "rpc.aggregate": "vcs" },
+          ),
+        [WS_METHODS.forkUpdateCheckManifest]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.forkUpdateCheckManifest,
+            forkUpdate.checkManifest(input).pipe(Effect.map((inventory) => ({ inventory }))),
+            { "rpc.aggregate": "forkUpdate" },
+          ),
+        [WS_METHODS.forkUpdateStart]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.forkUpdateStart,
+            forkUpdate.start(input).pipe(Effect.map((session) => ({ session }))),
+            { "rpc.aggregate": "forkUpdate" },
+          ),
+        [WS_METHODS.forkUpdateGetSession]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.forkUpdateGetSession,
+            forkUpdate.getSession(input).pipe(Effect.map((session) => ({ session }))),
+            { "rpc.aggregate": "forkUpdate" },
+          ),
+        [WS_METHODS.forkUpdateResolveCollisions]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.forkUpdateResolveCollisions,
+            forkUpdate.resolveCollisions(input).pipe(Effect.map((session) => ({ session }))),
+            { "rpc.aggregate": "forkUpdate" },
+          ),
+        [WS_METHODS.forkUpdateRetryStep]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.forkUpdateRetryStep,
+            forkUpdate.retryStep(input).pipe(Effect.map((session) => ({ session }))),
+            { "rpc.aggregate": "forkUpdate" },
+          ),
+        [WS_METHODS.forkUpdateFinalize]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.forkUpdateFinalize,
+            forkUpdate.finalize({ sessionId: input.sessionId }).pipe(
+              Effect.map((session) => ({ session })),
+            ),
+            { "rpc.aggregate": "forkUpdate" },
+          ),
+        [WS_METHODS.forkUpdateCancel]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.forkUpdateCancel,
+            forkUpdate.cancel(input).pipe(Effect.map((session) => ({ session }))),
+            { "rpc.aggregate": "forkUpdate" },
           ),
         [WS_METHODS.reviewGetDiffPreview]: (input) =>
           observeRpcEffect(WS_METHODS.reviewGetDiffPreview, review.getDiffPreview(input), {

@@ -1,3 +1,4 @@
+import { APP_REBUILD_COMPLETION_MARKER } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -35,6 +36,11 @@ function parse(markdown: string): TestNode {
 
 function parseOrdinaryMarkdown(markdown: string): TestNode {
   return unified().use(remarkParse).parse(markdown) as TestNode;
+}
+
+function collectText(node: TestNode): string {
+  if (node.type === "text") return node.value ?? "";
+  return (node.children ?? []).map(collectText).join("");
 }
 
 describe("remarkCodexDirectives", () => {
@@ -85,6 +91,55 @@ describe("remarkCodexDirectives", () => {
     ':codex-file-citation{purpose="output"}',
     '::artifact-template{skill_name="artifact-template-hello-world"}',
   ])("keeps malformed supported directives literal: %s", (markdown) => {
+    expect(parse(markdown)).toEqual(parseOrdinaryMarkdown(markdown));
+  });
+
+  it("turns the exact rebuild marker into a card node and strips the raw text", () => {
+    const markdown = `Done.\n\n${APP_REBUILD_COMPLETION_MARKER}`;
+    const tree = parse(markdown);
+    const card = tree.children?.[1];
+
+    expect(collectText(tree)).toBe("Done.");
+    expect(JSON.stringify(tree)).not.toContain(APP_REBUILD_COMPLETION_MARKER);
+    expect(card).toMatchObject({
+      type: "paragraph",
+      children: [],
+      data: {
+        hName: "div",
+        hProperties: {
+          dataAppRebuildOption: "true",
+        },
+      },
+      position: {
+        start: { offset: markdown.indexOf(APP_REBUILD_COMPLETION_MARKER) },
+        end: {
+          offset:
+            markdown.indexOf(APP_REBUILD_COMPLETION_MARKER) + APP_REBUILD_COMPLETION_MARKER.length,
+        },
+      },
+    });
+  });
+
+  it("strips an inline rebuild marker so surrounding prose stays", () => {
+    const tree = parse(`Ready ${APP_REBUILD_COMPLETION_MARKER} now.`);
+
+    expect(collectText(tree)).toBe("Ready  now.");
+    expect(JSON.stringify(tree)).not.toContain(APP_REBUILD_COMPLETION_MARKER);
+    expect(tree.children?.[1]).toMatchObject({
+      data: {
+        hName: "div",
+        hProperties: { dataAppRebuildOption: "true" },
+      },
+    });
+  });
+
+  it.each([
+    ":give-rebuild-option",
+    ":give-rebuild-options:",
+    ":give-rebuild-option-extra:",
+    `\`${APP_REBUILD_COMPLETION_MARKER}\``,
+    `\`\`\`text\n${APP_REBUILD_COMPLETION_MARKER}\n\`\`\``,
+  ])("does not turn rebuild-marker lookalikes into a card: %s", (markdown) => {
     expect(parse(markdown)).toEqual(parseOrdinaryMarkdown(markdown));
   });
 });
@@ -143,6 +198,10 @@ describe("directive copy adapter", () => {
     expect(renderCodexDirectivesForCopy(`Created ${FILE_CITATION}.\n\n${ARTIFACT_TEMPLATE}`)).toBe(
       "Created [report.xlsx](<outputs/report.xlsx>).\n\nHello World (Document template)",
     );
+  });
+
+  it("strips the rebuild marker from copied Markdown", () => {
+    expect(renderCodexDirectivesForCopy(`Done.\n\n${APP_REBUILD_COMPLETION_MARKER}`)).toBe("Done.\n\n");
   });
 
   it("leaves excluded and malformed directive source unchanged", () => {

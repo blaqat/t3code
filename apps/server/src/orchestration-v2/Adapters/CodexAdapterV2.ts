@@ -70,6 +70,10 @@ import {
 import { ServerConfig } from "../../config.ts";
 import { buildCodexDeveloperInstructions } from "../../provider/CodexDeveloperInstructions.ts";
 import {
+  threadInstructionsBlock,
+  type ProviderAdapterV2ThreadInstruction,
+} from "../ProviderThreadInstructions.ts";
+import {
   materializeCodexShadowHome,
   resolveCodexHomeLayout,
 } from "../../provider/Drivers/CodexHomeLayout.ts";
@@ -643,6 +647,8 @@ export function buildCodexTurnStartParams(input: {
   readonly modelSelection: ModelSelection;
   readonly hasT3Mcp?: boolean;
   readonly browserToolsAvailable?: boolean;
+  /** Thread-scoped instructions appended to the developer instructions. */
+  readonly threadInstructions?: ReadonlyArray<ProviderAdapterV2ThreadInstruction>;
 }) {
   return Effect.gen(function* () {
     const runtimeModeDefaults = codexRuntimeModeTurnDefaults(input.runtimePolicy.runtimeMode);
@@ -661,7 +667,7 @@ export function buildCodexTurnStartParams(input: {
     const effort =
       selectedEffort === undefined ? undefined : yield* decodeTurnReasoningEffort(selectedEffort);
     const serviceTier = getCodexServiceTierOptionValue(input.modelSelection);
-    const developerInstructions =
+    const collaborationInstructions =
       input.hasT3Mcp !== true
         ? undefined
         : buildCodexDeveloperInstructions(
@@ -672,6 +678,14 @@ export function buildCodexTurnStartParams(input: {
             },
             input.browserToolsAvailable ?? true,
           );
+    // Thread instructions must reach Codex even without the T3 MCP server
+    // attached, so their presence alone is enough to open the developer
+    // instruction channel.
+    const threadInstructions = threadInstructionsBlock(input.threadInstructions);
+    const developerInstructions =
+      collaborationInstructions === undefined && threadInstructions === undefined
+        ? undefined
+        : [collaborationInstructions, threadInstructions].filter(Boolean).join("\n\n");
     const collaborationMode: CodexSchema.ClientRequest__CollaborationMode | undefined =
       input.runtimePolicy.interactionMode !== "plan" && developerInstructions === undefined
         ? undefined
@@ -4991,6 +5005,9 @@ export function makeCodexAdapterV2(adapterOptions: CodexAdapterV2Options): Provi
                 modelSelection: turnInput.modelSelection,
                 hasT3Mcp: mcpSession !== undefined,
                 browserToolsAvailable: mcpSession?.browserToolsAvailable ?? true,
+                ...(turnInput.threadInstructions === undefined
+                  ? {}
+                  : { threadInstructions: turnInput.threadInstructions }),
               });
               yield* Ref.update(pendingRootTurns, (current) => {
                 const updated = new Map(current);

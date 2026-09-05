@@ -64,6 +64,7 @@ import {
 import { mergeProviderInstanceEnvironment } from "../../provider/ProviderInstanceEnvironment.ts";
 import { t3OrchestrationSystemPrompt } from "../../provider/T3OrchestrationInstructions.ts";
 import { buildRuntimeInstructions } from "../../provider/RuntimeInstructions.ts";
+import { threadInstructionsBlock } from "../ProviderThreadInstructions.ts";
 import {
   OpenCodeRuntime,
   OpenCodeRuntimeError,
@@ -2912,6 +2913,7 @@ export function makeOpenCodeAdapterV2(options: OpenCodeAdapterV2Options): Provid
                   harness: "OpenCode",
                   model: turnInput.modelSelection.model,
                 }),
+                threadInstructionsBlock(turnInput.threadInstructions),
               ]
                 .filter(Boolean)
                 .join("\n\n");

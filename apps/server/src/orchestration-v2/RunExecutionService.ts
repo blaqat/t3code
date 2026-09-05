@@ -46,6 +46,7 @@ import type {
   ProviderAdapterV2SessionRuntime,
   ProviderAdapterV2TurnMessage,
 } from "./ProviderAdapter.ts";
+import type { ProviderAdapterV2ThreadInstruction } from "./ProviderThreadInstructions.ts";
 import { ProviderAdapterTurnStartError } from "./ProviderAdapter.ts";
 import { ProviderEventIngestorV2 } from "./ProviderEventIngestor.ts";
 import { makeProviderFailure, makeProviderFailureTurnItem } from "./ProviderFailure.ts";
@@ -512,6 +513,8 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly message: ProviderAdapterV2TurnMessage;
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+  /** Passed through to the adapter unchanged; see `ProviderThreadInstructions`. */
+  readonly threadInstructions?: ReadonlyArray<ProviderAdapterV2ThreadInstruction>;
 }
 
 export interface RunExecutionServiceV2Shape {
@@ -1299,6 +1302,9 @@ export const layer: Layer.Layer<
             message: input.message,
             modelSelection: input.modelSelection,
             runtimePolicy: input.runtimePolicy,
+            ...(input.threadInstructions === undefined || input.threadInstructions.length === 0
+              ? {}
+              : { threadInstructions: input.threadInstructions }),
           };
           const compact =
             input.message.attachments.length === 0 &&

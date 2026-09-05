@@ -1,0 +1,213 @@
+import { assert, describe, it } from "@effect/vitest";
+import { ForkFeatureId, type ForkFeature, type ForkFeatureManifest } from "@t3tools/contracts";
+
+import {
+  buildFeatureInventory,
+  detectManifestDrift,
+  detectUpstreamCollisions,
+  parseCommitRecords,
+  pathMatchesClaim,
+  planReplaySteps,
+  resolveOwners,
+  topologicallyOrderFeatures,
+  unresolvedCollisions,
+  type ForkCommit,
+  type ForkUpdateGitReading,
+} from "./ForkUpdateAnalysis.ts";
+
+const sha = (n: number) => `${n.toString().padStart(40, "0")}` as ForkCommit["sha"];
+
+const feature = (
+  id: string,
+  paths: ReadonlyArray<string>,
+  extras: Partial<ForkFeature> = {},
+): ForkFeature => ({
+  id: ForkFeatureId.make(id),
+  title: id.replaceAll("-", " "),
+  summary: `${id} feature`,
+  stability: "stable",
+  paths,
+  source: { type: "derived" },
+  dependsOn: [],
+  ...extras,
+});
+
+const manifestOf = (features: ReadonlyArray<ForkFeature>): ForkFeatureManifest => ({
+  version: 1,
+  upstream: { remote: "upstream", branch: "main" },
+  baseline: {
+    upstreamCommit: sha(1),
+    recordedAt: "2026-01-01T00:00:00.000Z",
+  },
+  features,
+});
+
+const commit = (n: number, subject: string, paths: ReadonlyArray<string>): ForkCommit => ({
+  sha: sha(n),
+  subject,
+  paths,
+});
+
+const reading = (
+  forkCommits: ReadonlyArray<ForkCommit>,
+  extras: Partial<ForkUpdateGitReading> = {},
+): ForkUpdateGitReading => ({
+  baselineCommit: sha(1),
+  upstreamCommit: sha(2),
+  baselineIsAncestorOfHead: true,
+  forkCommits,
+  upstreamCommits: [],
+  existingPatchPaths: [],
+  ...extras,
+});
+
+describe("path ownership", () => {
+  it("matches on the segment boundary", () => {
+    assert.isTrue(pathMatchesClaim("apps/web/src/App.tsx", "apps/web"));
+    assert.isFalse(pathMatchesClaim("apps/webhooks/index.ts", "apps/web"));
+  });
+
+  it("gives the longest claim the path", () => {
+    const engine = feature("engine", ["apps/server/src"]);
+    const updater = feature("updater", ["apps/server/src/forkUpdate"]);
+    const owners = resolveOwners([engine, updater], "apps/server/src/forkUpdate/ForkUpdateGit.ts");
+    assert.deepEqual(
+      owners.map((owner) => owner.id),
+      [updater.id],
+    );
+  });
+});
+
+describe("detectManifestDrift", () => {
+  it("reports an unowned path as blocking", () => {
+    const manifest = manifestOf([feature("web", ["apps/web"])]);
+    const drift = detectManifestDrift(
+      manifest,
+      reading([commit(10, "touch desktop", ["apps/desktop/src/main.ts"])]),
+    );
+    assert.isFalse(drift.replayable);
+    assert.deepEqual(
+      [...new Set(drift.entries.map((entry) => entry.type))].toSorted(),
+      ["empty_feature", "undeclared_commit", "unowned_path"],
+    );
+  });
+
+  it("accepts a complete derived inventory", () => {
+    const manifest = manifestOf([feature("web", ["apps/web"])]);
+    const drift = detectManifestDrift(
+      manifest,
+      reading([commit(10, "touch web", ["apps/web/src/App.tsx"])]),
+    );
+    assert.isTrue(drift.replayable);
+    assert.deepEqual(drift.entries, []);
+  });
+
+  it("treats a stale baseline as blocking", () => {
+    const manifest = manifestOf([feature("web", ["apps/web"])]);
+    const drift = detectManifestDrift(
+      manifest,
+      reading([commit(10, "touch web", ["apps/web/src/App.tsx"])], {
+        baselineIsAncestorOfHead: false,
+      }),
+    );
+    assert.isFalse(drift.replayable);
+    assert.strictEqual(drift.entries[0]?.type, "stale_baseline");
+  });
+});
+
+describe("detectUpstreamCollisions", () => {
+  it("flags overlapping paths and analogous subjects separately", () => {
+    const updater = feature("fork-updater", ["apps/server/src/forkUpdate"]);
+    const manifest = manifestOf([updater]);
+    const collisions = detectUpstreamCollisions(
+      manifest,
+      reading([commit(10, "add updater", ["apps/server/src/forkUpdate/ForkUpdateGit.ts"])], {
+        upstreamCommits: [
+          commit(20, "Rewrite the fork updater", ["apps/server/src/forkUpdate/ForkUpdateGit.ts"]),
+        ],
+      }),
+    );
+    assert.strictEqual(collisions.length, 1);
+    assert.strictEqual(collisions[0]?.kind, "analogous");
+  });
+});
+
+describe("planReplaySteps", () => {
+  it("orders dependencies first and drops answered collisions", () => {
+    const base = feature("contracts", ["packages/contracts"]);
+    const updater = feature("updater", ["apps/server/src/forkUpdate"], {
+      dependsOn: [ForkFeatureId.make("contracts")],
+    });
+    const dropped = feature("abandoned-ui", ["apps/web/src/old"]);
+    const manifest = manifestOf([updater, dropped, base]);
+    const git = reading([
+      commit(10, "contracts", ["packages/contracts/src/forkUpdate.ts"]),
+      commit(11, "updater", ["apps/server/src/forkUpdate/ForkUpdateGit.ts"]),
+      commit(12, "old ui", ["apps/web/src/old/Page.tsx"]),
+    ]);
+    const steps = planReplaySteps(manifest, git, [
+      { featureId: dropped.id, resolution: "drop" },
+    ]);
+    assert.deepEqual(
+      steps.map((step) => step.featureId),
+      [base.id, updater.id],
+    );
+    assert.strictEqual(steps[0]?.ordinal, 1);
+    assert.strictEqual(steps[0]?.operation.type, "cherry_pick");
+  });
+
+  it("detects a dependency cycle", () => {
+    const a = feature("a", ["a"], { dependsOn: [ForkFeatureId.make("b")] });
+    const b = feature("b", ["b"], { dependsOn: [ForkFeatureId.make("a")] });
+    assert.isUndefined(topologicallyOrderFeatures([a, b]));
+  });
+});
+
+describe("inventory and parsers", () => {
+  it("marks only stable features as retained", () => {
+    const stable = feature("stable", ["apps/web"]);
+    const experimental = feature("experimental", ["apps/desktop"], { stability: "experimental" });
+    const inventory = buildFeatureInventory(
+      manifestOf([stable, experimental]),
+      reading([
+        commit(10, "web", ["apps/web/src/App.tsx"]),
+        commit(11, "desktop", ["apps/desktop/src/main.ts"]),
+      ]),
+    );
+    assert.deepEqual(
+      inventory.map((entry) => [entry.featureId, entry.retained, entry.commitCount]),
+      [
+        [stable.id, true, 1],
+        [experimental.id, false, 1],
+      ],
+    );
+  });
+
+  it("parses git log records", () => {
+    const commits = parseCommitRecords(
+      `\u0001${sha(3)}\u0000add feature\napps/web/src/App.tsx\n\u0001${sha(4)}\u0000fix typo\napps/web/src/App.tsx\n`,
+    );
+    assert.strictEqual(commits.length, 2);
+    assert.strictEqual(commits[0]?.subject, "add feature");
+    assert.deepEqual(commits[0]?.paths, ["apps/web/src/App.tsx"]);
+  });
+
+  it("treats unanswered collisions as unresolved", () => {
+    const featureId = ForkFeatureId.make("updater");
+    assert.strictEqual(
+      unresolvedCollisions(
+        [
+          {
+            featureId,
+            kind: "overlapping",
+            paths: ["apps/server/src/forkUpdate/ForkUpdateGit.ts"],
+            upstreamCommits: [{ sha: sha(9), subject: "touch" }],
+            detail: "overlap",
+          },
+        ],
+        [],
+      ).length,
+      1,
+    );
+  });
+});

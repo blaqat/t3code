@@ -9,6 +9,7 @@ import {
   ContextHandoffId,
   ContextTransferId,
   EventId,
+  ForwardCompatibleArray,
   IsoDateTime,
   MessageId,
   NodeId,
@@ -28,6 +29,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
+import { OrchestrationV2ThreadTag } from "./appRebuild.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import {
   OrchestrationGetFullThreadDiffInput,
@@ -317,6 +319,12 @@ export const OrchestrationV2AppThread = Schema.Struct({
   branchPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   activeProviderThreadId: Schema.NullOr(ProviderThreadId),
   historyOrigin: Schema.optional(OrchestrationV2ThreadHistoryOrigin),
+  /**
+   * Typed workflow markers (currently app-rebuild threads). Forward-compatible
+   * so a client that predates a tag kind drops it instead of failing to decode
+   * the whole thread; absent on servers that predate tagging at all.
+   */
+  tags: Schema.optional(ForwardCompatibleArray(OrchestrationV2ThreadTag)),
   lineage: OrchestrationV2AppThreadLineage,
   forkedFrom: Schema.NullOr(
     Schema.Union([
@@ -1348,6 +1356,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   forkedFrom: Schema.NullOr(OrchestrationV2AppThread.fields.forkedFrom),
   activeProviderThreadId: Schema.NullOr(ProviderThreadId),
   historyOrigin: Schema.optional(OrchestrationV2ThreadHistoryOrigin),
+  /** Mirrors the thread's typed tags so the sidebar can label rebuild threads. */
+  tags: Schema.optional(ForwardCompatibleArray(OrchestrationV2ThreadTag)),
   latestRunId: Schema.NullOr(RunId),
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2065,6 +2075,8 @@ export const OrchestrationV2Command = Schema.Union([
     interactionMode: ProviderInteractionMode,
     branch: Schema.NullOr(TrimmedNonEmptyString),
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
+    /** Typed workflow markers applied at creation (app-rebuild threads). */
+    tags: Schema.optional(Schema.Array(OrchestrationV2ThreadTag)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.archive"),
@@ -2176,6 +2188,8 @@ export const OrchestrationV2Command = Schema.Union([
     expectedWorktreePath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
     /** Link (object) or unlink (null) a pull request (#8160); absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
+    /** Replaces the whole tag set; absent leaves the existing tags unchanged. */
+    tags: Schema.optional(Schema.Array(OrchestrationV2ThreadTag)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request.sync"),

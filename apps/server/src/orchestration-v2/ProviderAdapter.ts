@@ -42,6 +42,7 @@ import type {
   ProviderSelectionTransitionInput,
   ProviderSelectionTransitionPlan,
 } from "./ProviderSelectionTransition.ts";
+import type { ProviderAdapterV2ThreadInstruction } from "./ProviderThreadInstructions.ts";
 
 export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
   runtimeMode: RuntimeMode,
@@ -399,6 +400,12 @@ export interface ProviderAdapterV2TurnInput {
   readonly message: ProviderAdapterV2TurnMessage;
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+  /**
+   * Thread-scoped instructions derived from the thread's typed tags. Adapters
+   * must deliver these on every turn through whichever native channel they
+   * have; see `ProviderThreadInstructions`.
+   */
+  readonly threadInstructions?: ReadonlyArray<ProviderAdapterV2ThreadInstruction>;
 }
 
 export interface ProviderAdapterV2SteerInput {

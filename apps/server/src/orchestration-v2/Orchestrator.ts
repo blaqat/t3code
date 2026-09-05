@@ -1374,6 +1374,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       interactionMode: command.interactionMode,
       branch: command.branch,
       worktreePath: command.worktreePath,
+      ...(command.tags === undefined ? {} : { tags: command.tags }),
       activeProviderThreadId: null,
       lineage: {
         parentThreadId: null,
@@ -1808,6 +1809,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...(command.linkedPullRequest === undefined
               ? {}
               : { linkedPullRequest: command.linkedPullRequest }),
+            ...(command.tags === undefined ? {} : { tags: command.tags }),
             // regenerateTitle: true arms the in-flight marker; a landing title
             // or an explicit false (generation failed/abandoned) clears it.
             ...(command.regenerateTitle === true

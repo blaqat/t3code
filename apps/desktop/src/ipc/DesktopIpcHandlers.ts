@@ -25,6 +25,12 @@ import {
   resolveSshPasswordPrompt,
 } from "./methods/sshEnvironment.ts";
 import {
+  buildAppRebuild,
+  getAppRebuildState,
+  installAppRebuild,
+  relaunchAppRebuild,
+} from "./methods/appRebuild.ts";
+import {
   checkForUpdate,
   downloadUpdate,
   getUpdateState,
@@ -128,6 +134,10 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(downloadUpdate);
   yield* ipc.handle(installUpdate);
   yield* ipc.handle(checkForUpdate);
+  yield* ipc.handle(getAppRebuildState);
+  yield* ipc.handle(buildAppRebuild);
+  yield* ipc.handle(installAppRebuild);
+  yield* ipc.handle(relaunchAppRebuild);
   for (const previewMethod of PreviewIpc.methods) {
     yield* ipc.handle(previewMethod);
   }

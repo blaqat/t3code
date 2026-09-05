@@ -31,6 +31,8 @@ export * from "./pullRequest.ts";
 export * from "./orchestration.ts";
 export * from "./orchestrationProject.ts";
 export * from "./orchestrationV2.ts";
+export * from "./appRebuild.ts";
+export * from "./forkUpdate.ts";
 export * from "./applicationEvent.ts";
 export * from "./orchestratorMcp.ts";
 export * from "./threadMetadataMcp.ts";

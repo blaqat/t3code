@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "upstream": {
+    "remote": "upstream",
+    "branch": "main"
+  },
+  "baseline": {
+    "upstreamCommit": "df8e0eb46bca3dc01c17cc74a53b19aaacbe252b",
+    "recordedAt": "2026-09-04T21:52:21-07:00"
+  },
+  "features": [
+    {
+      "id": "orchestration-v2-contracts",
+      "title": "Orchestration v2 contracts",
+      "summary": "Event, command, projection, and RPC schemas the v2 orchestrator is built on. Every other retained feature depends on these, so it replays first.",
+      "stability": "stable",
+      "paths": ["packages/contracts/src", "packages/shared/src"],
+      "source": { "type": "derived" },
+      "dependsOn": []
+    },
+    {
+      "id": "orchestration-v2-engine",
+      "title": "Orchestration v2 server engine",
+      "summary": "Event-sourced orchestrator, provider adapters, projections, and the replay testkit that backs them.",
+      "stability": "stable",
+      "paths": [
+        "apps/server/src",
+        "apps/server/scripts",
+        "apps/server/integration",
+        "apps/server/test",
+        "apps/server/README.md",
+        "packages/effect-acp/src",
+        "packages/effect-codex-app-server/src",
+        "infra/relay/src"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-contracts"]
+    },
+    {
+      "id": "fork-app-updater",
+      "title": "Fork app updater",
+      "summary": "Replay-first updater: git analysis and replay orchestration on the server, artifact build and install on the desktop, driven from a tagged rebuild thread.",
+      "stability": "stable",
+      "paths": [
+        "apps/server/src/forkUpdate",
+        "apps/desktop/src/updates/AppRebuildArtifacts.ts",
+        "apps/desktop/src/ipc/methods/appRebuild.ts",
+        "fork-features.json",
+        "docs/fork-updater.md"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-contracts", "orchestration-v2-engine"]
+    },
+    {
+      "id": "orchestration-v2-web",
+      "title": "Orchestration v2 web client",
+      "summary": "Web timeline, composer, sidebar, and the client-runtime projection that keeps them in sync with v2 threads.",
+      "stability": "stable",
+      "paths": ["apps/web/src", "packages/client-runtime/src"],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-contracts"]
+    },
+    {
+      "id": "orchestration-v2-mobile",
+      "title": "Orchestration v2 mobile client",
+      "summary": "Mobile thread list, feed, composer, and review surfaces ported onto v2 projections.",
+      "stability": "stable",
+      "paths": [
+        "apps/mobile/src",
+        "apps/mobile/scripts",
+        "apps/mobile/generated-uniwind-themes.css"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-contracts"]
+    },
+    {
+      "id": "fork-workspace-wiring",
+      "title": "Fork workspace wiring",
+      "summary": "Package manifests, patched dependencies, and build configuration the reboot needs. Replays before anything that has to install or compile.",
+      "stability": "stable",
+      "paths": [
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vite.config.ts",
+        "patches",
+        "apps/server/package.json",
+        "apps/mobile/package.json",
+        "apps/desktop/src",
+        "packages/client-runtime/package.json",
+        "packages/contracts/package.json",
+        "packages/effect-codex-app-server/package.json",
+        "packages/shared/package.json"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": []
+    },
+    {
+      "id": "fork-ci",
+      "title": "Fork CI workflows",
+      "summary": "Workflows and reporting scripts that gate the reboot branch.",
+      "stability": "stable",
+      "paths": [".github"],
+      "source": { "type": "derived" },
+      "dependsOn": []
+    },
+    {
+      "id": "fork-docs",
+      "title": "Fork documentation",
+      "summary": "Architecture and user documentation for the reboot.",
+      "stability": "stable",
+      "paths": ["docs", "README.md"],
+      "source": { "type": "derived" },
+      "dependsOn": []
+    },
+    {
+      "id": "orchestration-v2-audits",
+      "title": "Orchestration v2 migration audits",
+      "summary": "Point-in-time audit notes from the v2 migration. Not replayed: they describe a state of the world rather than changing behavior.",
+      "stability": "abandoned",
+      "paths": ["audits"],
+      "source": { "type": "derived" },
+      "dependsOn": []
+    },
+    {
+      "id": "fork-marketing",
+      "title": "Fork marketing surface",
+      "summary": "Marketing page adjustments. Not replayed: upstream owns this surface and the fork's changes are cosmetic.",
+      "stability": "experimental",
+      "paths": ["apps/marketing"],
+      "source": { "type": "derived" },
+      "dependsOn": []
+    }
+  ]
+}

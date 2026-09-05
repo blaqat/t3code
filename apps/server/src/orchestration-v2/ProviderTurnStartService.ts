@@ -30,6 +30,7 @@ import { IdAllocatorV2 } from "./IdAllocator.ts";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { makeProviderFailure } from "./ProviderFailure.ts";
+import { threadInstructionsForThread } from "./ProviderThreadInstructions.ts";
 import {
   canRouteRelatedSubagent,
   RunExecutionServiceV2,
@@ -694,6 +695,7 @@ export const layer: Layer.Layer<
         },
         modelSelection: run.modelSelection,
         runtimePolicy: resolvedRuntimePolicy,
+        threadInstructions: threadInstructionsForThread(projection.thread),
       });
     });
 

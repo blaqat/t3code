@@ -5,6 +5,7 @@ import {
   type ModelSelection,
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
+  type OrchestrationV2ThreadTag,
   type OrchestrationV2ThreadProjection,
   type ProviderInteractionMode,
   ProjectId,
@@ -71,6 +72,8 @@ export interface ThreadLaunchInput {
   readonly initialMessage?: ThreadLaunchInitialMessage;
   readonly createdBy: OrchestrationV2Actor;
   readonly creationSource: OrchestrationV2CreationSource;
+  /** Typed workflow markers applied at creation, e.g. app-rebuild threads. */
+  readonly tags?: ReadonlyArray<OrchestrationV2ThreadTag>;
 }
 
 export interface ThreadLaunchResult {
@@ -478,6 +481,7 @@ export const make = Effect.gen(function* () {
                 type: "thread.metadata.update",
                 commandId: input.commandId,
                 threadId: candidateThreadId,
+                ...(input.tags === undefined ? {} : { tags: input.tags }),
               })
             : threads.dispatch({
                 type: "thread.create",
@@ -492,6 +496,7 @@ export const make = Effect.gen(function* () {
                 worktreePath: initialWorktreePath,
                 createdBy: input.createdBy,
                 creationSource: input.creationSource,
+                ...(input.tags === undefined ? {} : { tags: input.tags }),
               });
         const claimed = yield* claimDispatch.pipe(
           Effect.mapError(

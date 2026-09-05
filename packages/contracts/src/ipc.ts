@@ -425,6 +425,48 @@ export const DesktopUpdateCheckResultSchema = Schema.Struct({
   state: DesktopUpdateStateSchema,
 });
 
+/**
+ * The desktop's entire share of a fork rebuild: turn a validated checkout into
+ * an installable artifact, install it, relaunch. It performs no git work and
+ * makes no decisions about what to build — the server has already decided the
+ * tree is correct by the time a build is requested.
+ */
+export const AppRebuildArtifactStatusSchema = Schema.Literals([
+  "idle",
+  "building",
+  "built",
+  "installing",
+  "awaiting-relaunch",
+  "error",
+]);
+export type AppRebuildArtifactStatus = typeof AppRebuildArtifactStatusSchema.Type;
+
+export const AppRebuildArtifactStateSchema = Schema.Struct({
+  status: AppRebuildArtifactStatusSchema,
+  /** Checkout the current or last build came from. */
+  repoRoot: Schema.NullOr(Schema.String),
+  /** Absolute path of the produced artifact once `built`. */
+  artifactPath: Schema.NullOr(Schema.String),
+  message: Schema.NullOr(Schema.String),
+  /** Tail of the build log, kept short enough to render in a card. */
+  logTail: Schema.Array(Schema.String),
+  startedAt: Schema.NullOr(Schema.String),
+  completedAt: Schema.NullOr(Schema.String),
+});
+export type AppRebuildArtifactState = typeof AppRebuildArtifactStateSchema.Type;
+
+export const AppRebuildBuildRequestSchema = Schema.Struct({
+  /** Checkout to build. Rejected when it is not an existing directory. */
+  repoRoot: Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
+});
+export type AppRebuildBuildRequest = typeof AppRebuildBuildRequestSchema.Type;
+
+export const AppRebuildActionResultSchema = Schema.Struct({
+  accepted: Schema.Boolean,
+  state: AppRebuildArtifactStateSchema,
+});
+export type AppRebuildActionResult = typeof AppRebuildActionResultSchema.Type;
+
 // Stable id for the Windows-native primary backend. Desktop side wraps
 // this with a brand inside DesktopBackendManager; web side keeps it as
 // a plain string so the env-runtime can compare against it without
@@ -1319,6 +1361,18 @@ export interface DesktopBridge {
   downloadUpdate: () => Promise<DesktopUpdateActionResult>;
   installUpdate: () => Promise<DesktopUpdateActionResult>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
+  /**
+   * Fork rebuild artifact pipeline. Optional because web builds and older
+   * desktop builds cannot build the app; callers hide the rebuild button
+   * rather than failing when it is absent.
+   */
+  appRebuild?: {
+    getState: () => Promise<AppRebuildArtifactState>;
+    build: (request: AppRebuildBuildRequest) => Promise<AppRebuildActionResult>;
+    install: () => Promise<AppRebuildActionResult>;
+    relaunch: () => Promise<AppRebuildActionResult>;
+    onState: (listener: (state: AppRebuildArtifactState) => void) => () => void;
+  };
   /** Present when the desktop shell accepts `t3 app` activation requests. */
   appActivation?: {
     setReady: (ready: boolean) => Promise<void>;

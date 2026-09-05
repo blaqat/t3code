@@ -14,6 +14,19 @@ import {
 
 import { ExternalLauncherError, LaunchEditorInput } from "./editor.ts";
 import {
+  ForkUpdateCancelInput,
+  ForkUpdateCheckManifestInput,
+  ForkUpdateCheckManifestResult,
+  ForkUpdateError,
+  ForkUpdateFinalizeInput,
+  ForkUpdateGetSessionInput,
+  ForkUpdateGetSessionResult,
+  ForkUpdateResolveCollisionsInput,
+  ForkUpdateRetryStepInput,
+  ForkUpdateSessionResult,
+  ForkUpdateStartInput,
+} from "./forkUpdate.ts";
+import {
   AuthAccessStreamError,
   AuthAccessStreamEvent,
   EnvironmentAuthorizationError,
@@ -347,6 +360,16 @@ export const WS_METHODS = {
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
+
+  // Fork updater: git analysis and replay orchestration are server-owned.
+  forkUpdateCheckManifest: "forkUpdate.checkManifest",
+  forkUpdateStart: "forkUpdate.start",
+  forkUpdateGetSession: "forkUpdate.getSession",
+  forkUpdateResolveCollisions: "forkUpdate.resolveCollisions",
+  forkUpdateRetryStep: "forkUpdate.retryStep",
+  forkUpdateFinalize: "forkUpdate.finalize",
+  forkUpdateCancel: "forkUpdate.cancel",
+
   serverGetTraceDiagnostics: "server.getTraceDiagnostics",
   serverGetProcessDiagnostics: "server.getProcessDiagnostics",
   serverGetHostResources: "server.getHostResources",
@@ -559,6 +582,48 @@ const WsServerDiscoverSourceControlRpc = Rpc.make(WS_METHODS.serverDiscoverSourc
   payload: Schema.Struct({}),
   success: SourceControlDiscoveryResult,
   error: EnvironmentAuthorizationError,
+});
+
+export const WsForkUpdateCheckManifestRpc = Rpc.make(WS_METHODS.forkUpdateCheckManifest, {
+  payload: ForkUpdateCheckManifestInput,
+  success: ForkUpdateCheckManifestResult,
+  error: Schema.Union([ForkUpdateError, EnvironmentAuthorizationError]),
+});
+
+export const WsForkUpdateStartRpc = Rpc.make(WS_METHODS.forkUpdateStart, {
+  payload: ForkUpdateStartInput,
+  success: ForkUpdateSessionResult,
+  error: Schema.Union([ForkUpdateError, EnvironmentAuthorizationError]),
+});
+
+export const WsForkUpdateGetSessionRpc = Rpc.make(WS_METHODS.forkUpdateGetSession, {
+  payload: ForkUpdateGetSessionInput,
+  success: ForkUpdateGetSessionResult,
+  error: Schema.Union([ForkUpdateError, EnvironmentAuthorizationError]),
+});
+
+export const WsForkUpdateResolveCollisionsRpc = Rpc.make(WS_METHODS.forkUpdateResolveCollisions, {
+  payload: ForkUpdateResolveCollisionsInput,
+  success: ForkUpdateSessionResult,
+  error: Schema.Union([ForkUpdateError, EnvironmentAuthorizationError]),
+});
+
+export const WsForkUpdateRetryStepRpc = Rpc.make(WS_METHODS.forkUpdateRetryStep, {
+  payload: ForkUpdateRetryStepInput,
+  success: ForkUpdateSessionResult,
+  error: Schema.Union([ForkUpdateError, EnvironmentAuthorizationError]),
+});
+
+export const WsForkUpdateFinalizeRpc = Rpc.make(WS_METHODS.forkUpdateFinalize, {
+  payload: ForkUpdateFinalizeInput,
+  success: ForkUpdateSessionResult,
+  error: Schema.Union([ForkUpdateError, EnvironmentAuthorizationError]),
+});
+
+export const WsForkUpdateCancelRpc = Rpc.make(WS_METHODS.forkUpdateCancel, {
+  payload: ForkUpdateCancelInput,
+  success: ForkUpdateSessionResult,
+  error: Schema.Union([ForkUpdateError, EnvironmentAuthorizationError]),
 });
 
 const WsServerGetTraceDiagnosticsRpc = Rpc.make(WS_METHODS.serverGetTraceDiagnostics, {
@@ -1427,4 +1492,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeArchivedShellRpc,
   WsOrchestrationV2SubscribeShellRpc,
   WsOrchestrationV2SubscribeThreadRpc,
+  WsForkUpdateCheckManifestRpc,
+  WsForkUpdateStartRpc,
+  WsForkUpdateGetSessionRpc,
+  WsForkUpdateResolveCollisionsRpc,
+  WsForkUpdateRetryStepRpc,
+  WsForkUpdateFinalizeRpc,
+  WsForkUpdateCancelRpc,
 );
