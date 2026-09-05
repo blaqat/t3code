@@ -5,6 +5,7 @@ import type {
   AppRebuildBuildRequest,
 } from "@t3tools/contracts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -121,9 +122,7 @@ const make = Effect.gen(function* () {
   const actionMutex = yield* Semaphore.make(1);
 
   const emitState = Ref.get(stateRef).pipe(
-    Effect.flatMap((state) =>
-      electronWindow.sendAll(IpcChannels.APP_REBUILD_STATE_CHANNEL, state),
-    ),
+    Effect.flatMap((state) => electronWindow.sendAll(IpcChannels.APP_REBUILD_STATE_CHANNEL, state)),
   );
 
   const setState = (state: AppRebuildArtifactState): Effect.Effect<AppRebuildArtifactState> =>
@@ -190,9 +189,7 @@ const make = Effect.gen(function* () {
         const child = path.join(root, entry);
         const stat = yield* fileSystem.stat(child).pipe(Effect.orElseSucceed(() => null));
         if (stat?.type !== "Directory") continue;
-        const nested = yield* fileSystem
-          .readDirectory(child)
-          .pipe(Effect.orElseSucceed(() => []));
+        const nested = yield* fileSystem.readDirectory(child).pipe(Effect.orElseSucceed(() => []));
         const match = nested.find((name) => name.endsWith(".app"));
         if (match !== undefined) return path.join(child, match);
       }
@@ -201,7 +198,8 @@ const make = Effect.gen(function* () {
 
   const extractMacApp = (artifactPath: string) =>
     Effect.gen(function* () {
-      const staging = path.join(NodeOS.tmpdir(), `t3-app-rebuild-${Date.now()}`);
+      const now = yield* Clock.currentTimeMillis;
+      const staging = path.join(NodeOS.tmpdir(), `t3-app-rebuild-${now}`);
       yield* fileSystem.makeDirectory(staging, { recursive: true });
       if (artifactPath.endsWith(".zip")) {
         const exitCode = yield* runLoggedCommand({
@@ -278,7 +276,9 @@ const make = Effect.gen(function* () {
       const releaseDir = path.join(repoRoot, RELEASE_DIRECTORY);
       const exists = yield* fileSystem.exists(releaseDir).pipe(Effect.orElseSucceed(() => false));
       if (!exists) return null;
-      const entries = yield* fileSystem.readDirectory(releaseDir).pipe(Effect.orElseSucceed(() => []));
+      const entries = yield* fileSystem
+        .readDirectory(releaseDir)
+        .pipe(Effect.orElseSucceed(() => []));
       const name = pickBuiltArtifact(entries, environment.platform);
       return name === null ? null : path.join(releaseDir, name);
     });
@@ -348,7 +348,10 @@ const make = Effect.gen(function* () {
           message: `Desktop artifact build exited ${exitCode}.`,
           completedAt,
         }));
-        yield* logWarning("desktop artifact build failed", { exitCode, repoRoot: request.repoRoot });
+        yield* logWarning("desktop artifact build failed", {
+          exitCode,
+          repoRoot: request.repoRoot,
+        });
         return result(true, state);
       }
 

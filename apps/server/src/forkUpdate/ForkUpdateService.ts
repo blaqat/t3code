@@ -21,6 +21,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -42,6 +43,8 @@ import {
   reduceForkUpdateSession,
   type ForkUpdateEvent,
 } from "./ForkUpdateStateMachine.ts";
+
+const isForkUpdateError = Schema.is(ForkUpdateError);
 
 /**
  * Drives one fork update from fetch to finalize.
@@ -92,10 +95,9 @@ export interface ForkUpdateServiceShape {
   }) => Effect.Effect<ForkUpdateSession, ForkUpdateError>;
 }
 
-export class ForkUpdateService extends Context.Service<
-  ForkUpdateService,
-  ForkUpdateServiceShape
->()("t3/forkUpdate/ForkUpdateService") {}
+export class ForkUpdateService extends Context.Service<ForkUpdateService, ForkUpdateServiceShape>()(
+  "t3/forkUpdate/ForkUpdateService",
+) {}
 
 function failure(
   code: ForkUpdateFailure["code"],
@@ -113,7 +115,11 @@ const forkUpdateError = (
 ): ForkUpdateError => new ForkUpdateError({ failure: failure(code, message, remediation) });
 
 /** Git failures are opaque to the user, so they arrive with a next step attached. */
-function gitFailure(code: ForkUpdateFailure["code"], action: string, cause: unknown): ForkUpdateFailure {
+function gitFailure(
+  code: ForkUpdateFailure["code"],
+  action: string,
+  cause: unknown,
+): ForkUpdateFailure {
   return failure(
     code,
     `${action} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -151,7 +157,9 @@ export const layer: Layer.Layer<
     // In-process authority for live sessions. SQLite is the recovery record;
     // this map is what concurrent RPCs read so two calls in the same tick
     // cannot both act on a stale phase.
-    const sessions = yield* Ref.make<ReadonlyMap<ForkUpdateSessionId, ForkUpdateSession>>(new Map());
+    const sessions = yield* Ref.make<ReadonlyMap<ForkUpdateSessionId, ForkUpdateSession>>(
+      new Map(),
+    );
     const drivers = yield* Ref.make<ReadonlyMap<ForkUpdateSessionId, Fiber.Fiber<void>>>(new Map());
 
     const remember = (session: ForkUpdateSession): Effect.Effect<ForkUpdateSession> =>
@@ -263,7 +271,7 @@ export const layer: Layer.Layer<
         } satisfies ForkUpdateGitReading;
       }).pipe(
         Effect.mapError((cause) =>
-          cause instanceof ForkUpdateError
+          isForkUpdateError(cause)
             ? cause
             : new ForkUpdateError({
                 failure: gitFailure(
@@ -275,10 +283,7 @@ export const layer: Layer.Layer<
         ),
       );
 
-    const inventoryFor = (input: {
-      readonly repoRoot: string;
-      readonly upstreamBranch?: string;
-    }) =>
+    const inventoryFor = (input: { readonly repoRoot: string; readonly upstreamBranch?: string }) =>
       Effect.gen(function* () {
         const manifest = yield* manifests.load({ repoRoot: input.repoRoot });
         const existingPatchPaths = yield* manifests.existingPatchPaths({
@@ -445,7 +450,11 @@ export const layer: Layer.Layer<
         if (prepared._tag === "Failure") {
           return yield* apply(session, {
             type: "failed",
-            failure: gitFailure("worktree_failed", "Creating the scratch worktree", prepared.failure),
+            failure: gitFailure(
+              "worktree_failed",
+              "Creating the scratch worktree",
+              prepared.failure,
+            ),
           });
         }
         return yield* apply(session, {
@@ -548,9 +557,7 @@ export const layer: Layer.Layer<
                 .map((feature) => feature.id)
             : [];
         const appliedFeatureIds = new Set(
-          session.steps
-            .filter((step) => step.status === "applied")
-            .map((step) => step.featureId),
+          session.steps.filter((step) => step.status === "applied").map((step) => step.featureId),
         );
         const missing = expectedFeatureIds.filter((id) => !appliedFeatureIds.has(id));
 
@@ -563,10 +570,7 @@ export const layer: Layer.Layer<
             name: "Retained features replayed",
             command: "fork-features.json",
             status: missing.length === 0 ? "passed" : "failed",
-            detail:
-              missing.length === 0
-                ? null
-                : `No commit landed for: ${missing.join(", ")}.`,
+            detail: missing.length === 0 ? null : `No commit landed for: ${missing.join(", ")}.`,
           },
           {
             name: "Scratch worktree is clean",

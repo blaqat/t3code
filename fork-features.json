@@ -5,8 +5,8 @@
     "branch": "main"
   },
   "baseline": {
-    "upstreamCommit": "df8e0eb46bca3dc01c17cc74a53b19aaacbe252b",
-    "recordedAt": "2026-09-04T21:52:21-07:00"
+    "upstreamCommit": "b9fa1399cfbacf23f35ba9201af8aebe3f41e807",
+    "recordedAt": "2026-09-05T15:36:00-04:00"
   },
   "features": [
     {
@@ -61,13 +61,88 @@
       "stability": "stable",
       "paths": [
         "apps/server/src/forkUpdate",
-        "apps/desktop/src/updates/AppRebuildArtifacts.ts",
+        "apps/server/src/provider/AppRebuildInstructions.ts",
+        "apps/server/src/orchestration-v2/ProviderThreadInstructions.ts",
+        "apps/desktop/src/app/DesktopAppRebuild.ts",
         "apps/desktop/src/ipc/methods/appRebuild.ts",
+        "apps/web/src/components/chat/AppRebuildCard.tsx",
+        "apps/web/src/hooks/useAppRebuildThread.ts",
+        "packages/contracts/src/forkUpdate.ts",
+        "packages/contracts/src/appRebuild.ts",
         "fork-features.json",
-        "docs/fork-updater.md"
+        "docs/internals/fork-update.md"
       ],
       "source": { "type": "derived" },
       "dependsOn": ["orchestration-v2-contracts", "orchestration-v2-engine"]
+    },
+    {
+      "id": "project-icons",
+      "title": "Uploaded project icons",
+      "summary": "Custom uploaded project icons with managed .t3/icon files, GIF-preserving compression, and animated favicons.",
+      "stability": "stable",
+      "paths": [
+        "apps/server/src/project/ProjectIconWriter.ts",
+        "apps/web/src/components/settings/projectIconUpload.ts",
+        "apps/web/src/lib/gifCompression.ts",
+        "apps/web/src/lib/gifCompression.worker.ts",
+        "apps/web/src/lib/gifCompressionCore.ts"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-contracts"]
+    },
+    {
+      "id": "litter-branding",
+      "title": "Litter stage branding",
+      "summary": "Local and packaged desktop builds use the Litter stage label and sidebar artwork without changing the T3 Code display name.",
+      "stability": "stable",
+      "paths": [
+        "apps/web/src/components/SidebarStageBackdrop.tsx",
+        "apps/web/src/branding.ts",
+        "apps/web/src/branding.logic.ts",
+        "apps/desktop/src/app/DesktopEnvironment.ts"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-contracts"]
+    },
+    {
+      "id": "cursor-opencode-usage",
+      "title": "Cursor and OpenCode usage charts",
+      "summary": "Usage summaries include Cursor dashboard events and the local OpenCode SQLite database.",
+      "stability": "stable",
+      "paths": [
+        "apps/server/src/usage/cursorUsageApi.ts",
+        "apps/server/src/usage/cursorUsageAuth.ts",
+        "apps/server/src/usage/cursorUsageRecords.ts",
+        "apps/server/src/usage/opencodeUsageHome.ts",
+        "apps/server/src/usage/opencodeUsageReader.ts",
+        "apps/server/src/usage/opencodeUsageRecords.ts",
+        "apps/web/src/components/usage/usageProviders.ts",
+        "apps/mobile/src/features/usage/usageProviders.ts"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-contracts", "orchestration-v2-engine"]
+    },
+    {
+      "id": "terminal-identity",
+      "title": "Terminal identity",
+      "summary": "Spawned terminals identify as TERM_PROGRAM=t3code after the merged environment is applied.",
+      "stability": "stable",
+      "paths": ["apps/server/src/terminal/Manager.ts"],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-engine"]
+    },
+    {
+      "id": "message-links",
+      "title": "Copy link to chat",
+      "summary": "Shareable message deep links, composer reference chips, and a Copy Link action in the assistant selection toolbar.",
+      "stability": "stable",
+      "paths": [
+        "apps/web/src/lib/messageLink.ts",
+        "apps/web/src/components/chat/ComposerMessageReferenceChip.tsx",
+        "apps/web/src/components/chat/AssistantSelectionToolbar.tsx"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-web"]
     },
     {
       "id": "orchestration-v2-web",

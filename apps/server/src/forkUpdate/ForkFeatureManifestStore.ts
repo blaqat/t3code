@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema";
  * pull request alongside the features it claims.
  */
 
-const decodeManifest = Schema.decodeUnknownEffect(ForkFeatureManifest);
+const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(ForkFeatureManifest));
 
 export interface ForkFeatureManifestStoreShape {
   readonly load: (input: {
@@ -62,26 +62,13 @@ export const layer: Layer.Layer<
                 }),
             ),
           );
-          const parsed = yield* Effect.try(() => JSON.parse(raw) as unknown).pipe(
-            Effect.mapError(
-              () =>
-                new ForkUpdateError({
-                  failure: {
-                    code: "manifest_invalid",
-                    message: `${FORK_FEATURE_MANIFEST_PATH} is not valid JSON.`,
-                    remediation: "Fix the syntax error and start the update again.",
-                    stepOrdinals: [],
-                  },
-                }),
-            ),
-          );
-          return yield* decodeManifest(parsed).pipe(
+          return yield* decodeManifest(raw).pipe(
             Effect.mapError(
               (cause) =>
                 new ForkUpdateError({
                   failure: {
                     code: "manifest_invalid",
-                    message: `${FORK_FEATURE_MANIFEST_PATH} does not match the manifest schema.`,
+                    message: `${FORK_FEATURE_MANIFEST_PATH} is not valid JSON or does not match the manifest schema.`,
                     remediation: `Correct the manifest and start the update again. Details: ${cause}`,
                     stepOrdinals: [],
                   },

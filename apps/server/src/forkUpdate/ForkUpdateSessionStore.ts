@@ -21,6 +21,7 @@ import { isTerminalForkUpdatePhase } from "./ForkUpdateStateMachine.ts";
  */
 
 const encodeSession = Schema.encodeEffect(ForkUpdateSessionJson);
+const encodeSessionJson = Schema.encodeEffect(Schema.fromJsonString(ForkUpdateSessionJson));
 const decodeSession = Schema.decodeUnknownEffect(Schema.fromJsonString(ForkUpdateSessionJson));
 
 interface ForkUpdateSessionRow {
@@ -31,9 +32,7 @@ export interface ForkUpdateSessionStoreShape {
   readonly save: (session: ForkUpdateSession) => Effect.Effect<void>;
   readonly get: (id: ForkUpdateSessionId) => Effect.Effect<ForkUpdateSession | null>;
   /** Most recently touched non-terminal session for a project, if any. */
-  readonly getActiveForProject: (
-    projectId: ProjectId,
-  ) => Effect.Effect<ForkUpdateSession | null>;
+  readonly getActiveForProject: (projectId: ProjectId) => Effect.Effect<ForkUpdateSession | null>;
   readonly getLatestForProject: (projectId: ProjectId) => Effect.Effect<ForkUpdateSession | null>;
   /**
    * Sessions holding a scratch worktree that the process may need to clean up.
@@ -78,7 +77,7 @@ export const layer: Layer.Layer<ForkUpdateSessionStore, never, SqlClient.SqlClie
       save: (session) =>
         Effect.gen(function* () {
           const encoded = yield* encodeSession(session);
-          const json = JSON.stringify(encoded);
+          const json = yield* encodeSessionJson(session);
           yield* sql`
             INSERT INTO fork_update_sessions (
               session_id,
@@ -113,7 +112,10 @@ export const layer: Layer.Layer<ForkUpdateSessionStore, never, SqlClient.SqlClie
           // in-memory session stays authoritative for this process and the
           // next transition retries the write.
           Effect.catchCause((cause) =>
-            Effect.logError("Failed to persist fork update session", { sessionId: session.id, cause }),
+            Effect.logError("Failed to persist fork update session", {
+              sessionId: session.id,
+              cause,
+            }),
           ),
         ),
 
