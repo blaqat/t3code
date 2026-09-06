@@ -26,21 +26,33 @@ import {
 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
-import { buildThreadRouteParams } from "../../threadRoutes";
-import { useThreadProjection, useThreadShells } from "../../state/entities";
+import { cn } from "../../lib/utils";
+import {
+  applyProviderInstanceSettings,
+  deriveProviderInstanceEntries,
+} from "../../providerInstances";
+import { useServerConfigs, useThreadProjection, useThreadShells } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { cn } from "../../lib/utils";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import {
+  describeThreadLineageModel,
+  threadLineageModelMetaText,
+  threadLineageOpenTooltip,
+  type ThreadLineageModelSummary,
+} from "./threadLineageModel";
 import {
   THREAD_DETAILS_PANEL_ICON_ACTION_CLASS,
-  THREAD_DETAILS_PANEL_LINK_ROW_CLASS,
   THREAD_DETAILS_PANEL_LINK_SPLIT_GROUP_CLASS,
-  THREAD_DETAILS_PANEL_LINK_SPLIT_PRIMARY_CLASS,
+  THREAD_DETAILS_PANEL_LINK_SPLIT_PRIMARY_STACK_CLASS,
   THREAD_DETAILS_PANEL_LINK_SPLIT_SECONDARY_CLASS,
+  THREAD_DETAILS_PANEL_LINK_STACK_ROW_CLASS,
   THREAD_DETAILS_PANEL_MENU_POPUP_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./threadDetailsPanelStyles";
@@ -53,6 +65,9 @@ const THREAD_RELATIONSHIP_ICON_CLASS = "size-4 shrink-0 text-muted-foreground";
 // stay reachable.
 const THREAD_LINEAGE_INITIAL_COUNT = 6;
 const THREAD_LINEAGE_PAGE_COUNT = 12;
+// Two-line rows are taller than the old h-9 links. Keep six visible before
+// the list scrolls so Lineage still leaves room for the sections below it.
+const THREAD_LINEAGE_LIST_MAX_HEIGHT_CLASS = "max-h-[19.5rem]";
 
 export function resolveThreadLineageWindow<Row>(
   rows: ReadonlyArray<Row>,
@@ -79,7 +94,10 @@ export function ThreadLineageRowList(props: {
       */}
       <ul
         aria-label="Related threads"
-        className="m-0 max-h-[13.5rem] list-none overflow-y-auto overscroll-contain p-0"
+        className={cn(
+          "m-0 list-none overflow-y-auto overscroll-contain p-0",
+          THREAD_LINEAGE_LIST_MAX_HEIGHT_CLASS,
+        )}
       >
         {props.children}
       </ul>
@@ -120,6 +138,41 @@ function relationshipThreadTitle(input: {
   return input.title.replace(/^Subagent:\s*/i, "");
 }
 
+function ThreadLineageModelMeta(props: { readonly summary: ThreadLineageModelSummary }) {
+  return (
+    <span
+      data-thread-lineage-model
+      className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-normal leading-4 text-muted-foreground"
+    >
+      {props.summary.driverKind ? (
+        <ProviderInstanceIcon
+          driverKind={props.summary.driverKind}
+          displayName={props.summary.providerLabel}
+          accentColor={props.summary.accentColor}
+          showBadge={props.summary.showInstanceBadge && props.summary.accentColor !== undefined}
+          badgeContent="none"
+          badgeClassName="h-2 min-w-2 px-0"
+          iconClassName="size-3 shrink-0 grayscale opacity-60"
+        />
+      ) : null}
+      <span className="min-w-0 truncate">{threadLineageModelMetaText(props.summary)}</span>
+    </span>
+  );
+}
+
+function ThreadLineageOpenTooltip(props: {
+  readonly tooltip: ReturnType<typeof threadLineageOpenTooltip>;
+}) {
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span>{props.tooltip.action}</span>
+      {props.tooltip.detail ? (
+        <span className="text-muted-foreground">{props.tooltip.detail}</span>
+      ) : null}
+    </span>
+  );
+}
+
 export function ThreadRelationshipsPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -127,6 +180,16 @@ export function ThreadRelationshipsPanel(props: {
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const projection = useThreadProjection(ref)?.projection ?? null;
   const threadShells = useThreadShells();
+  const serverConfigs = useServerConfigs();
+  const settings = useEnvironmentSettings(props.environmentId);
+  const providerEntries = useMemo(
+    () =>
+      applyProviderInstanceSettings(
+        deriveProviderInstanceEntries(serverConfigs.get(props.environmentId)?.providers ?? []),
+        settings,
+      ),
+    [props.environmentId, serverConfigs, settings],
+  );
   const archived = useArchivedThreadSnapshots([props.environmentId]);
   const archivedShells = archived.snapshots.find(
     (entry) => entry.environmentId === props.environmentId,
@@ -265,6 +328,22 @@ export function ThreadRelationshipsPanel(props: {
             title: node?.thread?.title ?? threadId,
             isSubagent,
           });
+          const relatedThread = node?.thread ?? null;
+          const modelSummary =
+            relatedThread === null
+              ? null
+              : describeThreadLineageModel({
+                  modelSelection: relatedThread.modelSelection,
+                  providerEntry: providerEntries.find(
+                    (entry) => entry.instanceId === relatedThread.modelSelection.instanceId,
+                  ),
+                  instanceEntries: providerEntries,
+                });
+          const openTooltip = threadLineageOpenTooltip({
+            relationship,
+            missing: node?.missing === true,
+            summary: modelSummary,
+          });
           const relationshipContent = (
             <>
               <span className="relative -mx-0.5 grid size-4 shrink-0 place-items-center">
@@ -281,12 +360,13 @@ export function ThreadRelationshipsPanel(props: {
                 <span className="block truncate text-[13px] font-medium leading-4 text-foreground/85">
                   {threadTitle}
                 </span>
+                {modelSummary ? <ThreadLineageModelMeta summary={modelSummary} /> : null}
               </span>
               <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
             </>
           );
           return (
-            <li key={threadId} className="group flex h-9 items-center rounded-lg">
+            <li key={threadId} className="group flex min-h-11 items-center rounded-lg">
               {isMergeTarget ? (
                 <div className={THREAD_DETAILS_PANEL_LINK_SPLIT_GROUP_CLASS}>
                   <Tooltip>
@@ -295,7 +375,7 @@ export function ThreadRelationshipsPanel(props: {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className={THREAD_DETAILS_PANEL_LINK_SPLIT_PRIMARY_CLASS}
+                          className={THREAD_DETAILS_PANEL_LINK_SPLIT_PRIMARY_STACK_CLASS}
                           disabled={node?.missing === true}
                           onClick={() => openThread(threadId)}
                         />
@@ -304,9 +384,7 @@ export function ThreadRelationshipsPanel(props: {
                       {relationshipContent}
                     </TooltipTrigger>
                     <TooltipPopup side="left">
-                      {node?.missing
-                        ? "This related thread is unavailable"
-                        : `Open ${relationship.toLowerCase()} in this chat`}
+                      <ThreadLineageOpenTooltip tooltip={openTooltip} />
                     </TooltipPopup>
                   </Tooltip>
                   <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
@@ -316,7 +394,10 @@ export function ThreadRelationshipsPanel(props: {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className={THREAD_DETAILS_PANEL_LINK_SPLIT_SECONDARY_CLASS}
+                          className={cn(
+                            THREAD_DETAILS_PANEL_LINK_SPLIT_SECONDARY_CLASS,
+                            "h-auto min-h-11 self-stretch",
+                          )}
                           aria-label={
                             parentTitle
                               ? `Merge back to ${parentTitle}`
@@ -351,16 +432,14 @@ export function ThreadRelationshipsPanel(props: {
                         variant="ghost"
                         disabled={node?.missing === true}
                         onClick={() => openThread(threadId)}
-                        className={THREAD_DETAILS_PANEL_LINK_ROW_CLASS}
+                        className={THREAD_DETAILS_PANEL_LINK_STACK_ROW_CLASS}
                       />
                     }
                   >
                     {relationshipContent}
                   </TooltipTrigger>
                   <TooltipPopup side="left">
-                    {node?.missing
-                      ? "This related thread is unavailable"
-                      : `Open ${relationship.toLowerCase()} in this chat`}
+                    <ThreadLineageOpenTooltip tooltip={openTooltip} />
                   </TooltipPopup>
                 </Tooltip>
               )}

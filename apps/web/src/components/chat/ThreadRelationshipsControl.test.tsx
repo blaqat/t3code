@@ -41,7 +41,7 @@ describe("thread lineage row list", () => {
     const list = /<ul([^>]*)>/.exec(markup)?.[1] ?? "";
 
     expect(list).toContain('aria-label="Related threads"');
-    expect(list).toContain("max-h-[13.5rem]");
+    expect(list).toContain("max-h-[19.5rem]");
     expect(list).toContain("overflow-y-auto");
     expect(list).toContain("overscroll-contain");
     expect(markup.indexOf("</ul>")).toBeLessThan(markup.indexOf("<button"));
