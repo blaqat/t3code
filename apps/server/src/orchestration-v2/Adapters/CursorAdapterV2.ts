@@ -7,6 +7,7 @@ import type {
   SDKCustomTool,
   SDKJsonValue,
   SDKUserMessage,
+  SettingSource,
   ToolCall,
 } from "@cursor/sdk";
 import { HostProcessEnvironment } from "@t3tools/shared/hostProcess";
@@ -117,6 +118,19 @@ export const CURSOR_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CURSOR_DRIV
 const DEFAULT_CURSOR_SETTINGS = Schema.decodeSync(CursorSettings)({});
 
 export const CURSOR_ASK_USER_QUESTION_TOOL_NAME = "AskUserQuestion";
+
+/**
+ * T3's Cursor skill picker scans project and user skill roots, including
+ * `~/.cursor/skills`. The SDK only loads those on-disk layers when
+ * `local.settingSources` is set; omit it and user skills stay out of the
+ * live catalog even though the composer already offered them. `"plugins"`
+ * is the SDK's all-or-nothing switch for Cursor plugin MCP servers.
+ */
+export const CURSOR_SETTING_SOURCES = [
+  "project",
+  "user",
+  "plugins",
+] as const satisfies ReadonlyArray<SettingSource>;
 
 export const CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA = {
   type: "object",
@@ -429,6 +443,7 @@ export function makeCursorAgentOptions(input: {
     local: {
       ...(input.runtimePolicy.cwd === null ? {} : { cwd: input.runtimePolicy.cwd }),
       autoReview: policy.autoReview,
+      settingSources: [...CURSOR_SETTING_SOURCES],
       sandboxOptions: {
         enabled: policy.sandboxEnabled,
       },

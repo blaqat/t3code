@@ -27,7 +27,9 @@ import * as McpProviderSession from "../../mcp/McpProviderSession.ts";
 import { IdAllocatorV2, layer as idAllocatorLayer } from "../IdAllocator.ts";
 import { ProviderAdapterV2RuntimePolicy } from "../ProviderAdapter.ts";
 import {
+  CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA,
   CURSOR_ASK_USER_QUESTION_TOOL_NAME,
+  CURSOR_SETTING_SOURCES,
   CursorProviderCapabilitiesV2,
   cursorMcpServers,
   cursorRuntimeAgentPolicy,
@@ -447,8 +449,24 @@ describe("CursorAdapterV2", () => {
           cwd: "/workspace",
         },
         threadId,
+        customTools: {
+          [CURSOR_ASK_USER_QUESTION_TOOL_NAME]: {
+            description: "Ask the user a question.",
+            inputSchema: CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA,
+            execute: () => "",
+          },
+        },
       });
       assert.deepEqual(options.mcpServers, cursorMcpServers(threadId));
+      assert.deepEqual(options.local?.settingSources, [...CURSOR_SETTING_SOURCES]);
+      assert.deepEqual(loggedCursorAgentOptions(options).local, {
+        hasCwd: true,
+        autoReview: false,
+        settingSources: [...CURSOR_SETTING_SOURCES],
+        sandboxEnabled: false,
+        enableAgentRetries: true,
+        hasCustomTools: true,
+      });
 
       const logged = JSON.stringify(loggedCursorAgentOptions(options));
       assert.notInclude(logged, "secret-cursor-api-key");
