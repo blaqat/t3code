@@ -142,7 +142,7 @@ function ThreadLineageModelMeta(props: { readonly summary: ThreadLineageModelSum
   return (
     <span
       data-thread-lineage-model
-      className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] font-normal leading-4 text-muted-foreground"
+      className="mt-px flex min-w-0 items-center gap-1 text-[10px] font-normal leading-3 text-muted-foreground"
     >
       {props.summary.driverKind ? (
         <ProviderInstanceIcon
@@ -151,8 +151,9 @@ function ThreadLineageModelMeta(props: { readonly summary: ThreadLineageModelSum
           accentColor={props.summary.accentColor}
           showBadge={props.summary.showInstanceBadge && props.summary.accentColor !== undefined}
           badgeContent="none"
-          badgeClassName="h-2 min-w-2 px-0"
-          iconClassName="size-3 shrink-0 grayscale opacity-60"
+          className="size-2.5"
+          badgeClassName="h-1.5 min-w-1.5 px-0"
+          iconClassName="size-2.5 shrink-0 grayscale opacity-55"
         />
       ) : null}
       <span className="min-w-0 truncate">{threadLineageModelMetaText(props.summary)}</span>
