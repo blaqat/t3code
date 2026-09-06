@@ -114,6 +114,12 @@ you had typed in the composer before starting the edit is restored afterwards. I
 message starts or is removed while you are editing, the edit ends: changed content moves into the
 composer when it is empty, and is discarded otherwise.
 
+## Agent questions
+
+When an agent needs a decision, the question appears in the composer instead of
+the chat. Choose an option or type an answer and send. Prefer this over
+replying to a multiple-choice list in the thread.
+
 ## Commands and skills
 
 Type `/` for commands or `$` to add a skill from the selected environment and

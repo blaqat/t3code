@@ -22,6 +22,7 @@ The adapter supports:
 - changing the model and model parameters between turns;
 - assistant text, reasoning, tool activity, plans, and todo streaming;
 - thread-scoped T3 Code MCP tools;
+- structured composer questions through an in-process `AskUserQuestion` custom tool;
 - image attachments;
 - interruption, queued app messages, and orchestrator-owned interrupt/restart steering;
 - provider conversation snapshots through `Agent.messages.list()`;
@@ -32,8 +33,9 @@ The public SDK does not currently expose native agent fork, conversation rollbac
 or interactive approval callbacks. Direct active steering is advertised as unsupported, while V2
 steering uses the orchestrator's interrupt-and-restart path and preserves the app run identity across
 provider turns. Same-provider Cursor forks use the orchestrator's portable full-thread context
-handoff into a fresh Cursor agent. The SDK has in-process custom callback tools, but the V2 adapter
-intentionally uses the authenticated, thread-scoped MCP server instead.
+handoff into a fresh Cursor agent. T3 injects `AskUserQuestion` as an in-process custom tool so
+Cursor can open the same composer question UI as Claude and Codex. Other product tools still go
+through the authenticated, thread-scoped MCP server.
 
 Portable handoffs summarize eligible timeline items and can omit the end of long messages. Read
 [Context in portable handoffs](./portable-handoffs.md) before using a fork for work whose exact

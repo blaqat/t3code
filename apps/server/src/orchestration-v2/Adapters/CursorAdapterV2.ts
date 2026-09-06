@@ -4,6 +4,8 @@ import type {
   InteractionUpdate,
   McpServerConfig,
   RunResult,
+  SDKCustomTool,
+  SDKJsonValue,
   SDKUserMessage,
   ToolCall,
 } from "@cursor/sdk";
@@ -22,9 +24,12 @@ import {
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
+  type OrchestrationV2RuntimeRequest,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
+  type OrchestrationV2UserInputQuestion,
   type ProviderInstanceId,
+  type ProviderUserInputAnswers,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -103,9 +108,107 @@ import {
 export { CURSOR_PROVIDER } from "./CursorAgentSdk.ts";
 export { cursorSdkModelSelection } from "../../provider/cursorSdkModel.ts";
 
+const isProviderAdapterRuntimeRequestResponseError = Schema.is(
+  ProviderAdapterRuntimeRequestResponseError,
+);
+
 export const CURSOR_DRIVER_KIND = CURSOR_PROVIDER;
 export const CURSOR_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CURSOR_DRIVER_KIND);
 const DEFAULT_CURSOR_SETTINGS = Schema.decodeSync(CursorSettings)({});
+
+export const CURSOR_ASK_USER_QUESTION_TOOL_NAME = "AskUserQuestion";
+
+export const CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["questions"],
+  properties: {
+    questions: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["question"],
+        properties: {
+          id: { type: "string" },
+          header: { type: "string" },
+          question: { type: "string" },
+          options: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["label"],
+              properties: {
+                label: { type: "string" },
+                description: { type: "string" },
+                value: { type: "string" },
+              },
+            },
+          },
+          multiSelect: { type: "boolean" },
+        },
+      },
+    },
+  },
+} as const;
+
+const CURSOR_USER_INPUT_CANCELLED = { cancelled: true } as const;
+
+export type CursorUserInputResult =
+  | typeof CURSOR_USER_INPUT_CANCELLED
+  | { readonly cancelled: false; readonly answers: ProviderUserInputAnswers };
+
+function nonEmptyText(value: unknown, fallback: string): string {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : fallback;
+}
+
+export function cursorUserInputQuestions(
+  input: unknown,
+): ReadonlyArray<OrchestrationV2UserInputQuestion> {
+  const questions =
+    typeof input === "object" && input !== null ? Reflect.get(input, "questions") : undefined;
+  if (!Array.isArray(questions)) return [];
+  return questions.flatMap((value: unknown, index: number) => {
+    if (typeof value !== "object" || value === null) return [];
+    const record = value as Record<string, unknown>;
+    const question = typeof record.question === "string" ? record.question.trim() : "";
+    if (question.length === 0) return [];
+    const id = nonEmptyText(record.id, question);
+    const header = nonEmptyText(record.header, `Question ${index + 1}`);
+    const options = Array.isArray(record.options)
+      ? record.options.flatMap((option) => {
+          if (typeof option !== "object" || option === null) return [];
+          const optionRecord = option as Record<string, unknown>;
+          const label = typeof optionRecord.label === "string" ? optionRecord.label.trim() : "";
+          if (label.length === 0) return [];
+          const description =
+            typeof optionRecord.description === "string" ? optionRecord.description.trim() : label;
+          const optionValue =
+            typeof optionRecord.value === "string" && optionRecord.value.trim().length > 0
+              ? optionRecord.value.trim()
+              : undefined;
+          return [
+            {
+              label,
+              description,
+              ...(optionValue === undefined ? {} : { value: optionValue }),
+            },
+          ];
+        })
+      : [];
+    return [
+      {
+        id,
+        header,
+        question,
+        options,
+        ...(record.multiSelect === true ? { multiSelect: true } : {}),
+      },
+    ];
+  });
+}
 
 export const CursorProviderCapabilitiesV2 = {
   sessions: {
@@ -162,7 +265,7 @@ export const CursorProviderCapabilitiesV2 = {
     emitsPlanUpdated: true,
     emitsTodoList: true,
     emitsProposedPlan: true,
-    supportsStructuredQuestions: false,
+    supportsStructuredQuestions: true,
     planDeltasHaveItemIds: true,
   },
   subagents: {
@@ -314,6 +417,7 @@ export function makeCursorAgentOptions(input: {
   readonly modelSelection: ModelSelection;
   readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
   readonly threadId: ThreadId;
+  readonly customTools?: Record<string, SDKCustomTool>;
 }): AgentOptions {
   const policy = cursorRuntimeAgentPolicy(input.runtimePolicy);
   const mcpServers = cursorMcpServers(input.threadId);
@@ -329,6 +433,7 @@ export function makeCursorAgentOptions(input: {
         enabled: policy.sandboxEnabled,
       },
       enableAgentRetries: true,
+      ...(input.customTools === undefined ? {} : { customTools: input.customTools }),
     },
     ...(mcpServers === undefined ? {} : { mcpServers }),
   };
@@ -807,6 +912,12 @@ interface ActiveCursorTurn {
   finalized: boolean;
 }
 
+interface PendingCursorUserInput {
+  readonly type: "user_input";
+  readonly requestId: OrchestrationV2RuntimeRequest["id"];
+  readonly answers: Deferred.Deferred<CursorUserInputResult, never>;
+}
+
 interface CursorLiveAgent {
   readonly nativeThreadId: string;
   readonly session: CursorAgentSdkSession;
@@ -851,9 +962,26 @@ export function makeCursorAdapterV2(
         const itemOrdinals = yield* Ref.make(new Map<string, number>());
         const nextItemOrdinalsByTurn = yield* Ref.make(new Map<string, number>());
         const planIds = yield* Ref.make(new Map<string, OrchestrationV2PlanArtifact["id"]>());
+        const pendingRuntimeRequests = yield* Ref.make(new Map<string, PendingCursorUserInput>());
+        const runtimeContext = yield* Effect.context<never>();
+        const runPromise = Effect.runPromiseWith(runtimeContext);
 
         const emitProviderEvent = (event: ProviderAdapterV2Event) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
+
+        const cancelPendingUserInputs = Effect.fnUntraced(function* () {
+          const pending = yield* Ref.get(pendingRuntimeRequests);
+          if (pending.size === 0) {
+            return;
+          }
+          yield* Ref.set(pendingRuntimeRequests, new Map());
+          yield* Effect.forEach(
+            pending.values(),
+            (request) =>
+              Deferred.succeed(request.answers, CURSOR_USER_INPUT_CANCELLED).pipe(Effect.ignore),
+            { concurrency: "unbounded" },
+          );
+        });
 
         const resolveItemOrdinal = Effect.fnUntraced(function* (
           context: ActiveCursorTurn,
@@ -877,6 +1005,136 @@ export function makeCursorAdapterV2(
           });
           return ordinal;
         });
+
+        const requestCursorUserInput = Effect.fnUntraced(function* (
+          args: Record<string, SDKJsonValue>,
+          toolContext: { readonly toolCallId?: string },
+        ) {
+          const context = yield* Ref.get(activeTurn);
+          if (context === null || context.interrupted || context.finalized) {
+            return CURSOR_USER_INPUT_CANCELLED;
+          }
+          const questions = cursorUserInputQuestions(args);
+          if (questions.length === 0) {
+            return "AskUserQuestion requires at least one question with question text.";
+          }
+          const nativeItemId =
+            typeof toolContext.toolCallId === "string" && toolContext.toolCallId.length > 0
+              ? toolContext.toolCallId
+              : `ask-user-${context.providerTurnId}-${questions[0]!.id}`;
+          const createdAt = yield* DateTime.now;
+          const requestId = yield* idAllocator.allocate.runtimeRequest({
+            driver: CURSOR_PROVIDER,
+            providerTurnId: context.providerTurnId,
+            nativeRequestId: nativeItemId,
+          });
+          const nodeId = idAllocator.derive.nodeFromProviderItem({
+            driver: CURSOR_PROVIDER,
+            nativeItemId,
+          });
+          const turnItemId = idAllocator.derive.turnItemFromProviderItem({
+            driver: CURSOR_PROVIDER,
+            nativeItemId,
+          });
+          const ordinal = yield* resolveItemOrdinal(context, nativeItemId);
+          const nativeItemRef = {
+            driver: CURSOR_PROVIDER,
+            nativeId: nativeItemId,
+            strength: "weak" as const,
+          };
+          const node: OrchestrationV2ExecutionNode = {
+            id: nodeId,
+            threadId: context.input.threadId,
+            runId: context.input.runId,
+            parentNodeId: context.input.rootNodeId,
+            rootNodeId: context.input.rootNodeId,
+            kind: "user_input_request",
+            status: "waiting",
+            countsForRun: false,
+            providerThreadId: context.input.providerThread.id,
+            providerTurnId: context.providerTurnId,
+            nativeItemRef,
+            runtimeRequestId: requestId,
+            checkpointScopeId: null,
+            startedAt: createdAt,
+            completedAt: null,
+          };
+          const request: OrchestrationV2RuntimeRequest = {
+            id: requestId,
+            nodeId,
+            providerTurnId: context.providerTurnId,
+            nativeRequestRef: {
+              driver: CURSOR_PROVIDER,
+              nativeId: nativeItemId,
+              strength: "weak",
+            },
+            kind: "user_input",
+            status: "pending",
+            responseCapability: {
+              type: "live",
+              providerSessionId: session.id,
+            },
+            createdAt,
+            resolvedAt: null,
+          };
+          const turnItem: OrchestrationV2TurnItem = {
+            id: turnItemId,
+            threadId: context.input.threadId,
+            runId: context.input.runId,
+            nodeId,
+            providerThreadId: context.input.providerThread.id,
+            providerTurnId: context.providerTurnId,
+            nativeItemRef,
+            parentItemId: null,
+            ordinal,
+            status: "waiting",
+            title: null,
+            startedAt: createdAt,
+            completedAt: null,
+            updatedAt: createdAt,
+            type: "user_input_request",
+            requestId,
+            questions,
+          };
+          const answers = yield* Deferred.make<CursorUserInputResult, never>();
+          yield* Ref.update(pendingRuntimeRequests, (current) => {
+            const updated = new Map(current);
+            updated.set(String(requestId), {
+              type: "user_input",
+              requestId,
+              answers,
+            });
+            return updated;
+          });
+          yield* Effect.all(
+            [
+              emitProviderEvent({
+                type: "node.updated",
+                driver: CURSOR_PROVIDER,
+                node,
+              }),
+              emitProviderEvent({
+                type: "runtime_request.updated",
+                driver: CURSOR_PROVIDER,
+                runtimeRequest: request,
+              }),
+              emitProviderEvent({
+                type: "turn_item.updated",
+                driver: CURSOR_PROVIDER,
+                turnItem,
+              }),
+            ],
+            { concurrency: 1 },
+          );
+          return yield* Deferred.await(answers);
+        });
+
+        const cursorAskUserQuestionTool: SDKCustomTool = {
+          description:
+            "Ask the user one or more multiple-choice questions in the T3 Code composer. Use this instead of writing questions in assistant text. Prefer reasonable assumptions over asking; when you must ask, call this tool so the app can collect answers in the composer.",
+          inputSchema: CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA,
+          execute: (args, toolContext) => runPromise(requestCursorUserInput(args, toolContext)),
+        };
 
         const resolvePlanId = Effect.fnUntraced(function* (
           context: ActiveCursorTurn,
@@ -1896,6 +2154,7 @@ export function makeCursorAdapterV2(
             return;
           }
           input.context.finalized = true;
+          yield* cancelPendingUserInputs();
           const completedAt = yield* DateTime.now;
           for (const tool of input.context.tools.values()) {
             yield* emitToolArtifacts({ active: tool, completed: true });
@@ -2007,6 +2266,9 @@ export function makeCursorAdapterV2(
               modelSelection: openInput.modelSelection,
               runtimePolicy: openInput.runtimePolicy,
               threadId: openInput.threadId,
+              customTools: {
+                [CURSOR_ASK_USER_QUESTION_TOOL_NAME]: cursorAskUserQuestionTool,
+              },
             }),
             threadId: openInput.threadId,
             providerSessionId: input.providerSessionId,
@@ -2403,15 +2665,49 @@ export function makeCursorAdapterV2(
               ),
           ),
           respondToRuntimeRequest: (requestInput) =>
-            Effect.fail(
-              new ProviderAdapterRuntimeRequestResponseError({
-                driver: CURSOR_PROVIDER,
-                requestId: requestInput.requestId,
-                cause: new ProviderAdapterProtocolError({
+            Effect.gen(function* () {
+              const pending = (yield* Ref.get(pendingRuntimeRequests)).get(
+                String(requestInput.requestId),
+              );
+              if (pending === undefined) {
+                return yield* new ProviderAdapterRuntimeRequestResponseError({
                   driver: CURSOR_PROVIDER,
-                  detail: "Cursor Agent SDK does not expose interactive approval requests.",
-                }),
-              }),
+                  requestId: requestInput.requestId,
+                  cause: new ProviderAdapterProtocolError({
+                    driver: CURSOR_PROVIDER,
+                    detail: `No pending Cursor user input request ${requestInput.requestId}.`,
+                  }),
+                });
+              }
+              if (requestInput.answers === undefined) {
+                return yield* new ProviderAdapterRuntimeRequestResponseError({
+                  driver: CURSOR_PROVIDER,
+                  requestId: requestInput.requestId,
+                  cause: new ProviderAdapterProtocolError({
+                    driver: CURSOR_PROVIDER,
+                    detail: `Cursor user input request ${requestInput.requestId} requires answers.`,
+                  }),
+                });
+              }
+              yield* Ref.update(pendingRuntimeRequests, (current) => {
+                const updated = new Map(current);
+                updated.delete(String(requestInput.requestId));
+                return updated;
+              });
+              yield* Deferred.succeed(pending.answers, {
+                cancelled: false,
+                answers: requestInput.answers,
+              });
+            }).pipe(
+              Effect.mapError((cause) =>
+                isProviderAdapterRuntimeRequestResponseError(cause)
+                  ? cause
+                  : new ProviderAdapterRuntimeRequestResponseError({
+                      driver: CURSOR_PROVIDER,
+                      requestId: requestInput.requestId,
+                      cause,
+                    }),
+              ),
             ),
           readThreadSnapshot: Effect.fn("CursorAdapterV2.readThreadSnapshot")(
             function* (snapshotInput) {

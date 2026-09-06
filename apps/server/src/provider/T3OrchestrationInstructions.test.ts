@@ -20,6 +20,13 @@ describe("T3 orchestration provider instructions", () => {
     assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "bindToCurrentThread=false");
   });
 
+  it("steers user questions into the composer instead of assistant text", () => {
+    assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "AskUserQuestion");
+    assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "request_user_input");
+    assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "composer");
+    assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "never write a multiple-choice question");
+  });
+
   it("injects prompt fallback only for an MCP-enabled first run", () => {
     const prompt = "Inspect the repository.";
     const injected = t3OrchestrationPromptForFirstRun({

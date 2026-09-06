@@ -13,6 +13,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -26,10 +27,12 @@ import * as McpProviderSession from "../../mcp/McpProviderSession.ts";
 import { IdAllocatorV2, layer as idAllocatorLayer } from "../IdAllocator.ts";
 import { ProviderAdapterV2RuntimePolicy } from "../ProviderAdapter.ts";
 import {
+  CURSOR_ASK_USER_QUESTION_TOOL_NAME,
   CursorProviderCapabilitiesV2,
   cursorMcpServers,
   cursorRuntimeAgentPolicy,
   cursorSdkModelSelection,
+  cursorUserInputQuestions,
   makeCursorAgentOptions,
   makeCursorAdapterV2,
   nestedToolCallFromEnvelope,
@@ -402,6 +405,7 @@ describe("CursorAdapterV2", () => {
     assert.isFalse(CursorProviderCapabilitiesV2.turns.supportsActiveSteering);
     assert.isTrue(CursorProviderCapabilitiesV2.turns.supportsSteeringByInterruptRestart);
     assert.isTrue(CursorProviderCapabilitiesV2.tools.supportsMcpTools);
+    assert.isTrue(CursorProviderCapabilitiesV2.planning.supportsStructuredQuestions);
     assert.isTrue(CursorProviderCapabilitiesV2.subagents.supportsSubagents);
     assert.isFalse(CursorProviderCapabilitiesV2.subagents.exposesSubagentThreadIds);
     assert.equal(CursorProviderCapabilitiesV2.identity.nativeItemIds, "weak");
@@ -468,6 +472,217 @@ describe("CursorAdapterV2", () => {
     assert.isFalse(isCursorCancellationError(new Error("request failed")));
     assert.isFalse(isCursorCancellationError(null));
   });
+
+  it("projects AskUserQuestion input with explicit ids and option values", () => {
+    assert.deepEqual(
+      cursorUserInputQuestions({
+        questions: [
+          {
+            id: "fork-update:orchestration-v2-engine",
+            header: "Orchestration v2 engine",
+            question: "Replay, drop, or assist?",
+            options: [
+              { label: "Replay", description: "Keep the fork version.", value: "replay" },
+              { label: "Drop", description: "Take upstream.", value: "drop" },
+            ],
+          },
+          {
+            header: "Approach",
+            question: "Which approach?",
+            options: [{ label: "Simple" }],
+            multiSelect: true,
+          },
+        ],
+      }),
+      [
+        {
+          id: "fork-update:orchestration-v2-engine",
+          header: "Orchestration v2 engine",
+          question: "Replay, drop, or assist?",
+          options: [
+            { label: "Replay", description: "Keep the fork version.", value: "replay" },
+            { label: "Drop", description: "Take upstream.", value: "drop" },
+          ],
+        },
+        {
+          id: "Which approach?",
+          header: "Approach",
+          question: "Which approach?",
+          options: [{ label: "Simple", description: "Simple" }],
+          multiSelect: true,
+        },
+      ],
+    );
+  });
+
+  it.effect("opens the composer question UI from the injected AskUserQuestion tool", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const workspace = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "cursor-v2-ask-user-",
+      });
+      const capturedOptions: Array<{
+        readonly customTools?: Record<
+          string,
+          {
+            readonly execute: (
+              args: Record<string, unknown>,
+              context: { readonly toolCallId?: string },
+            ) => unknown;
+          }
+        >;
+      }> = [];
+      const turnCompleted = yield* Deferred.make<void>();
+      const instanceId = ProviderInstanceId.make("cursor");
+      const threadId = ThreadId.make("cursor-ask-user-thread");
+      const modelSelection = { instanceId, model: "composer-2.5" };
+      const runtimePolicy = ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: workspace,
+      });
+      const adapter = makeCursorAdapterV2({
+        instanceId,
+        settings: yield* decodeCursorSettings({}),
+        environment: { HOME: workspace },
+        fileSystem,
+        path,
+        idAllocator: yield* IdAllocatorV2,
+        serverConfig: yield* ServerConfig.pipe(
+          Effect.provide(
+            serverConfigLayerTest(workspace, { prefix: "cursor-v2-ask-user-config-" }),
+          ),
+        ),
+        runner: {
+          assertComplete: Effect.void,
+          open: (input) =>
+            Effect.sync(() => {
+              capturedOptions.push(input.options.local ?? {});
+              return {
+                agentId: "native-cursor-ask-user",
+                listMessages: Effect.succeed([]),
+                close: Effect.void,
+                send: () =>
+                  Effect.succeed({
+                    agentId: "native-cursor-ask-user",
+                    runId: "native-cursor-ask-user-run",
+                    wait: Deferred.await(turnCompleted).pipe(
+                      Effect.as({
+                        id: "native-cursor-ask-user-run",
+                        requestId: "native-request",
+                        status: "finished" as const,
+                        model: { id: "composer-2.5" },
+                        durationMs: 1,
+                      }),
+                    ),
+                    cancel: Deferred.succeed(turnCompleted, undefined).pipe(Effect.asVoid),
+                  }),
+              };
+            }),
+        },
+      });
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("cursor-ask-user-session"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const now = yield* DateTime.now;
+      yield* runtime.startTurn({
+        threadId,
+        providerThread,
+        modelSelection,
+        runtimePolicy,
+        runId: RunId.make("cursor-ask-user-run"),
+        runOrdinal: 1,
+        providerTurnOrdinal: 1,
+        attemptId: RunAttemptId.make("cursor-ask-user-attempt"),
+        rootNodeId: NodeId.make("cursor-ask-user-root"),
+        appThread: {
+          id: threadId,
+          projectId: ProjectId.make("cursor-ask-user-project"),
+          createdBy: "user",
+          creationSource: "web",
+          title: "Cursor questions",
+          providerInstanceId: instanceId,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          activeProviderThreadId: providerThread.id,
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+          forkedFrom: null,
+          createdAt: now,
+          updatedAt: now,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+        message: {
+          messageId: MessageId.make("cursor-ask-user-message"),
+          createdBy: "user",
+          creationSource: "web",
+          text: "Ask before choosing a collision resolution.",
+          attachments: [],
+        },
+      });
+      const askUser = capturedOptions
+        .map((options) => options.customTools?.[CURSOR_ASK_USER_QUESTION_TOOL_NAME])
+        .find((tool) => tool !== undefined);
+      assert.isDefined(askUser);
+      const questionResult = Promise.resolve(
+        askUser!.execute(
+          {
+            questions: [
+              {
+                id: "fork-update:orchestration-v2-engine",
+                header: "Orchestration v2 engine",
+                question: "Replay, drop, or assist?",
+                options: [
+                  { label: "Replay", description: "Keep the fork version.", value: "replay" },
+                ],
+              },
+            ],
+          },
+          { toolCallId: "tool:ask-user-1" },
+        ),
+      );
+      const requestEvent = yield* runtime.events.pipe(
+        Stream.filter(
+          (event) =>
+            event.type === "runtime_request.updated" && event.runtimeRequest.kind === "user_input",
+        ),
+        Stream.runHead,
+      );
+      assert.isTrue(Option.isSome(requestEvent));
+      if (Option.isNone(requestEvent)) {
+        return;
+      }
+      const request = requestEvent.value.runtimeRequest;
+      yield* runtime.respondToRuntimeRequest({
+        requestId: request.id,
+        answers: { "fork-update:orchestration-v2-engine": "replay" },
+      });
+      assert.deepEqual(yield* Effect.promise(() => questionResult), {
+        cancelled: false,
+        answers: { "fork-update:orchestration-v2-engine": "replay" },
+      });
+      yield* Deferred.succeed(turnCompleted, undefined);
+      yield* runtime.events.pipe(
+        Stream.filter((event) => event.type === "turn.terminal"),
+        Stream.runHead,
+      );
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, idAllocatorLayer))),
+  );
 
   it("preserves failed nested read calls when Cursor omits their path", () => {
     assert.deepEqual(

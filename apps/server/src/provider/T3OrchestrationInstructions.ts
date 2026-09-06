@@ -9,6 +9,8 @@ The \`t3-code\` MCP server provides app-owned orchestration. Treat these concept
 - \`schedule_task\` creates persistent recurring work in the app scheduler. Pass \`schedule\` as a structured object, never as JSON text: \`{"type":"interval","everyMs":3600000}\` for an interval, or \`{"type":"fixed_time","timeOfDay":"09:00","weekdays":[1,2,3,4,5]}\` for a wall-clock schedule. By default runs return to the current thread; set \`bindToCurrentThread=false\` only when the user wants a fresh thread for every run. After scheduling, report the returned cadence and next run time.
 
 Tool names may include an MCP prefix (for example \`mcp__t3-code__delegate_task\`); the semantics are the same. Keep polling/wait loops bounded, do not duplicate active work, and use stable \`clientRequestId\` values when retrying mutations.
+
+When you need a decision from the user, use your native structured question tool (\`AskUserQuestion\`, \`request_user_input\`, or equivalent) so T3 Code can show it in the composer. Prefer reasonable assumptions over stopping to ask. When you do ask, never write a multiple-choice question as assistant text.
 `;
 
 /**

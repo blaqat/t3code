@@ -37,6 +37,24 @@
       "dependsOn": ["orchestration-v2-contracts"]
     },
     {
+      "id": "composer-questions-all-providers",
+      "title": "Composer questions for every provider",
+      "summary": "Cursor gets an AskUserQuestion custom tool that opens the composer question UI, and Codex default mode plus shared T3 instructions prefer structured questions over inline multiple-choice chat.",
+      "stability": "stable",
+      "paths": [
+        "apps/server/src/orchestration-v2/Adapters/CursorAdapterV2.ts",
+        "apps/server/src/orchestration-v2/Adapters/CursorAdapterV2.test.ts",
+        "apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts",
+        "apps/server/src/provider/CodexDeveloperInstructions.ts",
+        "apps/server/src/provider/T3OrchestrationInstructions.ts",
+        "apps/server/src/provider/T3OrchestrationInstructions.test.ts",
+        "docs/user/cursor.md",
+        "docs/user/composer.md"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": ["orchestration-v2-engine", "orchestration-v2-web", "fork-docs"]
+    },
+    {
       "id": "fork-app-updater",
       "title": "Fork app updater",
       "summary": "Replay-first updater: git analysis and replay orchestration on the server, artifact build and install on the desktop, driven from a tagged rebuild thread.",

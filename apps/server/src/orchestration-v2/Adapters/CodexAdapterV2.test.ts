@@ -443,6 +443,10 @@ describe("CodexAdapterV2 runtime policy", () => {
         params.collaborationMode?.settings.developer_instructions ?? "",
         "structured object, never as JSON text",
       );
+      assert.include(
+        params.collaborationMode?.settings.developer_instructions ?? "",
+        "use `request_user_input` when that tool is listed",
+      );
     }),
   );
 
