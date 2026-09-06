@@ -859,6 +859,26 @@ describe("ClientSettings forkUpdateUpstreamBranch", () => {
         .forkUpdateUpstreamBranch,
     ).toBe("feature/foo");
   });
+
+  it("defaults the fork-update model to inherit", () => {
+    expect(decodeClientSettings({}).forkUpdateModelSelection).toBeNull();
+  });
+
+  it("accepts a fork-update model and effort", () => {
+    expect(
+      decodeClientSettings({
+        forkUpdateModelSelection: {
+          instanceId: "codex",
+          model: "gpt-5",
+          options: [{ id: "effort", value: "high" }],
+        },
+      }).forkUpdateModelSelection,
+    ).toEqual({
+      instanceId: "codex",
+      model: "gpt-5",
+      options: [{ id: "effort", value: "high" }],
+    });
+  });
 });
 
 describe("ClientSettings keepAwake", () => {

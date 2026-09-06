@@ -3,6 +3,9 @@ import { ForkFeatureId, type ForkFeature, type ForkFeatureManifest } from "@t3to
 
 import {
   buildFeatureInventory,
+  buildForkUpdateCollisionQuestions,
+  buildForkUpdateThreadPrompt,
+  decisionsFromUserInputAnswers,
   detectManifestDrift,
   detectUpstreamCollisions,
   parseCommitRecords,
@@ -86,10 +89,11 @@ describe("detectManifestDrift", () => {
       reading([commit(10, "touch desktop", ["apps/desktop/src/main.ts"])]),
     );
     assert.isFalse(drift.replayable);
-    assert.deepEqual(
-      [...new Set(drift.entries.map((entry) => entry.type))].toSorted(),
-      ["empty_feature", "undeclared_commit", "unowned_path"],
-    );
+    assert.deepEqual([...new Set(drift.entries.map((entry) => entry.type))].toSorted(), [
+      "empty_feature",
+      "undeclared_commit",
+      "unowned_path",
+    ]);
   });
 
   it("accepts a complete derived inventory", () => {
@@ -145,9 +149,7 @@ describe("planReplaySteps", () => {
       commit(11, "updater", ["apps/server/src/forkUpdate/ForkUpdateGit.ts"]),
       commit(12, "old ui", ["apps/web/src/old/Page.tsx"]),
     ]);
-    const steps = planReplaySteps(manifest, git, [
-      { featureId: dropped.id, resolution: "drop" },
-    ]);
+    const steps = planReplaySteps(manifest, git, [{ featureId: dropped.id, resolution: "drop" }]);
     assert.deepEqual(
       steps.map((step) => step.featureId),
       [base.id, updater.id],
@@ -190,6 +192,69 @@ describe("inventory and parsers", () => {
     assert.strictEqual(commits.length, 2);
     assert.strictEqual(commits[0]?.subject, "add feature");
     assert.deepEqual(commits[0]?.paths, ["apps/web/src/App.tsx"]);
+  });
+
+  it("writes a collision prompt the update thread can start from", () => {
+    const prompt = buildForkUpdateThreadPrompt({
+      repoRoot: "/work/t3code",
+      remote: "upstream",
+      branch: "main",
+      incomingCommitCount: 12,
+      collisions: [
+        {
+          featureId: ForkFeatureId.make("fork-app-updater"),
+          kind: "overlapping",
+          paths: ["apps/server/src/forkUpdate/ForkUpdateService.ts"],
+          upstreamCommits: [{ sha: sha(20), subject: "tweak updater" }],
+          detail: 'Upstream changed 1 file that "Fork app updater" also changes.',
+        },
+      ],
+    });
+    assert.include(prompt, "/work/t3code");
+    assert.include(prompt, "fork-update:fork-app-updater");
+    assert.include(prompt, "AskUserQuestion");
+    assert.notInclude(prompt, "Settings → Fork updates");
+    assert.include(prompt, "tweak updater");
+  });
+
+  it("builds one structured question per collision and reads the answers back", () => {
+    const featureId = ForkFeatureId.make("fork-app-updater");
+    const questions = buildForkUpdateCollisionQuestions([
+      {
+        featureId,
+        kind: "overlapping",
+        paths: ["apps/server/src/forkUpdate/ForkUpdateService.ts"],
+        upstreamCommits: [{ sha: sha(20), subject: "tweak updater" }],
+        detail: 'Upstream changed 1 file that "Fork app updater" also changes.',
+      },
+    ]);
+    assert.strictEqual(questions[0]?.id, "fork-update:fork-app-updater");
+    assert.deepEqual(
+      questions[0]?.options.map((option) => option.value),
+      ["replay", "drop", "assist"],
+    );
+    assert.deepEqual(
+      decisionsFromUserInputAnswers({
+        "fork-update:fork-app-updater": { answers: ["Replay"] },
+        unrelated: "replay",
+      }),
+      [{ featureId, resolution: "replay" }],
+    );
+    assert.deepEqual(decisionsFromUserInputAnswers({ "fork-update:fork-app-updater": "drop" }), [
+      { featureId, resolution: "drop" },
+    ]);
+  });
+
+  it("writes a no-collision prompt when replay can start immediately", () => {
+    const prompt = buildForkUpdateThreadPrompt({
+      repoRoot: "/work/t3code",
+      remote: "upstream",
+      branch: "main",
+      incomingCommitCount: 3,
+      collisions: [],
+    });
+    assert.include(prompt, "scratch worktree");
+    assert.notInclude(prompt, "Settings → Fork updates");
   });
 
   it("treats unanswered collisions as unresolved", () => {

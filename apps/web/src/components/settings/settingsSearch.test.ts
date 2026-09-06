@@ -142,6 +142,11 @@ describe("searchSettings", () => {
       title: "Upstream branch",
       to: "/settings/general",
     });
+    expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "fork-update-model")).toMatchObject({
+      id: "fork-update-model",
+      title: "Update model",
+      to: "/settings/general",
+    });
     expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "rebuild-app")).toMatchObject({
       id: "rebuild-app",
       title: "Rebuild app",

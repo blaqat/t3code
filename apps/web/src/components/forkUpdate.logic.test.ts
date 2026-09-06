@@ -7,11 +7,14 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   canStartForkUpdateFromInventory,
+  canStartNewForkUpdate,
   describeForkUpdateInventory,
   describeForkUpdateSession,
   getSettingsRebuildButtonLabel,
+  isActiveForkUpdateSession,
   resolveForkUpdateProject,
   resolveForkUpdateUpstreamBranch,
+  unresolvedForkUpdateCollisions,
 } from "./forkUpdate.logic";
 
 const environmentId = EnvironmentId.make("env-1");
@@ -88,6 +91,30 @@ describe("forkUpdate.logic", () => {
     ).toContain("unowned path apps/web/package.json");
     expect(canStartForkUpdateFromInventory(inventory({ incomingCommitCount: 2 }))).toBe(true);
     expect(canStartForkUpdateFromInventory(inventory())).toBe(false);
+    const active = {
+      phase: "awaiting_decisions",
+      collisions: [],
+      decisions: [],
+    } as ForkUpdateSession;
+    expect(isActiveForkUpdateSession(active)).toBe(true);
+    expect(isActiveForkUpdateSession({ ...active, phase: "cancelled" })).toBe(false);
+    expect(canStartNewForkUpdate(inventory({ incomingCommitCount: 2 }), active)).toBe(false);
+    expect(canStartNewForkUpdate(inventory({ incomingCommitCount: 2 }), null)).toBe(true);
+    expect(
+      unresolvedForkUpdateCollisions({
+        ...active,
+        collisions: [
+          {
+            featureId: "fork-app-updater",
+            kind: "overlapping",
+            paths: ["apps/server/src/forkUpdate/ForkUpdateService.ts"],
+            upstreamCommits: [],
+            detail: "overlap",
+          },
+        ],
+        decisions: [{ featureId: "fork-app-updater", resolution: "replay" }],
+      } as ForkUpdateSession),
+    ).toEqual([]);
   });
 
   it("describes an in-flight session and labels the rebuild button", () => {

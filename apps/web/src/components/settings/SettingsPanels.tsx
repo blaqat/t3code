@@ -589,6 +589,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ...(settings.forkUpdateUpstreamBranch !== DEFAULT_UNIFIED_SETTINGS.forkUpdateUpstreamBranch
         ? ["Upstream branch"]
         : []),
+      ...(settings.forkUpdateModelSelection !== DEFAULT_UNIFIED_SETTINGS.forkUpdateModelSelection
+        ? ["Update model"]
+        : []),
       ...(isTextGenerationModelDirty ? ["Text generation model"] : []),
       ...getChangedBrowserSettingLabels(settings),
       ...(settings.enableAgentBrowserAccess !== DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess
@@ -609,6 +612,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.confirmQuit,
       settings.keepAwake,
       settings.forkUpdateUpstreamBranch,
+      settings.forkUpdateModelSelection,
       settings.confirmThreadArchive,
       settings.confirmThreadDelete,
       settings.confirmThreadUnpin,
@@ -744,6 +748,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
       keepAwake: DEFAULT_UNIFIED_SETTINGS.keepAwake,
       forkUpdateUpstreamBranch: DEFAULT_UNIFIED_SETTINGS.forkUpdateUpstreamBranch,
+      forkUpdateModelSelection: DEFAULT_UNIFIED_SETTINGS.forkUpdateModelSelection,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
       fontFamilyComposer: DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer,

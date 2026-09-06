@@ -2,39 +2,151 @@ import { CircleCheckIcon, HammerIcon, LoaderIcon, RefreshCwIcon } from "lucide-r
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ForkUpdateInventory, ForkUpdateSession } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ForkUpdateInventory,
+  ForkUpdateSession,
+  ModelSelection,
+  ProviderInstanceId,
+} from "@t3tools/contracts";
 import { DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH } from "@t3tools/contracts/settings";
+import { createModelSelection } from "@t3tools/shared/model";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 
 import { isAppRebuildBusy, resolveAppRebuildCardAction } from "../chat/AppRebuildCard";
 import {
-  canStartForkUpdateFromInventory,
+  canStartNewForkUpdate,
   describeForkUpdateInventory,
   describeForkUpdateSession,
   getSettingsRebuildButtonLabel,
+  isActiveForkUpdateSession,
   resolveForkUpdateProject,
   resolveForkUpdateUpstreamBranch,
 } from "../forkUpdate.logic";
+import {
+  applyProviderInstanceSettings,
+  deriveProviderInstanceEntries,
+  sortProviderInstanceEntries,
+} from "../../providerInstances";
+import {
+  getCustomModelOptionsByInstance,
+  resolveAppModelSelectionState,
+} from "../../modelSelection";
+import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { TraitsPicker } from "../chat/TraitsPicker";
 import { useDesktopAppRebuild } from "../../hooks/useDesktopAppRebuild";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useProjects } from "../../state/entities";
 import {
+  cancelForkUpdate,
   checkForkUpdateManifest,
   describeForkUpdateCommandFailure,
   getForkUpdateSession,
   startForkUpdate,
 } from "../../state/forkUpdate";
-import { primaryServerConfigAtom } from "../../state/server";
+import { primaryServerConfigAtom, primaryServerProvidersAtom } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SETTINGS_PICKER_TRIGGER_CLASSNAME,
+  SettingResetButton,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 
 function unexpectedErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "An unexpected error occurred.";
+}
+
+function ForkUpdateModelRow({
+  stored,
+  inheritSelection,
+  settings,
+  providers,
+  instanceEntries,
+  environmentId,
+  onChange,
+}: {
+  readonly stored: ModelSelection | null;
+  readonly inheritSelection: ModelSelection;
+  readonly settings: Parameters<typeof getCustomModelOptionsByInstance>[0] & {
+    readonly planModeEnabled: boolean;
+  };
+  readonly providers: Parameters<typeof getCustomModelOptionsByInstance>[1];
+  readonly instanceEntries: ReturnType<typeof sortProviderInstanceEntries>;
+  readonly environmentId: EnvironmentId | null;
+  readonly onChange: (selection: ModelSelection | null) => void;
+}) {
+  const navigate = useNavigate();
+  const displayed = stored ?? inheritSelection;
+  const modelOptionsByInstance = getCustomModelOptionsByInstance(
+    settings,
+    providers,
+    displayed.instanceId,
+    displayed.model,
+  );
+  const entry = instanceEntries.find((candidate) => candidate.instanceId === displayed.instanceId);
+  const { title } = searchableSetting("fork-update-model");
+  return (
+    <SettingsRow
+      {...searchableSetting("fork-update-model")}
+      description="Model and effort for the update thread. Reset inherits the project default."
+      resetAction={
+        stored !== null ? <SettingResetButton label={title} onClick={() => onChange(null)} /> : null
+      }
+      control={
+        entry ? (
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            <ProviderModelPicker
+              activeInstanceId={displayed.instanceId}
+              model={displayed.model}
+              lockedProvider={null}
+              instanceEntries={instanceEntries}
+              modelOptionsByInstance={modelOptionsByInstance}
+              triggerVariant="outline"
+              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+              triggerAriaLabel={title}
+              {...(environmentId
+                ? {
+                    onOpenProviderSetup: (instanceId: ProviderInstanceId) => {
+                      void navigate({
+                        to: "/settings/providers",
+                        search: { environmentId, instanceId },
+                      });
+                    },
+                  }
+                : {})}
+              onInstanceModelChange={(instanceId, model) => {
+                onChange(createModelSelection(instanceId, model));
+              }}
+            />
+            <TraitsPicker
+              provider={entry.driverKind}
+              instanceId={displayed.instanceId}
+              models={entry.models}
+              model={displayed.model}
+              prompt=""
+              onPromptChange={() => undefined}
+              modelOptions={displayed.options}
+              allowPromptInjectedEffort={false}
+              planModeEnabled={settings.planModeEnabled}
+              triggerVariant="outline"
+              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+              onModelOptionsChange={(nextOptions) =>
+                onChange(createModelSelection(displayed.instanceId, displayed.model, nextOptions))
+              }
+            />
+          </div>
+        ) : (
+          <span className="text-sm text-muted-foreground">No providers available</span>
+        )
+      }
+    />
+  );
 }
 
 export function RebuildDesktopButton() {
@@ -95,9 +207,19 @@ export function ForkUpdateSettingsSection() {
   const [resolvedRepoRoot, setResolvedRepoRoot] = useState<string | null>(null);
   const repoRoot = matched?.workspaceRoot ?? resolvedRepoRoot;
   const upstreamBranch = resolveForkUpdateUpstreamBranch(settings.forkUpdateUpstreamBranch);
+  const serverProviders = useAtomValue(primaryServerProvidersAtom);
+  const instanceEntries = useMemo(
+    () =>
+      sortProviderInstanceEntries(
+        applyProviderInstanceSettings(deriveProviderInstanceEntries(serverProviders), settings),
+      ),
+    [serverProviders, settings],
+  );
+  const inheritSelection = resolveAppModelSelectionState(settings, serverProviders);
   const checkManifest = useAtomCommand(checkForkUpdateManifest, { reportFailure: false });
   const startUpdate = useAtomCommand(startForkUpdate, { reportFailure: false });
   const readSession = useAtomCommand(getForkUpdateSession, { reportFailure: false });
+  const cancelUpdate = useAtomCommand(cancelForkUpdate, { reportFailure: false });
   const { state: rebuildState, bridge, isPending, runAction } = useDesktopAppRebuild(repoRoot);
   const rebuildAction = resolveAppRebuildCardAction(rebuildState);
   const rebuildBusy = isAppRebuildBusy(rebuildState) || isPending;
@@ -106,6 +228,7 @@ export function ForkUpdateSettingsSection() {
   const [session, setSession] = useState<ForkUpdateSession | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
 
   const openUpdateThread = useCallback(
@@ -182,6 +305,9 @@ export function ForkUpdateSettingsSection() {
       input: {
         projectId: project.id,
         upstreamBranch,
+        ...(settings.forkUpdateModelSelection === null
+          ? {}
+          : { modelSelection: settings.forkUpdateModelSelection }),
       },
     });
     setIsStarting(false);
@@ -201,8 +327,51 @@ export function ForkUpdateSettingsSection() {
     if (result.value.session.inventory !== null) {
       setInventory(result.value.session.inventory);
     }
+    if (result.value.session.updateThreadId === null) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: "Update started without a thread",
+          description:
+            result.value.session.phase === "awaiting_decisions"
+              ? "The update thread could not be opened, so collision questions were not asked."
+              : describeForkUpdateSession(result.value.session),
+        }),
+      );
+      return;
+    }
     await openUpdateThread(result.value.session, environmentId);
-  }, [environmentId, isStarting, openUpdateThread, project, startUpdate, upstreamBranch]);
+  }, [
+    environmentId,
+    isStarting,
+    openUpdateThread,
+    project,
+    startUpdate,
+    settings.forkUpdateModelSelection,
+    upstreamBranch,
+  ]);
+
+  const handleCancel = useCallback(async () => {
+    if (environmentId === null || session === null || isCancelling) return;
+    setIsCancelling(true);
+    const result = await cancelUpdate({
+      environmentId,
+      input: { sessionId: session.id },
+    });
+    setIsCancelling(false);
+    if (result._tag === "Failure") {
+      if (isAtomCommandInterrupted(result)) return;
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: "Could not cancel update",
+          description: describeForkUpdateCommandFailure(result),
+        }),
+      );
+      return;
+    }
+    setSession(result.value.session);
+  }, [cancelUpdate, environmentId, isCancelling, session]);
 
   const handleRebuild = useCallback(() => {
     if (rebuildAction === null) return;
@@ -218,8 +387,10 @@ export function ForkUpdateSettingsSection() {
         ? `${checkoutPrefix}${describeForkUpdateSession(session)}`
         : "Compares the T3 Code checkout that has fork-features.json with the selected upstream branch.";
 
-  const showStart = canStartForkUpdateFromInventory(inventory);
-  const checkDisabled = environmentId === null || project === null || isChecking || isStarting;
+  const showStart = canStartNewForkUpdate(inventory, session);
+  const showContinue = isActiveForkUpdateSession(session);
+  const checkDisabled =
+    environmentId === null || project === null || isChecking || isStarting || isCancelling;
 
   return (
     <SettingsSection id="fork-updates" title="Fork updates">
@@ -254,12 +425,21 @@ export function ForkUpdateSettingsSection() {
           />
         }
       />
+      <ForkUpdateModelRow
+        stored={settings.forkUpdateModelSelection}
+        inheritSelection={inheritSelection}
+        settings={settings}
+        providers={serverProviders}
+        instanceEntries={instanceEntries}
+        environmentId={environmentId}
+        onChange={(selection) => updateSettings({ forkUpdateModelSelection: selection })}
+      />
       <SettingsRow
         {...searchableSetting("fork-update-check")}
         description={checkDescription}
         control={
           <div className="flex items-center gap-2">
-            {showStart ? (
+            {showStart || showContinue ? (
               <Button
                 size="sm"
                 variant="default"
@@ -269,7 +449,24 @@ export function ForkUpdateSettingsSection() {
                 }}
               >
                 {isStarting ? <LoaderIcon className="size-3.5 animate-spin" /> : null}
-                Start update
+                {showContinue
+                  ? session?.updateThreadId === null
+                    ? "Continue update"
+                    : "Open update"
+                  : "Start update"}
+              </Button>
+            ) : null}
+            {showContinue ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={checkDisabled}
+                onClick={() => {
+                  void handleCancel();
+                }}
+              >
+                {isCancelling ? <LoaderIcon className="size-3.5 animate-spin" /> : null}
+                Cancel update
               </Button>
             ) : null}
             <Button

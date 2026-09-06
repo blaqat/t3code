@@ -250,6 +250,7 @@ const forkUpdateProvided = forkUpdateServiceLayer.pipe(
       forkUpdateSessionStoreLayer,
       ProjectServiceLayerLive,
       threadLaunchProvided,
+      threadManagementProvided,
     ),
   ),
 );

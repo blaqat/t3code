@@ -2,10 +2,12 @@ import type {
   AppRebuildArtifactState,
   EnvironmentId,
   ForkManifestDriftEntry,
+  ForkUpdateCollision,
   ForkUpdateInventory,
   ForkUpdatePhase,
   ForkUpdateSession,
 } from "@t3tools/contracts";
+import { FORK_UPDATE_TERMINAL_PHASES } from "@t3tools/contracts";
 import { DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH } from "@t3tools/contracts/settings";
 
 import { resolveAppRebuildCardAction } from "./chat/AppRebuildCard";
@@ -104,7 +106,7 @@ const FORK_UPDATE_PHASE_LABELS: Record<ForkUpdatePhase, string> = {
   inventorying: "Inventorying retained features",
   blocked_on_drift: "Blocked on manifest drift",
   comparing: "Comparing with upstream",
-  awaiting_decisions: "Waiting for collision decisions",
+  awaiting_decisions: "Waiting for answers in the update thread",
   preparing_worktree: "Preparing scratch worktree",
   replaying: "Replaying retained features",
   blocked_on_conflict: "Blocked on a replay conflict",
@@ -130,6 +132,29 @@ export function describeForkUpdateSession(session: ForkUpdateSession): string {
 
 export function canStartForkUpdateFromInventory(inventory: ForkUpdateInventory | null): boolean {
   return inventory !== null && inventory.drift.replayable && inventory.incomingCommitCount > 0;
+}
+
+export function isActiveForkUpdateSession(session: ForkUpdateSession | null): boolean {
+  return (
+    session !== null &&
+    !(FORK_UPDATE_TERMINAL_PHASES as ReadonlyArray<ForkUpdatePhase>).includes(session.phase)
+  );
+}
+
+/** A new replay only starts when nothing is already in flight for this checkout. */
+export function canStartNewForkUpdate(
+  inventory: ForkUpdateInventory | null,
+  session: ForkUpdateSession | null,
+): boolean {
+  return canStartForkUpdateFromInventory(inventory) && !isActiveForkUpdateSession(session);
+}
+
+export function unresolvedForkUpdateCollisions(
+  session: ForkUpdateSession | null,
+): ReadonlyArray<ForkUpdateCollision> {
+  if (session === null) return [];
+  const answered = new Set(session.decisions.map((decision) => decision.featureId));
+  return session.collisions.filter((collision) => !answered.has(collision.featureId));
 }
 
 export function getSettingsRebuildButtonLabel(state: AppRebuildArtifactState | null): string {

@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -7,6 +8,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
 
 /**
  * The fork updater rebuilds this fork on top of a newer upstream by replaying
@@ -336,6 +338,13 @@ export const ForkUpdateSession = Schema.Struct({
   scratchBranch: Schema.NullOr(TrimmedNonEmptyString),
   /** Orchestration-v2 thread where collisions are discussed and resolved. */
   updateThreadId: Schema.NullOr(ThreadId),
+  /**
+   * Model the update thread was opened with. Null means the server should
+   * fall back to the project default. Older sessions decode as null.
+   */
+  threadModelSelection: Schema.NullOr(ModelSelection).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   failure: Schema.NullOr(ForkUpdateFailure),
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
@@ -357,6 +366,8 @@ export const ForkUpdateStartInput = Schema.Struct({
   projectId: ProjectId,
   /** Overrides the manifest's upstream when the user retargets a branch. */
   upstreamBranch: Schema.optional(TrimmedNonEmptyString),
+  /** Thread model chosen in Settings (fast vs capable). */
+  modelSelection: Schema.optional(ModelSelection),
 });
 export type ForkUpdateStartInput = typeof ForkUpdateStartInput.Type;
 

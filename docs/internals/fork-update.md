@@ -21,16 +21,19 @@ longest-prefix-wins. `stable` features are replayed; `experimental` and
 `abandoned` exist so unowned paths still show up as drift.
 
 A drift check compares the manifest against `baseline..HEAD`. Replay
-refuses to start while any blocking entry remains. Agents that change this
-fork must keep the manifest replayable in the same change — see AGENTS.md.
+refuses to start while any blocking entry remains. Finalize also refuses a
+dirty live checkout. Unstaged work is invisible to replay and blocks the
+update, so agents must commit feature changes (and any manifest edit) before
+Start update — see AGENTS.md.
 
 ## Flow
 
 1. Fetch upstream.
 2. Inventory retained feature IDs and verify drift.
 3. Compare upstream for analogous or overlapping paths.
-4. Open an orchestration-v2 thread tagged `app_rebuild` and ask once per
-   collision (`replay`, `drop`, or `assist`).
+4. Open an orchestration-v2 thread tagged `app_rebuild` and ask each
+   collision as a structured question in that thread (`replay`, `drop`, or
+   `assist`).
 5. Create a scratch worktree from the new upstream tip.
 6. Replay retained commits/patches as independently retryable steps.
 7. Validate feature coverage and a clean scratch tree.
@@ -48,9 +51,18 @@ General settings persist `forkUpdateUpstreamBranch` and expose:
   server inventories the checkout that has `fork-features.json`, not the oldest
   registered project. Packaged desktop cwd is the user's home, so Settings
   cannot infer the fork from cwd.
-- **Start update** — `forkUpdate.start` when the inventory is replayable and behind
+- **Start update** — `forkUpdate.start` runs fetch/inventory/compare on the
+  request, opens a tagged thread with the collision list, and only then
+  returns. Settings pick the thread model and effort; unset inherits the
+  project default. A deleted update thread is recreated instead of navigating
+  to a dead route.
+- **Collisions** — asked in the update thread as one structured question per
+  feature (`replay` / `drop` / `assist`). Answering there records the decision
+  and unblocks replay. Settings does not collect them.
 - **Rebuild** — desktop `appRebuild` against the resolved fork checkout (also in
-  the settings header)
+  the settings header). On macOS the installer stages `App.app.next`, moves the
+  running bundle to a unique `App.app.prev.<timestamp>`, then promotes `.next`.
+  A leftover `.prev` from an earlier attempt must not block the swap.
 
 ## Rebuild threads
 

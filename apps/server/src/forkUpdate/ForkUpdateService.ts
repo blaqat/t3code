@@ -7,6 +7,7 @@ import {
   type ForkUpdateInventory,
   type ForkUpdateReplayStep,
   type ForkUpdateSession,
+  type ModelSelection,
   type ForkUpdateValidationCheck,
   type ProjectId,
   type ThreadId,
@@ -25,23 +26,28 @@ import * as Schema from "effect/Schema";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { getAutoBootstrapThreadModelSelection } from "../serverRuntimeStartup.ts";
 import { ForkFeatureManifestStore } from "./ForkFeatureManifestStore.ts";
 import { pickForkUpdateTarget } from "./ForkUpdateTarget.ts";
 import {
   buildFeatureInventory,
+  buildForkUpdateThreadPrompt,
   detectManifestDrift,
   detectUpstreamCollisions,
   isRetained,
   planReplaySteps,
+  unresolvedCollisions,
   type ForkUpdateGitReading,
 } from "./ForkUpdateAnalysis.ts";
 import { ForkUpdateGit } from "./ForkUpdateGit.ts";
 import { ForkUpdateSessionStore } from "./ForkUpdateSessionStore.ts";
 import {
+  isForkUpdateAwaitingUser,
   isTerminalForkUpdatePhase,
   nextForkUpdateAction,
   reduceForkUpdateSession,
+  type ForkUpdateAction,
   type ForkUpdateEvent,
 } from "./ForkUpdateStateMachine.ts";
 
@@ -79,6 +85,7 @@ export interface ForkUpdateServiceShape {
   readonly start: (input: {
     readonly projectId: ProjectId;
     readonly upstreamBranch?: string | undefined;
+    readonly modelSelection?: ModelSelection | undefined;
   }) => Effect.Effect<ForkUpdateSession, ForkUpdateError>;
   readonly getSession: (input: {
     readonly sessionId?: ForkUpdateSessionId | undefined;
@@ -141,6 +148,7 @@ export const layer: Layer.Layer<
   | ForkUpdateSessionStore
   | ProjectService.ProjectService
   | ThreadLaunchService.ThreadLaunchService
+  | ThreadManagementService.ThreadManagementService
   | Crypto.Crypto
   | FileSystem.FileSystem
   | Path.Path
@@ -152,6 +160,7 @@ export const layer: Layer.Layer<
     const store = yield* ForkUpdateSessionStore;
     const projects = yield* ProjectService.ProjectService;
     const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
+    const threads = yield* ThreadManagementService.ThreadManagementService;
     const crypto = yield* Crypto.Crypto;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -411,9 +420,9 @@ export const layer: Layer.Layer<
       });
 
     /**
-     * Compares against upstream and, when anything collides, opens the update
-     * thread the user answers in. The thread carries the app-rebuild tag, which
-     * is what gives it rebuild instructions and the rebuild button.
+     * Compares against upstream and always opens the update thread. The first
+     * message is the collision list (or "replay is starting"); the tag is what
+     * gives the thread rebuild instructions and the rebuild button.
      */
     const runCompare = (session: ForkUpdateSession) =>
       Effect.gen(function* () {
@@ -425,48 +434,93 @@ export const layer: Layer.Layer<
         }
         const { manifest, reading } = result.success;
         const collisions = detectUpstreamCollisions(manifest, reading);
-        const updateThreadId =
-          collisions.length === 0
-            ? session.updateThreadId
-            : yield* openUpdateThread(session, collisions.length);
+        const updateThreadId = yield* openUpdateThread({ ...session, collisions });
         return yield* apply(session, { type: "collisions.detected", collisions, updateThreadId });
       });
 
-    const openUpdateThread = (
-      session: ForkUpdateSession,
-      collisionCount: number,
-    ): Effect.Effect<ThreadId | null> =>
-      newId.pipe(
-        Effect.flatMap((commandId) =>
-          threadLaunch.launch({
-            commandId: CommandId.make(commandId),
-            projectId: session.projectId,
-            title: `Fork update: ${collisionCount} collision${collisionCount === 1 ? "" : "s"}`,
-            modelSelection: getAutoBootstrapThreadModelSelection(),
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            workspaceStrategy: { type: "root" },
-            createdBy: "system",
-            creationSource: "server",
-            tags: [
-              {
-                type: "app_rebuild",
-                reason: "fork_update_collision",
-                repoRoot: session.repoRoot,
-                forkUpdateSessionId: session.id,
-              },
-            ],
-          }),
-        ),
-        Effect.map((launched): ThreadId | null => launched.threadId),
-        // A thread that fails to open must not sink the update: the user can
-        // still answer collisions through the RPC.
+    const isUpdateThreadOpen = (session: ForkUpdateSession, threadId: ThreadId) =>
+      threads.getProjectThread({ projectId: session.projectId, threadId }).pipe(
+        Effect.map(() => true),
+        Effect.catchAll(() => Effect.succeed(false)),
+      );
+
+    const modelSelectionFor = (session: ForkUpdateSession) =>
+      session.threadModelSelection !== null
+        ? Effect.succeed(session.threadModelSelection)
+        : projects.getById(session.projectId).pipe(
+            Effect.map((project) =>
+              Option.match(project, {
+                onNone: () => getAutoBootstrapThreadModelSelection(),
+                onSome: (found) =>
+                  found.defaultModelSelection ?? getAutoBootstrapThreadModelSelection(),
+              }),
+            ),
+            Effect.orElseSucceed(() => getAutoBootstrapThreadModelSelection()),
+          );
+
+    /**
+     * Always opens a thread so Start Update has somewhere to go. The first
+     * message is the collision list (or "replay is starting"); without it the
+     * launcher still runs setup scripts and the user sees a blank Codex turn.
+     */
+    const openUpdateThread = (session: ForkUpdateSession): Effect.Effect<ThreadId | null> =>
+      Effect.gen(function* () {
+        if (
+          session.updateThreadId !== null &&
+          (yield* isUpdateThreadOpen(session, session.updateThreadId))
+        ) {
+          return session.updateThreadId;
+        }
+        const pending = unresolvedCollisions(session.collisions, session.decisions);
+        const commandId = yield* newId;
+        const modelSelection = yield* modelSelectionFor(session);
+        const launched = yield* threadLaunch.launch({
+          commandId: CommandId.make(commandId),
+          projectId: session.projectId,
+          title:
+            pending.length === 0
+              ? "Fork update"
+              : `Fork update: ${pending.length} collision${pending.length === 1 ? "" : "s"}`,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          workspaceStrategy: { type: "root" },
+          initialMessage: {
+            text: buildForkUpdateThreadPrompt({
+              repoRoot: session.repoRoot,
+              remote: session.upstream.remote,
+              branch: session.upstream.branch,
+              incomingCommitCount: session.inventory?.incomingCommitCount ?? 0,
+              collisions: pending,
+            }),
+            attachments: [],
+          },
+          createdBy: "system",
+          creationSource: "server",
+          tags: [
+            {
+              type: "app_rebuild",
+              reason: pending.length === 0 ? "fork_update_replay" : "fork_update_collision",
+              repoRoot: session.repoRoot,
+              forkUpdateSessionId: session.id,
+            },
+          ],
+        });
+        return launched.threadId;
+      }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not open fork update thread", { cause }).pipe(
             Effect.as(session.updateThreadId),
           ),
         ),
       );
+
+    const ensureUpdateThread = (session: ForkUpdateSession) =>
+      Effect.gen(function* () {
+        const updateThreadId = yield* openUpdateThread(session);
+        if (updateThreadId === session.updateThreadId) return session;
+        return yield* remember({ ...session, updateThreadId });
+      });
 
     const scratchPathsFor = (session: ForkUpdateSession) => {
       const suffix = session.id.slice(0, 8);
@@ -650,6 +704,67 @@ export const layer: Layer.Layer<
      * Driver. Advances a session until it needs the user or finishes.
      * ------------------------------------------------------------------ */
 
+    const performAction = (
+      session: ForkUpdateSession,
+      action: ForkUpdateAction,
+    ): Effect.Effect<ForkUpdateSession> => {
+      switch (action.type) {
+        case "fetch":
+          return runFetch(session);
+        case "inventory":
+          return runInventory(session);
+        case "compare":
+          return runCompare(session);
+        case "prepare_worktree":
+          return runPrepareWorktree(session);
+        case "replay_step":
+          return runReplayStep(session, action.step);
+        case "validate":
+          return runValidate(session);
+        case "await_user":
+        case "none":
+          return Effect.succeed(session);
+      }
+    };
+
+    /**
+     * Fetch / inventory / compare belong on the Start Update RPC so the client
+     * gets a thread id (or a parked session) instead of navigating to null.
+     * Replay stays on the background driver — it can take minutes.
+     */
+    const isVisibleToStart = (session: ForkUpdateSession): boolean => {
+      if (isTerminalForkUpdatePhase(session.phase) || isForkUpdateAwaitingUser(session.phase)) {
+        return true;
+      }
+      const action = nextForkUpdateAction(session);
+      return (
+        action.type === "prepare_worktree" ||
+        action.type === "replay_step" ||
+        action.type === "validate"
+      );
+    };
+
+    const runUntilVisible = (start: ForkUpdateSession) =>
+      Effect.gen(function* () {
+        let session = start;
+        for (let iteration = 0; iteration < 32; iteration += 1) {
+          if (isVisibleToStart(session)) return session;
+          const next = yield* performAction(session, nextForkUpdateAction(session));
+          if (next === session) return session;
+          session = next;
+        }
+        return session;
+      });
+
+    const shouldDriveInBackground = (session: ForkUpdateSession): boolean => {
+      const action = nextForkUpdateAction(session);
+      return (
+        action.type === "prepare_worktree" ||
+        action.type === "replay_step" ||
+        action.type === "validate"
+      );
+    };
+
     const advance = (start: ForkUpdateSession): Effect.Effect<void> =>
       Effect.gen(function* () {
         let session = start;
@@ -658,22 +773,7 @@ export const layer: Layer.Layer<
         for (let iteration = 0; iteration < 10_000; iteration += 1) {
           const action = nextForkUpdateAction(session);
           if (action.type === "none" || action.type === "await_user") return;
-          const next = yield* (() => {
-            switch (action.type) {
-              case "fetch":
-                return runFetch(session);
-              case "inventory":
-                return runInventory(session);
-              case "compare":
-                return runCompare(session);
-              case "prepare_worktree":
-                return runPrepareWorktree(session);
-              case "replay_step":
-                return runReplayStep(session, action.step);
-              case "validate":
-                return runValidate(session);
-            }
-          })();
+          const next = yield* performAction(session, action);
           // No progress means the reducer refused the transition; stop rather
           // than spin.
           if (next === session) return;
@@ -754,7 +854,7 @@ export const layer: Layer.Layer<
           }).pipe(Effect.map(({ inventory }) => ({ inventory, repoRoot })));
         }),
 
-      start: ({ projectId, upstreamBranch }) =>
+      start: ({ projectId, upstreamBranch, modelSelection }) =>
         Effect.gen(function* () {
           const target = yield* resolveTarget(projectId);
           const { projectId: resolvedProjectId, repoRoot } = target;
@@ -762,10 +862,35 @@ export const layer: Layer.Layer<
           // One update per project at a time. Two replays into two scratch
           // worktrees would both claim the same finalize, and the second would
           // silently undo the first.
+          const finishStart = (session: ForkUpdateSession) =>
+            Effect.gen(function* () {
+              const visible = yield* runUntilVisible(session);
+              const withThread =
+                visible.updateThreadId === null &&
+                !isTerminalForkUpdatePhase(visible.phase) &&
+                visible.phase !== "blocked_on_drift"
+                  ? yield* ensureUpdateThread(visible)
+                  : visible;
+              if (shouldDriveInBackground(withThread)) yield* drive(withThread);
+              return withThread;
+            });
+
+          const withPreferredModel = (session: ForkUpdateSession) =>
+            modelSelection === undefined
+              ? Effect.succeed(session)
+              : remember({ ...session, threadModelSelection: modelSelection });
+
           const active = yield* store.getActiveForProject(resolvedProjectId);
           if (active !== null) {
             const cached = yield* loadSession(active.id);
-            return cached ?? active;
+            const current = yield* withPreferredModel(cached ?? active);
+            // Recreate a deleted thread only after we already know the
+            // collisions. Opening one during fetch would send the wrong prompt.
+            const recovered =
+              current.updateThreadId !== null || isVisibleToStart(current)
+                ? yield* ensureUpdateThread(current)
+                : current;
+            return yield* finishStart(recovered);
           }
 
           const manifest = yield* manifests.load({ repoRoot });
@@ -787,13 +912,13 @@ export const layer: Layer.Layer<
             scratchWorktreePath: null,
             scratchBranch: null,
             updateThreadId: null,
+            threadModelSelection: modelSelection ?? null,
             failure: null,
             createdAt: now,
             updatedAt: now,
           };
           const stored = yield* remember(session);
-          yield* drive(stored);
-          return stored;
+          return yield* finishStart(stored);
         }),
 
       getSession: ({ sessionId, projectId }) =>

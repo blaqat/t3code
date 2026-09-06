@@ -121,7 +121,9 @@ When you add, move, or newly own a path this fork should keep, update the manife
 - Only `stable` features replay, and each one must have at least one commit in `baseline..HEAD` that touches its paths. Use `experimental` or `abandoned` when there is nothing to cherry-pick.
 - Never bump `baseline.upstreamCommit` unless the live checkout was actually rebuilt onto that upstream tip.
 
-Do this before you offer a rebuild. Leaving an unowned path or an empty `stable` feature is an unfinished change.
+Finish every feature change with a commit. The updater only sees `baseline..HEAD`, and finalize refuses a dirty checkout, so unstaged or uncommitted work is invisible to replay and blocks Start update. Do not leave feature edits in the working tree.
+
+Do this before you offer a rebuild. Leaving an unowned path, an empty `stable` feature, or uncommitted feature work is an unfinished change.
 
 ## Desktop rebuild
 

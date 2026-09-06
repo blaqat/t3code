@@ -30,7 +30,10 @@ import { ProviderTurnStartServiceV2 } from "./ProviderTurnStartService.ts";
 import { RuntimeRequestServiceV2 } from "./RuntimeRequestService.ts";
 import { ThreadTitleRegenerationService } from "./ThreadTitleRegenerationService.ts";
 import { ThreadManagementService } from "./ThreadManagementService.ts";
+import { findAppRebuildTag } from "@t3tools/contracts";
 import { ServerSettingsService } from "../serverSettings.ts";
+import { ForkUpdateService } from "../forkUpdate/ForkUpdateService.ts";
+import { decisionsFromUserInputAnswers } from "../forkUpdate/ForkUpdateAnalysis.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
 
 export class OrchestrationEffectExecutionError extends Schema.TaggedError<OrchestrationEffectExecutionError>()(
@@ -280,6 +283,32 @@ export const executorLayer: Layer.Layer<
                   : { answers: effect.request.answers }),
               })
               .pipe(
+                Effect.tap(() =>
+                  Effect.serviceOption(ForkUpdateService).pipe(
+                    Effect.flatMap((forkUpdate) => {
+                      if (Option.isNone(forkUpdate)) return Effect.void;
+                      const answers = effect.request.answers;
+                      if (answers === undefined) return Effect.void;
+                      const decisions = decisionsFromUserInputAnswers(answers);
+                      if (decisions.length === 0) return Effect.void;
+                      return threads.getThreadProjection(effect.threadId).pipe(
+                        Effect.flatMap((projection) => {
+                          const sessionId = findAppRebuildTag(
+                            projection.thread.tags,
+                          )?.forkUpdateSessionId;
+                          if (sessionId === null || sessionId === undefined) return Effect.void;
+                          return forkUpdate.value.resolveCollisions({ sessionId, decisions });
+                        }),
+                        Effect.catchCause((cause) =>
+                          Effect.logWarning(
+                            "Could not apply fork-update decisions from thread answers",
+                            { threadId: effect.threadId, cause },
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
                 Effect.mapError(
                   (cause) =>
                     new OrchestrationEffectExecutionError({

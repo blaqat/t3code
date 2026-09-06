@@ -24,6 +24,16 @@ export const getForkUpdateSession = createEnvironmentRpcCommand(connectionAtomRu
   tag: WS_METHODS.forkUpdateGetSession,
 });
 
+export const resolveForkUpdateCollisions = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "fork-update:resolve-collisions",
+  tag: WS_METHODS.forkUpdateResolveCollisions,
+});
+
+export const cancelForkUpdate = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "fork-update:cancel",
+  tag: WS_METHODS.forkUpdateCancel,
+});
+
 export function describeForkUpdateCommandFailure(result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
 }): string {

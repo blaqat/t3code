@@ -1,14 +1,15 @@
-import type {
-  ForkFeature,
+import {
   ForkFeatureId,
-  ForkFeatureInventoryEntry,
-  ForkFeatureManifest,
-  ForkManifestDrift,
-  ForkManifestDriftEntry,
-  ForkUpdateCollision,
-  ForkUpdateCollisionDecision,
-  ForkUpdateReplayStep,
-  GitCommitSha,
+  type ForkFeature,
+  type ForkFeatureInventoryEntry,
+  type ForkFeatureManifest,
+  type ForkManifestDrift,
+  type ForkManifestDriftEntry,
+  type ForkUpdateCollision,
+  type ForkUpdateCollisionDecision,
+  type ForkUpdateCollisionResolution,
+  type ForkUpdateReplayStep,
+  type GitCommitSha,
 } from "@t3tools/contracts";
 
 /**
@@ -181,10 +182,17 @@ export function detectManifestDrift(
   for (const feature of manifest.features) {
     for (const dependencyId of feature.dependsOn) {
       if (!featureIds.has(dependencyId)) {
-        entries.push({ type: "unknown_dependency", featureId: feature.id, dependsOn: dependencyId });
+        entries.push({
+          type: "unknown_dependency",
+          featureId: feature.id,
+          dependsOn: dependencyId,
+        });
       }
     }
-    if (feature.source.type === "patch" && !reading.existingPatchPaths.includes(feature.source.path)) {
+    if (
+      feature.source.type === "patch" &&
+      !reading.existingPatchPaths.includes(feature.source.path)
+    ) {
       entries.push({ type: "missing_patch", featureId: feature.id, path: feature.source.path });
     }
     if (feature.source.type === "commits") {
@@ -195,7 +203,10 @@ export function detectManifestDrift(
         }
       }
     }
-    if (isRetained(feature) && commitsForFeature(manifest, feature, reading.forkCommits).length === 0) {
+    if (
+      isRetained(feature) &&
+      commitsForFeature(manifest, feature, reading.forkCommits).length === 0
+    ) {
       // A patch-sourced feature legitimately has no commits of its own.
       if (feature.source.type !== "patch") {
         entries.push({ type: "empty_feature", featureId: feature.id });
@@ -295,7 +306,9 @@ export function detectUpstreamCollisions(
     if (touching.length === 0) continue;
 
     const sharedPaths = [
-      ...new Set(touching.flatMap((commit) => commit.paths.filter((path) => featurePaths.has(path)))),
+      ...new Set(
+        touching.flatMap((commit) => commit.paths.filter((path) => featurePaths.has(path))),
+      ),
     ].sort();
     const analogous = touching.some((commit) => commitMentionsFeature(commit.subject, feature));
 
@@ -325,7 +338,10 @@ function commitMentionsFeature(subject: string, feature: ForkFeature): boolean {
   const haystack = subject.toLowerCase();
   const terms = [
     feature.id.replaceAll("-", " "),
-    ...feature.title.toLowerCase().split(/\s+/).filter((word) => word.length >= 5),
+    ...feature.title
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((word) => word.length >= 5),
   ];
   return terms.some((term) => term.length >= 5 && haystack.includes(term));
 }
@@ -342,7 +358,9 @@ export function planReplaySteps(
 ): ReadonlyArray<ForkUpdateReplayStep> {
   const ordered = topologicallyOrderFeatures(manifest.features) ?? manifest.features;
   const droppedFeatureIds = new Set(
-    decisions.filter((decision) => decision.resolution === "drop").map((decision) => decision.featureId),
+    decisions
+      .filter((decision) => decision.resolution === "drop")
+      .map((decision) => decision.featureId),
   );
 
   const steps: Array<ForkUpdateReplayStep> = [];
@@ -384,6 +402,167 @@ export function unresolvedCollisions(
 ): ReadonlyArray<ForkUpdateCollision> {
   const answered = new Set(decisions.map((decision) => decision.featureId));
   return collisions.filter((collision) => !answered.has(collision.featureId));
+}
+
+export const FORK_UPDATE_COLLISION_QUESTION_PREFIX = "fork-update:";
+
+export function forkUpdateCollisionQuestionId(featureId: string): string {
+  return `${FORK_UPDATE_COLLISION_QUESTION_PREFIX}${featureId}`;
+}
+
+export function parseForkUpdateCollisionQuestionId(questionId: string): string | null {
+  if (!questionId.startsWith(FORK_UPDATE_COLLISION_QUESTION_PREFIX)) return null;
+  const featureId = questionId.slice(FORK_UPDATE_COLLISION_QUESTION_PREFIX.length).trim();
+  return featureId.length > 0 ? featureId : null;
+}
+
+const COLLISION_RESOLUTIONS = new Set<ForkUpdateCollisionResolution>(["replay", "drop", "assist"]);
+
+export function parseForkUpdateCollisionResolution(
+  value: unknown,
+): ForkUpdateCollisionResolution | null {
+  if (typeof value === "string") {
+    const trimmed = value.trim().toLowerCase();
+    return COLLISION_RESOLUTIONS.has(trimmed as ForkUpdateCollisionResolution)
+      ? (trimmed as ForkUpdateCollisionResolution)
+      : null;
+  }
+  if (value !== null && typeof value === "object") {
+    if ("answers" in value) {
+      const answers = (value as { readonly answers: unknown }).answers;
+      if (Array.isArray(answers)) return parseForkUpdateCollisionResolution(answers[0]);
+      return parseForkUpdateCollisionResolution(answers);
+    }
+    if ("value" in value) {
+      return parseForkUpdateCollisionResolution((value as { readonly value: unknown }).value);
+    }
+  }
+  return null;
+}
+
+/**
+ * Maps a structured question request (one question per collision) into
+ * updater decisions. Only `fork-update:<featureId>` keys are accepted so a
+ * normal thread question cannot accidentally drive replay.
+ */
+export function decisionsFromUserInputAnswers(
+  answers: Readonly<Record<string, unknown>>,
+): ReadonlyArray<ForkUpdateCollisionDecision> {
+  const decisions: Array<ForkUpdateCollisionDecision> = [];
+  for (const [questionId, value] of Object.entries(answers)) {
+    const featureId = parseForkUpdateCollisionQuestionId(questionId);
+    const resolution = parseForkUpdateCollisionResolution(value);
+    if (featureId === null || resolution === null) continue;
+    decisions.push({ featureId: ForkFeatureId.make(featureId), resolution });
+  }
+  return decisions;
+}
+
+export interface ForkUpdateCollisionQuestion {
+  readonly id: string;
+  readonly header: string;
+  readonly question: string;
+  readonly options: ReadonlyArray<{
+    readonly label: string;
+    readonly description: string;
+    readonly value: ForkUpdateCollisionResolution;
+  }>;
+}
+
+const COLLISION_QUESTION_OPTIONS: ForkUpdateCollisionQuestion["options"] = [
+  {
+    label: "Replay",
+    description: "Keep the fork version of this feature.",
+    value: "replay",
+  },
+  {
+    label: "Drop",
+    description: "Accept upstream's version and skip the fork copy.",
+    value: "drop",
+  },
+  {
+    label: "Assist",
+    description: "Replay it and help resolve conflicts in the scratch worktree.",
+    value: "assist",
+  },
+];
+
+export function buildForkUpdateCollisionQuestions(
+  collisions: ReadonlyArray<ForkUpdateCollision>,
+): ReadonlyArray<ForkUpdateCollisionQuestion> {
+  return collisions.map((collision) => {
+    const paths =
+      collision.paths.length === 0
+        ? null
+        : collision.paths.length <= 8
+          ? collision.paths.join(", ")
+          : `${collision.paths.slice(0, 8).join(", ")}, +${collision.paths.length - 8} more`;
+    const commits = collision.upstreamCommits
+      .slice(0, 5)
+      .map((commit) => `${commit.sha.slice(0, 12)} ${commit.subject}`)
+      .join("; ");
+    return {
+      id: forkUpdateCollisionQuestionId(collision.featureId),
+      header: collision.featureId,
+      question: [
+        collision.detail,
+        paths === null ? null : `Paths: ${paths}`,
+        `Upstream: ${commits}`,
+      ]
+        .filter((line) => line !== null && line.length > 0)
+        .join("\n"),
+      options: COLLISION_QUESTION_OPTIONS,
+    };
+  });
+}
+
+/**
+ * First message in the update thread. Collisions are asked here as
+ * structured questions — one per feature — so Settings is not a gate.
+ */
+export function buildForkUpdateThreadPrompt(input: {
+  readonly repoRoot: string;
+  readonly remote: string;
+  readonly branch: string;
+  readonly incomingCommitCount: number;
+  readonly collisions: ReadonlyArray<ForkUpdateCollision>;
+}): string {
+  const incoming =
+    input.incomingCommitCount === 0
+      ? "No incoming upstream commits are recorded yet."
+      : `${input.incomingCommitCount} incoming upstream commit${input.incomingCommitCount === 1 ? "" : "s"} on ${input.remote}/${input.branch}.`;
+  const pending = input.collisions;
+  if (pending.length === 0) {
+    return [
+      `This thread is the T3 Code fork update for \`${input.repoRoot}\`.`,
+      incoming,
+      "No retained features overlap those commits. The server is replaying this fork in a scratch worktree. Do not change the live checkout.",
+      "Wait here. When the user is ready to install the replayed result, finish and offer a rebuild.",
+    ].join("\n\n");
+  }
+
+  const questions = buildForkUpdateCollisionQuestions(pending);
+  const listed = questions.map((question, index) => {
+    const options = question.options
+      .map((option) => `${option.label} (value ${option.value}) — ${option.description}`)
+      .join("\n");
+    return [
+      `${index + 1}. id \`${question.id}\``,
+      `header: ${question.header}`,
+      question.question,
+      options,
+    ].join("\n");
+  });
+
+  return [
+    `This thread is the T3 Code fork update for \`${input.repoRoot}\`.`,
+    incoming,
+    `${pending.length} retained feature${pending.length === 1 ? "" : "s"} overlap incoming upstream changes.`,
+    "Your first action must be a structured question request using your native question tool (AskUserQuestion, requestUserInput, or equivalent). Put every collision below in that one request so the app shows them as individual questions. Do not write a recommendation list instead of asking.",
+    "Use these exact question ids and option values:",
+    listed.join("\n\n"),
+    "Answering here records the decision and unblocks replay. Do not send the user to Settings. Do not edit the live checkout.",
+  ].join("\n\n");
 }
 
 /**

@@ -35,6 +35,7 @@ const idleSession = (): ForkUpdateSession => ({
   scratchWorktreePath: null,
   scratchBranch: null,
   updateThreadId: null,
+  threadModelSelection: null,
   failure: null,
   createdAt: now,
   updatedAt: now,

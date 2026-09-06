@@ -13,7 +13,7 @@ import { APP_REBUILD_COMPLETION_MARKER, type AppRebuildThreadTag } from "@t3tool
 
 const REASON_CONTEXT: Record<AppRebuildThreadTag["reason"], string> = {
   fork_update_collision:
-    "This thread exists to resolve a conflict between a retained fork feature and a newer upstream. The work happens in a scratch worktree; the running app is untouched until the user finalizes.",
+    "This thread exists to resolve a conflict between a retained fork feature and a newer upstream. Ask each overlapping feature as a structured question here (replay, drop, or assist). Do not send the user to Settings. The work happens in a scratch worktree; the running app is untouched until the user finalizes.",
   fork_update_replay:
     "This thread exists to finish replaying a fork feature onto a newer upstream. The work happens in a scratch worktree; the running app is untouched until the user finalizes.",
   manual_rebuild:
@@ -27,6 +27,8 @@ export function buildAppRebuildInstructions(tag: AppRebuildThreadTag): string {
 ${REASON_CONTEXT[tag.reason]}
 
 The checkout under discussion is \`${tag.repoRoot}\`.
+
+Commit any remaining feature work before you finish. The updater only sees committed history, and finalize refuses a dirty checkout, so unstaged changes are not replayed and they block the update.
 
 When — and only when — you have finished the work and believe the checkout builds and behaves correctly, end your final message with this exact marker on its own line:
 
