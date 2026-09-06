@@ -115,6 +115,22 @@ export function resolveRunningAppBundlePath(execPath: string, path: Path.Path): 
   return null;
 }
 
+/**
+ * Sibling names used while replacing a running macOS .app. The backup must be
+ * unique: a leftover `App.app.prev` from a previous attempt makes
+ * `rename(App.app, App.app.prev)` fail, and the installer used to treat that
+ * as a hard failure even after the new bundle was already staged at `.next`.
+ */
+export function resolveMacAppSwapPaths(
+  targetApp: string,
+  nowMillis: number,
+): { readonly nextApp: string; readonly prevApp: string } {
+  return {
+    nextApp: `${targetApp}.next`,
+    prevApp: `${targetApp}.prev.${nowMillis}`,
+  };
+}
+
 const make = Effect.gen(function* () {
   const electronWindow = yield* ElectronWindow.ElectronWindow;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -237,19 +253,50 @@ const make = Effect.gen(function* () {
   const swapMacApp = (sourceApp: string, targetApp: string) =>
     Effect.gen(function* () {
       const parent = path.dirname(targetApp);
-      const nextApp = `${targetApp}.next`;
-      const prevApp = `${targetApp}.prev`;
-      yield* fileSystem.remove(nextApp, { recursive: true, force: true }).pipe(Effect.ignore);
-      yield* fileSystem.remove(prevApp, { recursive: true, force: true }).pipe(Effect.ignore);
+      const now = yield* Clock.currentTimeMillis;
+      const { nextApp, prevApp } = resolveMacAppSwapPaths(targetApp, now);
+      const removeTree = (bundle: string) =>
+        runLoggedCommand({
+          command: "rm",
+          args: ["-rf", bundle],
+          cwd: parent,
+        });
+      const moveBundle = (from: string, to: string) =>
+        runLoggedCommand({
+          command: "mv",
+          args: [from, to],
+          cwd: parent,
+        });
+      const clearCode = yield* removeTree(nextApp);
+      if (clearCode !== 0) {
+        yield* appendLog(`Could not clear the staged app at ${nextApp}.`);
+        return false;
+      }
       const copyCode = yield* runLoggedCommand({
         command: "ditto",
         args: [sourceApp, nextApp],
         cwd: parent,
       });
-      if (copyCode !== 0) return false;
-      yield* fileSystem.rename(targetApp, prevApp);
-      yield* fileSystem.rename(nextApp, targetApp);
-      yield* fileSystem.remove(prevApp, { recursive: true, force: true }).pipe(Effect.ignore);
+      if (copyCode !== 0) {
+        yield* appendLog(`Could not stage the new app at ${nextApp}.`);
+        return false;
+      }
+      const moveCurrent = yield* moveBundle(targetApp, prevApp);
+      if (moveCurrent !== 0) {
+        yield* appendLog(`Could not move the running app aside (${targetApp} -> ${prevApp}).`);
+        return false;
+      }
+      const moveNext = yield* moveBundle(nextApp, targetApp);
+      if (moveNext !== 0) {
+        yield* appendLog(`Could not promote the staged app (${nextApp} -> ${targetApp}).`);
+        const restored = yield* moveBundle(prevApp, targetApp);
+        if (restored !== 0) {
+          yield* appendLog(`Could not restore the running app from ${prevApp}.`);
+        }
+        return false;
+      }
+      // The process may still have files open in the backup. Leave it if rm fails.
+      yield* removeTree(prevApp);
       return true;
     });
 
