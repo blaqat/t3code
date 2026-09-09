@@ -5,8 +5,8 @@
     "branch": "main"
   },
   "baseline": {
-    "upstreamCommit": "b9fa1399cfbacf23f35ba9201af8aebe3f41e807",
-    "recordedAt": "2026-09-05T15:36:00-04:00"
+    "upstreamCommit": "ada72ced7f8caaf4c6e7579bd6f694047d23e9ab",
+    "recordedAt": "2026-09-09T12:10:07.985Z"
   },
   "features": [
     {
@@ -14,8 +14,13 @@
       "title": "Orchestration v2 contracts",
       "summary": "Event, command, projection, and RPC schemas the v2 orchestrator is built on. Every other retained feature depends on these, so it replays first.",
       "stability": "stable",
-      "paths": ["packages/contracts/src", "packages/shared/src"],
-      "source": { "type": "derived" },
+      "paths": [
+        "packages/contracts/src",
+        "packages/shared/src"
+      ],
+      "source": {
+        "type": "derived"
+      },
       "dependsOn": []
     },
     {
@@ -33,8 +38,12 @@
         "packages/effect-codex-app-server/src",
         "infra/relay/src"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-contracts"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-contracts"
+      ]
     },
     {
       "id": "composer-questions-all-providers",
@@ -51,8 +60,14 @@
         "docs/user/cursor.md",
         "docs/user/composer.md"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-engine", "orchestration-v2-web", "fork-docs"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-engine",
+        "orchestration-v2-web",
+        "fork-docs"
+      ]
     },
     {
       "id": "fork-app-updater",
@@ -72,8 +87,13 @@
         "fork-features.json",
         "docs/internals/fork-update.md"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-contracts", "orchestration-v2-engine"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-contracts",
+        "orchestration-v2-engine"
+      ]
     },
     {
       "id": "project-icons",
@@ -87,8 +107,12 @@
         "apps/web/src/lib/gifCompression.worker.ts",
         "apps/web/src/lib/gifCompressionCore.ts"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-contracts"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-contracts"
+      ]
     },
     {
       "id": "litter-branding",
@@ -101,8 +125,12 @@
         "apps/web/src/branding.logic.ts",
         "apps/desktop/src/app/DesktopEnvironment.ts"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-contracts"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-contracts"
+      ]
     },
     {
       "id": "cursor-opencode-usage",
@@ -119,17 +147,28 @@
         "apps/web/src/components/usage/usageProviders.ts",
         "apps/mobile/src/features/usage/usageProviders.ts"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-contracts", "orchestration-v2-engine"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-contracts",
+        "orchestration-v2-engine"
+      ]
     },
     {
       "id": "terminal-identity",
       "title": "Terminal identity",
       "summary": "Spawned terminals identify as TERM_PROGRAM=t3code after the merged environment is applied.",
       "stability": "stable",
-      "paths": ["apps/server/src/terminal/Manager.ts"],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-engine"]
+      "paths": [
+        "apps/server/src/terminal/Manager.ts"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-engine"
+      ]
     },
     {
       "id": "ui-sounds",
@@ -142,8 +181,12 @@
         "apps/web/src/components/settings/AudioSettingsPanel.tsx",
         "apps/web/src/routes/settings.audio.tsx"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-web"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-web"
+      ]
     },
     {
       "id": "keep-awake",
@@ -154,8 +197,12 @@
         "apps/desktop/src/power/DesktopKeepAwake.ts",
         "apps/desktop/src/electron/ElectronPowerSaveBlocker.ts"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-contracts"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-contracts"
+      ]
     },
     {
       "id": "message-links",
@@ -167,17 +214,28 @@
         "apps/web/src/components/chat/ComposerMessageReferenceChip.tsx",
         "apps/web/src/components/chat/AssistantSelectionToolbar.tsx"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-web"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-web"
+      ]
     },
     {
       "id": "orchestration-v2-web",
       "title": "Orchestration v2 web client",
       "summary": "Web timeline, composer, sidebar, and the client-runtime projection that keeps them in sync with v2 threads.",
       "stability": "stable",
-      "paths": ["apps/web/src", "packages/client-runtime/src"],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-contracts"]
+      "paths": [
+        "apps/web/src",
+        "packages/client-runtime/src"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-contracts"
+      ]
     },
     {
       "id": "orchestration-v2-mobile",
@@ -189,8 +247,12 @@
         "apps/mobile/scripts",
         "apps/mobile/generated-uniwind-themes.css"
       ],
-      "source": { "type": "derived" },
-      "dependsOn": ["orchestration-v2-contracts"]
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": [
+        "orchestration-v2-contracts"
+      ]
     },
     {
       "id": "fork-workspace-wiring",
@@ -211,7 +273,9 @@
         "packages/effect-codex-app-server/package.json",
         "packages/shared/package.json"
       ],
-      "source": { "type": "derived" },
+      "source": {
+        "type": "derived"
+      },
       "dependsOn": []
     },
     {
@@ -219,8 +283,12 @@
       "title": "Fork CI workflows",
       "summary": "Workflows and reporting scripts that gate the reboot branch.",
       "stability": "stable",
-      "paths": [".github"],
-      "source": { "type": "derived" },
+      "paths": [
+        ".github"
+      ],
+      "source": {
+        "type": "derived"
+      },
       "dependsOn": []
     },
     {
@@ -228,8 +296,13 @@
       "title": "Fork documentation",
       "summary": "Architecture and user documentation for the reboot.",
       "stability": "stable",
-      "paths": ["docs", "README.md"],
-      "source": { "type": "derived" },
+      "paths": [
+        "docs",
+        "README.md"
+      ],
+      "source": {
+        "type": "derived"
+      },
       "dependsOn": []
     },
     {
@@ -237,8 +310,12 @@
       "title": "Orchestration v2 migration audits",
       "summary": "Point-in-time audit notes from the v2 migration. Not replayed: they describe a state of the world rather than changing behavior.",
       "stability": "abandoned",
-      "paths": ["audits"],
-      "source": { "type": "derived" },
+      "paths": [
+        "audits"
+      ],
+      "source": {
+        "type": "derived"
+      },
       "dependsOn": []
     },
     {
@@ -246,8 +323,12 @@
       "title": "Fork marketing surface",
       "summary": "Marketing page adjustments. Not replayed: upstream owns this surface and the fork's changes are cosmetic.",
       "stability": "experimental",
-      "paths": ["apps/marketing"],
-      "source": { "type": "derived" },
+      "paths": [
+        "apps/marketing"
+      ],
+      "source": {
+        "type": "derived"
+      },
       "dependsOn": []
     }
   ]
