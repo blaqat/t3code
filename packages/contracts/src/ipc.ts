@@ -232,6 +232,7 @@ export const DesktopSnapShotSetupAction = Schema.Literals([
   "test-mac-capture",
   "allow-screen-recording",
   "allow-accessibility",
+  "restart-for-permissions",
   "retry-shortcut",
 ]);
 export type DesktopSnapShotSetupAction = typeof DesktopSnapShotSetupAction.Type;

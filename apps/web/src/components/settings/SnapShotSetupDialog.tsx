@@ -15,6 +15,7 @@ import {
   captureSetupCheckMessage,
   captureSetupDesktopName,
   captureSetupInitialStep,
+  captureSetupMacAccessDescription,
   captureSetupMacPermissionsReady,
   captureSetupShortcutReady,
   type CaptureSetupStep,
@@ -221,8 +222,14 @@ export function SnapShotSetupDialog({
     if (!macPermissions || step !== "access") return;
     const refresh = () => void onRefresh();
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [macPermissions, onRefresh, step]);
+    document.addEventListener("visibilitychange", refresh);
+    const interval = macPermissionsReady ? undefined : window.setInterval(refresh, 1500);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      if (interval !== undefined) window.clearInterval(interval);
+    };
+  }, [macPermissions, macPermissionsReady, onRefresh, step]);
   const changeStep = (next: CaptureSetupStep) => {
     onLeaveStep();
     setChecked(false);
@@ -287,9 +294,7 @@ export function SnapShotSetupDialog({
                     backend === "portal"
                       ? "Your desktop may ask for permission when you first capture."
                       : macPermissions
-                        ? macPermissionsReady
-                          ? "Test a snapshot of the current window. If macOS asks to bypass its window picker, choose Allow. The test image is discarded."
-                          : "Allow each permission, then continue."
+                        ? captureSetupMacAccessDescription(macPermissionsReady)
                         : "Allow access when prompted to start capturing windows.",
                 };
   const title = step === "access" ? accessCopy.title : "Choose your shortcut";
@@ -525,6 +530,10 @@ export function SnapShotSetupDialog({
                       : enable
                         ? "Enable extension"
                         : "Check again"}
+              </Button>
+            ) : macPermissions && !macPermissionsReady ? (
+              <Button disabled={busy} onClick={() => void onAction("restart-for-permissions")}>
+                {busy ? "Restarting…" : "Restart T3 Code"}
               </Button>
             ) : (
               <Button

@@ -2820,7 +2820,7 @@ it.effect("requests macOS permissions only for an explicit enable action", () =>
 
       assert.deepEqual(accessibilityTrustedMock.mock.calls, [[true]]);
       assert.lengthOf(getSourcesMock.mock.calls, 1);
-      assert.lengthOf(openExternalMock.mock.calls, 1);
+      assert.lengthOf(openExternalMock.mock.calls, 2);
     }),
   ).pipe(Effect.provide(testLayer("darwin")));
 });
@@ -2858,11 +2858,31 @@ it.effect("reports macOS permission status and requests each permission on its o
       yield* service.setup("allow-accessibility");
       assert.deepEqual(accessibilityTrustedMock.mock.calls.at(-1), [true]);
       assert.lengthOf(getSourcesMock.mock.calls, 0);
+      assert.deepEqual(openExternalMock.mock.calls, [
+        [
+          "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
+        ],
+      ]);
 
       mediaAccessStatusMock.mockReturnValue("not-determined");
       yield* service.setup("allow-screen-recording");
       assert.lengthOf(getSourcesMock.mock.calls, 1);
-      assert.lengthOf(openExternalMock.mock.calls, 1);
+      assert.lengthOf(openExternalMock.mock.calls, 2);
+    }),
+  ).pipe(Effect.provide(testLayer("darwin")));
+});
+
+it.effect("does not reopen Accessibility settings when the process is already trusted", () => {
+  accessibilityTrustedMock.mockReset().mockReturnValue(true);
+  openExternalMock.mockClear();
+
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const service = yield* DesktopSnapShot.make;
+      yield* service.setup("allow-accessibility");
+      yield* service.setup("restart-for-permissions");
+      assert.deepEqual(accessibilityTrustedMock.mock.calls, [[true]]);
+      assert.lengthOf(openExternalMock.mock.calls, 0);
     }),
   ).pipe(Effect.provide(testLayer("darwin")));
 });

@@ -6,6 +6,7 @@ import {
   captureSetupCheckMessage,
   captureSetupDesktopName,
   captureSetupInitialStep,
+  captureSetupMacAccessDescription,
   captureSetupMacPermissionsReady,
   captureSetupShortcutReady,
   captureSetupShouldDisableOnClose,
@@ -327,6 +328,11 @@ it("gates Continue on macOS permissions, requiring accessibility only when app t
     ),
   ).toBe(false);
   expect(captureSetupMacPermissionsReady({ ...mac, macPermissions: undefined }, true)).toBe(true);
+});
+
+it("tells the user to restart when macOS has not applied a granted permission", () => {
+  expect(captureSetupMacAccessDescription(false)).toContain("restart T3 Code");
+  expect(captureSetupMacAccessDescription(true)).toContain("Test a snapshot");
 });
 
 it.each(["kde", "hyprland"] as const)("ignores errors from inactive helpers on %s", (backend) => {

@@ -124,12 +124,16 @@ export function SnapShotSettings() {
         if (
           state?.macPermissions &&
           wizard &&
-          (action === "allow-screen-recording" || action === "allow-accessibility")
+          (action === "allow-screen-recording" ||
+            action === "allow-accessibility" ||
+            action === "restart-for-permissions")
         ) {
-          // macOS can quit the app from its permission prompt.
+          // macOS can quit the app from its permission prompt, and Accessibility
+          // grants do not apply until the next launch.
           saveSnapShotSetupResume(wizard.wasEnabled);
         }
         await bridge.setupSnapShot(action);
+        if (action === "restart-for-permissions") return;
         await refreshState();
       } catch (error) {
         setSetupError(

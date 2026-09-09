@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
+import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
 import {
   checkSnapShotShortcut,
@@ -285,6 +286,46 @@ describe("window capture IPC", () => {
                 actions.push(action);
               }),
           } as unknown as DesktopSnapShot.DesktopSnapShot["Service"]),
+          Layer.succeed(DesktopLifecycle.DesktopLifecycle, {
+            relaunch: () => Effect.void,
+            register: Effect.void,
+          } as unknown as DesktopLifecycle.DesktopLifecycle["Service"]),
+        ),
+      ),
+    );
+  });
+
+  it.effect("relaunches from a trusted renderer so macOS can apply Accessibility", () => {
+    const actions: string[] = [];
+    const relaunchReasons: string[] = [];
+    return Effect.gen(function* () {
+      yield* setupSnapShot.handler("restart-for-permissions", { sender: { id: 7 } });
+      assert.deepEqual(actions, []);
+      assert.deepEqual(relaunchReasons, ["snap-shot-permissions"]);
+      const rejected = yield* Effect.exit(
+        setupSnapShot.handler("restart-for-permissions", { sender: { id: 8 } }),
+      );
+      assert(Exit.isFailure(rejected));
+      assert.deepEqual(relaunchReasons, ["snap-shot-permissions"]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(ElectronWindow.ElectronWindow, {
+            main: Effect.succeed(Option.some({ webContents: { id: 7 } })),
+          } as ElectronWindow.ElectronWindow["Service"]),
+          Layer.succeed(DesktopSnapShot.DesktopSnapShot, {
+            setup: (action: string) =>
+              Effect.sync(() => {
+                actions.push(action);
+              }),
+          } as unknown as DesktopSnapShot.DesktopSnapShot["Service"]),
+          Layer.succeed(DesktopLifecycle.DesktopLifecycle, {
+            relaunch: (reason: string) =>
+              Effect.sync(() => {
+                relaunchReasons.push(reason);
+              }),
+            register: Effect.void,
+          } as unknown as DesktopLifecycle.DesktopLifecycle["Service"]),
         ),
       ),
     );

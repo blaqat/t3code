@@ -49,6 +49,12 @@ export function captureSetupMacPermissionsReady(
   return permissions.screenRecording && (!includeAccessibility || permissions.accessibility);
 }
 
+export function captureSetupMacAccessDescription(ready: boolean): string {
+  return ready
+    ? "Test a snapshot of the current window. If macOS asks to bypass its window picker, choose Allow. The test image is discarded."
+    : "Turn each permission on in System Settings, then restart T3 Code. Setup will resume when you come back.";
+}
+
 export function captureSetupCheckMessage(state: DesktopSnapShotState): string {
   const backend = captureSetupBackend(state);
   const gnome = backend === "gnome";

@@ -98,6 +98,8 @@ const FLASH_FRAME_INTERVAL_MS = 16;
 const FLASH_PEAK_OPACITY = 0.08;
 const MAC_SCREEN_CAPTURE_SETTINGS_URL =
   "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+const MAC_ACCESSIBILITY_SETTINGS_URL =
+  "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility";
 const MAC_SCREEN_CAPTURE_PERMISSION_MESSAGE =
   "Allow Screen Recording in System Settings, then restart T3 Code.";
 const MAC_ACCESSIBILITY_PERMISSION_MESSAGE =
@@ -362,12 +364,24 @@ function currentMacSnapShotPermissionMessage(includeAccessibility: boolean): str
   );
 }
 
+async function requestMacAccessibilityPermission(): Promise<boolean> {
+  if (Electron.systemPreferences.isTrustedAccessibilityClient(true)) return true;
+  // AXIsProcessTrusted stays false in the running process after the toggle
+  // is turned on. Open the pane so the user can confirm, then restart.
+  await Electron.shell.openExternal(MAC_ACCESSIBILITY_SETTINGS_URL).catch(() => undefined);
+  return false;
+}
+
 async function requestMacSnapShotPermissions(
   includeAccessibility: boolean,
 ): Promise<string | null> {
   const accessibilityGranted =
     !includeAccessibility || Electron.systemPreferences.isTrustedAccessibilityClient(true);
-  const screenMessage = await requestMacScreenCapturePermission();
+  const screenPromise = requestMacScreenCapturePermission();
+  if (!accessibilityGranted) {
+    await Electron.shell.openExternal(MAC_ACCESSIBILITY_SETTINGS_URL).catch(() => undefined);
+  }
+  const screenMessage = await screenPromise;
   if (!accessibilityGranted && screenMessage) {
     return MAC_BOTH_PERMISSIONS_MESSAGE;
   }
@@ -1366,6 +1380,8 @@ export const make = Effect.gen(function* () {
             cause: error,
           }),
       });
+    } else if (action === "restart-for-permissions") {
+      return;
     } else if (action === "allow-screen-recording" || action === "allow-accessibility") {
       if (environment.platform !== "darwin")
         return yield* new DesktopSnapShotSetupError({
@@ -1373,7 +1389,7 @@ export const make = Effect.gen(function* () {
           reason: "unsupported-session",
         });
       if (action === "allow-accessibility")
-        Electron.systemPreferences.isTrustedAccessibilityClient(true);
+        yield* Effect.promise(requestMacAccessibilityPermission);
       else yield* Effect.promise(requestMacScreenCapturePermission);
     } else if (action !== "retry-shortcut") {
       if (!hasGnomeSetup())

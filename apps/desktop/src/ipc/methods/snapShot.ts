@@ -16,6 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Electron from "electron";
 
+import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
 import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
@@ -99,6 +100,12 @@ export const setupSnapShot = DesktopIpc.makeIpcMethod({
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.snapShot.setup")(function* (action, event) {
     yield* ensureTrustedSnapShotSender(event);
+    if (action === "restart-for-permissions") {
+      // Accessibility grants do not apply to the running process. Relaunch so
+      // AXIsProcessTrusted can see the System Settings toggle.
+      yield* (yield* DesktopLifecycle.DesktopLifecycle).relaunch("snap-shot-permissions");
+      return;
+    }
     yield* (yield* DesktopSnapShot.DesktopSnapShot).setup(action);
   }),
 });

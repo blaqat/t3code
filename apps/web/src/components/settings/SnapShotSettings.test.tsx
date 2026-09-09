@@ -91,7 +91,13 @@ beforeEach(() => {
   effects.length = 0;
   vi.clearAllMocks();
   vi.stubGlobal("navigator", { platform: "Linux" });
-  vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  vi.stubGlobal("window", {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    setInterval: vi.fn(() => 0),
+    clearInterval: vi.fn(),
+  });
+  vi.stubGlobal("document", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   settingsStore.current = { ...DEFAULT_CLIENT_SETTINGS, snapShotEnabled: true };
   state = {
     mode: "portal",
@@ -387,6 +393,38 @@ it.each([false, true])(
     expect(readSnapShotSetupResume()).toBeNull();
   },
 );
+
+it("restarts T3 Code when macOS has not applied Accessibility yet", async () => {
+  const { readSnapShotSetupResume } = await import("../../lib/snapShotSetupResume");
+  const values = new Map<string, string>();
+  Object.assign(window, {
+    localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    },
+  });
+  settingsStore.current = { ...settingsStore.current, snapShotEnabled: false };
+  state = {
+    mode: "direct",
+    shortcut: DEFAULT_CLIENT_SETTINGS.snapShotShortcut,
+    shortcutRegistered: false,
+    shortcutMessage: null,
+    message: null,
+    macPermissions: { screenRecording: true, accessibility: false },
+  };
+  const tree = await mount();
+  const toggle = visitElements(
+    tree,
+    (element) => element.props["aria-label"] === "Enable snapshots",
+  );
+  (toggle!.props.onCheckedChange as (checked: boolean) => void)(true);
+  await finish(bridge.getSnapShotState.mock.results[1]!.value);
+  const dialog = wizard(render())!;
+  await (dialog.props.onAction as (action: string) => Promise<void>)("restart-for-permissions");
+  expect(readSnapShotSetupResume()).toEqual({ wasEnabled: false });
+  expect(bridge.setupSnapShot).toHaveBeenCalledWith("restart-for-permissions");
+});
 
 it("requires a successful macOS test capture before enabling and allows retry", async () => {
   settingsStore.current = { ...DEFAULT_CLIENT_SETTINGS, snapShotEnabled: false };

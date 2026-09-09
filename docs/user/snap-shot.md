@@ -15,7 +15,8 @@ choose a shortcut. Each step shows only what your desktop needs. **Finish later*
 off but keeps anything you already installed, so you can resume where you left off.
 
 - **macOS** asks for Screen Recording during setup. It asks for Accessibility only when **Include
-  app text** is on.
+  app text** is on. After you turn a permission on, restart T3 Code; setup resumes automatically.
+  macOS may still show the permission as on while the running app has not picked it up yet.
 - **Windows** needs no setup or permission.
 - **Linux** depends on your desktop. See [Linux desktops](#linux-desktops).
 
