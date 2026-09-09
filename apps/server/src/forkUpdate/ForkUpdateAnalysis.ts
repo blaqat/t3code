@@ -518,33 +518,42 @@ const COLLISION_QUESTION_OPTIONS: ForkUpdateCollisionQuestion["options"] = [
   },
 ];
 
+function formatCollisionFiles(paths: ReadonlyArray<string>): string | null {
+  if (paths.length === 0) return null;
+  if (paths.length <= 8) return paths.join(", ");
+  return `${paths.slice(0, 8).join(", ")}, +${paths.length - 8} more`;
+}
+
 export function buildForkUpdateCollisionQuestions(
   collisions: ReadonlyArray<ForkUpdateCollision>,
 ): ReadonlyArray<ForkUpdateCollisionQuestion> {
-  return collisions.map((collision) => {
-    const paths =
-      collision.paths.length === 0
-        ? null
-        : collision.paths.length <= 8
-          ? collision.paths.join(", ")
-          : `${collision.paths.slice(0, 8).join(", ")}, +${collision.paths.length - 8} more`;
-    const commits = collision.upstreamCommits
-      .slice(0, 5)
-      .map((commit) => `${commit.sha.slice(0, 12)} ${commit.subject}`)
-      .join("; ");
-    return {
-      id: forkUpdateCollisionQuestionId(collision.featureId),
-      header: collision.featureId,
-      question: [
+  return collisions.map((collision) => ({
+    id: forkUpdateCollisionQuestionId(collision.featureId),
+    header: collision.featureId,
+    question: `${collision.detail}\nRead the overlapping files, then recommend replay, drop, or assist.`,
+    options: COLLISION_QUESTION_OPTIONS,
+  }));
+}
+
+function buildCollisionResearchNotes(collisions: ReadonlyArray<ForkUpdateCollision>): string {
+  return collisions
+    .map((collision, index) => {
+      const files = formatCollisionFiles(collision.paths);
+      const commits = collision.upstreamCommits
+        .slice(0, 5)
+        .map((commit) => `${commit.sha.slice(0, 12)} ${commit.subject}`)
+        .join("; ");
+      return [
+        `${index + 1}. id \`${forkUpdateCollisionQuestionId(collision.featureId)}\``,
+        `header: ${collision.featureId}`,
         collision.detail,
-        paths === null ? null : `Paths: ${paths}`,
-        `Upstream: ${commits}`,
+        files === null ? null : `Files: ${files}`,
+        `Upstream commits: ${commits}`,
       ]
         .filter((line) => line !== null && line.length > 0)
-        .join("\n"),
-      options: COLLISION_QUESTION_OPTIONS,
-    };
-  });
+        .join("\n");
+    })
+    .join("\n\n");
 }
 
 /**
@@ -567,32 +576,22 @@ export function buildForkUpdateThreadPrompt(input: {
     return [
       `This thread is the T3 Code fork update for \`${input.repoRoot}\`.`,
       incoming,
-      "No retained product features overlap those commits. The server is replaying this fork in a scratch worktree. Do not change the live checkout.",
-      "Wait here. When the user is ready to install the replayed result, finish and offer a rebuild.",
+      "None of the listed product features overlap those commits. The server is replaying them in a scratch worktree. Leave the live checkout alone.",
+      "When replay finishes, apply the update from Settings. Rebuild after that if you want to install the new checkout. Rebuild by itself does not apply the update.",
     ].join("\n\n");
   }
-
-  const questions = buildForkUpdateCollisionQuestions(pending);
-  const listed = questions.map((question, index) => {
-    const options = question.options
-      .map((option) => `${option.label} (value ${option.value}) — ${option.description}`)
-      .join("\n");
-    return [
-      `${index + 1}. id \`${question.id}\``,
-      `header: ${question.header}`,
-      question.question,
-      options,
-    ].join("\n");
-  });
 
   return [
     `This thread is the T3 Code fork update for \`${input.repoRoot}\`.`,
     incoming,
-    `${pending.length} retained product feature${pending.length === 1 ? "" : "s"} overlap incoming upstream changes.`,
-    "Your first action must be a structured question request using your native question tool (AskUserQuestion, requestUserInput, or equivalent). Put every collision below in that one request so the app shows them as individual questions. Ask only about these listed product features. Do not write a recommendation list instead of asking.",
-    "Use these exact question ids and option values:",
-    listed.join("\n\n"),
-    "Answering here records the decision and unblocks replay. Do not send the user to Settings. Do not edit the live checkout.",
+    `${pending.length} listed product feature${pending.length === 1 ? "" : "s"} overlap incoming upstream changes.`,
+    "Your first action must be one structured question request using your native question tool (AskUserQuestion, requestUserInput, or equivalent). Put every feature below in that request so the app shows them as individual questions.",
+    "Do not paste paths, SHAs, or commit lists into the questions. Do not write a recommendation list in assistant text.",
+    "For each feature, open the overlapping files and compare your version to what upstream changed. Write the question in short spoken English. Say what your feature does, what upstream changed, and what you recommend (replay, drop, or assist) and why. Have an opinion. No puffery, no em dashes, no 'upstream shipped its own take' boilerplate.",
+    "Keep these exact question ids. Options are Replay (value replay), Drop (value drop), Assist (value assist).",
+    "Research notes. Use them. Do not dump them into the questions:",
+    buildCollisionResearchNotes(pending),
+    "Answering records the decision and unblocks replay. Leave the live checkout alone. Rebuild installs the current checkout. It does not apply the update. Apply the update from Settings when replay finishes.",
   ].join("\n\n");
 }
 

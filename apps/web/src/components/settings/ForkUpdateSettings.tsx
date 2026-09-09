@@ -16,8 +16,7 @@ import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime"
 import { isAppRebuildBusy, resolveAppRebuildCardAction } from "../chat/AppRebuildCard";
 import {
   canStartNewForkUpdate,
-  describeForkUpdateInventory,
-  describeForkUpdateSession,
+  describeForkUpdateCheck,
   getSettingsRebuildButtonLabel,
   isActiveForkUpdateSession,
   resolveForkUpdateProject,
@@ -42,6 +41,7 @@ import {
   cancelForkUpdate,
   checkForkUpdateManifest,
   describeForkUpdateCommandFailure,
+  finalizeForkUpdate,
   getForkUpdateSession,
   startForkUpdate,
 } from "../../state/forkUpdate";
@@ -220,6 +220,7 @@ export function ForkUpdateSettingsSection() {
   const startUpdate = useAtomCommand(startForkUpdate, { reportFailure: false });
   const readSession = useAtomCommand(getForkUpdateSession, { reportFailure: false });
   const cancelUpdate = useAtomCommand(cancelForkUpdate, { reportFailure: false });
+  const applyUpdate = useAtomCommand(finalizeForkUpdate, { reportFailure: false });
   const { state: rebuildState, bridge, isPending, runAction } = useDesktopAppRebuild(repoRoot);
   const rebuildAction = resolveAppRebuildCardAction(rebuildState);
   const rebuildBusy = isAppRebuildBusy(rebuildState) || isPending;
@@ -229,6 +230,7 @@ export function ForkUpdateSettingsSection() {
   const [isChecking, setIsChecking] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
 
   const openUpdateThread = useCallback(
@@ -295,7 +297,14 @@ export function ForkUpdateSettingsSection() {
     }
     setInventory(result.value.inventory);
     setResolvedRepoRoot(result.value.repoRoot);
-  }, [checkManifest, environmentId, isChecking, project, upstreamBranch]);
+    const latest = await readSession({
+      environmentId,
+      input: { projectId: project.id },
+    });
+    if (latest._tag === "Success") {
+      setSession(latest.value.session);
+    }
+  }, [checkManifest, environmentId, isChecking, project, readSession, upstreamBranch]);
 
   const handleStart = useCallback(async () => {
     if (environmentId === null || project === null || isStarting) return;
@@ -373,24 +382,57 @@ export function ForkUpdateSettingsSection() {
     setSession(result.value.session);
   }, [cancelUpdate, environmentId, isCancelling, session]);
 
+  const handleApply = useCallback(async () => {
+    if (environmentId === null || session === null || isApplying) return;
+    setIsApplying(true);
+    const result = await applyUpdate({
+      environmentId,
+      input: { sessionId: session.id, confirmMutateCheckout: true },
+    });
+    setIsApplying(false);
+    if (result._tag === "Failure") {
+      if (isAtomCommandInterrupted(result)) return;
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: "Could not apply update",
+          description: describeForkUpdateCommandFailure(result),
+        }),
+      );
+      return;
+    }
+    setSession(result.value.session);
+    toastManager.add(
+      stackedThreadToast({
+        type: "success",
+        title: "Update applied",
+        description: "The live checkout is on the replayed branch. Rebuild to install it.",
+      }),
+    );
+  }, [applyUpdate, environmentId, isApplying, session]);
+
   const handleRebuild = useCallback(() => {
     if (rebuildAction === null) return;
     void runAction(rebuildAction);
   }, [rebuildAction, runAction]);
 
   const checkoutPrefix = resolvedRepoRoot !== null ? `${resolvedRepoRoot}. ` : "";
-  const checkDescription = checkError
-    ? checkError
-    : inventory !== null
-      ? `${checkoutPrefix}${describeForkUpdateInventory(inventory)}`
-      : session !== null
-        ? `${checkoutPrefix}${describeForkUpdateSession(session)}`
-        : "Compares the T3 Code checkout that has fork-features.json with the selected upstream branch.";
+  const status = checkError ?? describeForkUpdateCheck(inventory, session);
+  const checkDescription =
+    status !== null
+      ? `${checkoutPrefix}${status}`
+      : "Compares the T3 Code checkout that has fork-features.json with the selected upstream branch.";
 
   const showStart = canStartNewForkUpdate(inventory, session);
   const showContinue = isActiveForkUpdateSession(session);
+  const showApply = session?.phase === "ready_to_finalize";
   const checkDisabled =
-    environmentId === null || project === null || isChecking || isStarting || isCancelling;
+    environmentId === null ||
+    project === null ||
+    isChecking ||
+    isStarting ||
+    isCancelling ||
+    isApplying;
 
   return (
     <SettingsSection id="fork-updates" title="Fork updates">
@@ -439,10 +481,23 @@ export function ForkUpdateSettingsSection() {
         description={checkDescription}
         control={
           <div className="flex items-center gap-2">
-            {showStart || showContinue ? (
+            {showApply ? (
               <Button
                 size="sm"
                 variant="default"
+                disabled={checkDisabled}
+                onClick={() => {
+                  void handleApply();
+                }}
+              >
+                {isApplying ? <LoaderIcon className="size-3.5 animate-spin" /> : null}
+                Apply update
+              </Button>
+            ) : null}
+            {showStart || showContinue ? (
+              <Button
+                size="sm"
+                variant={showApply ? "outline" : "default"}
                 disabled={checkDisabled}
                 onClick={() => {
                   void handleStart();

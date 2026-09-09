@@ -87,6 +87,22 @@ function describeDriftEntry(entry: ForkManifestDriftEntry): string {
   }
 }
 
+export function describeForkUpdateCheck(
+  inventory: ForkUpdateInventory | null,
+  session: ForkUpdateSession | null,
+): string | null {
+  if (isActiveForkUpdateSession(session)) {
+    return describeForkUpdateSession(session);
+  }
+  if (inventory !== null) {
+    return describeForkUpdateInventory(inventory);
+  }
+  if (session !== null) {
+    return describeForkUpdateSession(session);
+  }
+  return null;
+}
+
 export function describeForkUpdateInventory(inventory: ForkUpdateInventory): string {
   if (!inventory.drift.replayable) {
     const details = inventory.drift.entries.map(describeDriftEntry);
@@ -113,7 +129,7 @@ const FORK_UPDATE_PHASE_LABELS: Record<ForkUpdatePhase, string> = {
   replaying: "Replaying retained features",
   blocked_on_conflict: "Blocked on a replay conflict",
   validating: "Validating the replay",
-  ready_to_finalize: "Ready to finalize",
+  ready_to_finalize: "Ready to apply the update to the live checkout",
   finalizing: "Finalizing the checkout",
   finalized: "Finalized",
   failed: "Failed",

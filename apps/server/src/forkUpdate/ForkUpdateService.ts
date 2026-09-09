@@ -318,8 +318,9 @@ export const layer: Layer.Layer<
           ancestor: baselineCommit,
           descendant: "HEAD",
         });
-        // Fork-only and upstream-only commits are both "since the baseline",
-        // which is exactly what makes the two sets comparable for collisions.
+        // Fork-only commits are since the last recorded rebuild. Incoming
+        // commits are whatever HEAD still lacks from upstream, so a finished
+        // update that already sits on the new tip reads as up to date.
         const forkCommits = yield* git.listCommits({
           cwd: input.repoRoot,
           exclude: baselineCommit,
@@ -327,7 +328,7 @@ export const layer: Layer.Layer<
         });
         const upstreamCommits = yield* git.listCommits({
           cwd: input.repoRoot,
-          exclude: baselineCommit,
+          exclude: "HEAD",
           include: upstreamCommit,
         });
         return {
@@ -639,6 +640,39 @@ export const layer: Layer.Layer<
       });
 
     /**
+     * The next inventory derives fork-only commits from baseline..HEAD. If we
+     * apply the replayed branch without moving the baseline, Settings still
+     * reports every incoming commit from the last rebuild.
+     */
+    const recordReplayBaseline = (session: ForkUpdateSession, cwd: string) =>
+      Effect.gen(function* () {
+        const upstreamCommit = session.inventory?.upstreamCommit;
+        if (upstreamCommit === undefined) return;
+        const fromScratch = yield* Effect.result(manifests.load({ repoRoot: cwd }));
+        const current =
+          fromScratch._tag === "Success"
+            ? fromScratch.success
+            : yield* manifests.load({ repoRoot: session.repoRoot });
+        if (current.baseline.upstreamCommit === upstreamCommit) return;
+        const now = yield* DateTime.now;
+        yield* manifests.write({
+          repoRoot: cwd,
+          manifest: {
+            ...current,
+            baseline: {
+              upstreamCommit,
+              recordedAt: DateTime.formatIso(now),
+            },
+          },
+        });
+        yield* git.commitFiles({
+          cwd,
+          paths: ["fork-features.json"],
+          message: "chore: record fork-update baseline after replay",
+        });
+      });
+
+    /**
      * Validation is deliberately narrow: it verifies the replay produced what
      * the manifest promised and left a clean tree. Whether the result *builds*
      * is the rebuild thread's job — that needs an install and a toolchain, and
@@ -674,6 +708,18 @@ export const layer: Layer.Layer<
           session.steps.filter((step) => step.status === "applied").map((step) => step.featureId),
         );
         const missing = expectedFeatureIds.filter((id) => !appliedFeatureIds.has(id));
+
+        const recorded = yield* Effect.result(recordReplayBaseline(session, cwd));
+        if (recorded._tag === "Failure") {
+          return yield* apply(session, {
+            type: "failed",
+            failure: gitFailure(
+              "validation_failed",
+              "Recording the new fork-update baseline",
+              recorded.failure,
+            ),
+          });
+        }
 
         const dirty = yield* git
           .hasUncommittedChanges({ cwd })

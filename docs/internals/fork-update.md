@@ -62,10 +62,15 @@ General settings persist `forkUpdateUpstreamBranch` and expose:
 - **Collisions** — asked in the update thread as one structured question per
   feature (`replay` / `drop` / `assist`). Answering there records the decision
   and unblocks replay. Settings does not collect them.
+- **Apply update** — `forkUpdate.finalize` with `confirmMutateCheckout: true`.
+  This is the only step that moves the live checkout onto the replayed branch.
+  Rebuild does not do that.
 - **Rebuild** — desktop `appRebuild` against the resolved fork checkout (also in
   the settings header). On macOS the installer stages `App.app.next`, moves the
   running bundle to a unique `App.app.prev.<timestamp>`, then promotes `.next`.
-  A leftover `.prev` from an earlier attempt must not block the swap.
+  A leftover `.prev` from an earlier attempt must not block the swap. Replay
+  records the new baseline in `fork-features.json` so the next check does not
+  still report the commits that were just applied.
 
 ## Rebuild threads
 

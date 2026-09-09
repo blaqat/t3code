@@ -19,10 +19,16 @@ import * as Schema from "effect/Schema";
 
 const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(ForkFeatureManifest));
 
+const encodeManifest = Schema.encodeEffect(ForkFeatureManifest);
+
 export interface ForkFeatureManifestStoreShape {
   readonly load: (input: {
     readonly repoRoot: string;
   }) => Effect.Effect<ForkFeatureManifest, ForkUpdateError>;
+  readonly write: (input: {
+    readonly repoRoot: string;
+    readonly manifest: ForkFeatureManifest;
+  }) => Effect.Effect<void, ForkUpdateError>;
   readonly exists: (input: { readonly repoRoot: string }) => Effect.Effect<boolean>;
   /** Absolute paths of the declared patches that exist on disk. */
   readonly existingPatchPaths: (input: {
@@ -51,6 +57,40 @@ export const layer: Layer.Layer<
         fileSystem
           .exists(path.join(repoRoot, FORK_FEATURE_MANIFEST_PATH))
           .pipe(Effect.orElseSucceed(() => false)),
+      write: ({ repoRoot, manifest }) =>
+        Effect.gen(function* () {
+          const encoded = yield* encodeManifest(manifest).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ForkUpdateError({
+                  failure: {
+                    code: "manifest_invalid",
+                    message: "Could not encode fork-features.json.",
+                    remediation: `Correct the manifest and try again. Details: ${cause}`,
+                    stepOrdinals: [],
+                  },
+                }),
+            ),
+          );
+          yield* fileSystem
+            .writeFileString(
+              path.join(repoRoot, FORK_FEATURE_MANIFEST_PATH),
+              `${JSON.stringify(encoded, null, 2)}\n`,
+            )
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ForkUpdateError({
+                    failure: {
+                      code: "manifest_invalid",
+                      message: "Could not write fork-features.json.",
+                      remediation: `Check that the scratch worktree is writable. Details: ${cause}`,
+                      stepOrdinals: [],
+                    },
+                  }),
+              ),
+            );
+        }),
       load: ({ repoRoot }) =>
         Effect.gen(function* () {
           const manifestPath = path.join(repoRoot, FORK_FEATURE_MANIFEST_PATH);

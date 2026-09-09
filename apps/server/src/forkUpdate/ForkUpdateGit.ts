@@ -76,6 +76,11 @@ export interface ForkUpdateGitShape {
     readonly cwd: string;
     readonly rev: string;
   }) => Effect.Effect<void, GitCommandError>;
+  readonly commitFiles: (input: {
+    readonly cwd: string;
+    readonly paths: ReadonlyArray<string>;
+    readonly message: string;
+  }) => Effect.Effect<void, GitCommandError>;
 }
 
 export interface ForkUpdateGitApplyResult {
@@ -265,6 +270,37 @@ export const layer: Layer.Layer<ForkUpdateGit, never, GitVcsDriver.GitVcsDriver>
             timeoutMs: 5 * 60 * 1000,
           })
           .pipe(Effect.asVoid),
+
+      commitFiles: ({ cwd, paths, message }) =>
+        Effect.gen(function* () {
+          if (paths.length === 0) return;
+          yield* git
+            .execute({
+              operation: "ForkUpdateGit.add",
+              cwd,
+              args: ["add", "--", ...paths],
+            })
+            .pipe(Effect.asVoid);
+          const result = yield* git.execute({
+            operation: "ForkUpdateGit.commit",
+            cwd,
+            args: ["commit", "-m", message, "--", ...paths],
+            allowNonZeroExit: true,
+          });
+          if (result.exitCode === 0) return;
+          const detail = `${result.stdout}\n${result.stderr}`.toLowerCase();
+          if (detail.includes("nothing to commit")) return;
+          return yield* Effect.fail(
+            new GitCommandError({
+              operation: "ForkUpdateGit.commit",
+              command: "git commit",
+              cwd,
+              exitCode: result.exitCode,
+              detail:
+                result.stderr.trim().length === 0 ? result.stdout.trim() : result.stderr.trim(),
+            }),
+          );
+        }),
     });
   }),
 );

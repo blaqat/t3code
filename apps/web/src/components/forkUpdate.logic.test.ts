@@ -9,6 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   canStartForkUpdateFromInventory,
   canStartNewForkUpdate,
+  describeForkUpdateCheck,
   describeForkUpdateInventory,
   describeForkUpdateSession,
   getSettingsRebuildButtonLabel,
@@ -142,6 +143,12 @@ describe("forkUpdate.logic", () => {
       inventory: inventory({ incomingCommitCount: 3 }),
     } as ForkUpdateSession;
     expect(describeForkUpdateSession(session)).toBe("Replaying retained features");
+    expect(describeForkUpdateCheck(inventory({ incomingCommitCount: 700 }), session)).toBe(
+      "Replaying retained features",
+    );
+    expect(describeForkUpdateCheck(inventory({ incomingCommitCount: 700 }), null)).toContain(
+      "700 upstream commits",
+    );
     const idleRebuild = {
       status: "idle" as const,
       repoRoot: null,

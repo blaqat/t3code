@@ -34,6 +34,11 @@ export const cancelForkUpdate = createEnvironmentRpcCommand(connectionAtomRuntim
   tag: WS_METHODS.forkUpdateCancel,
 });
 
+export const finalizeForkUpdate = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "fork-update:finalize",
+  tag: WS_METHODS.forkUpdateFinalize,
+});
+
 export function describeForkUpdateCommandFailure(result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
 }): string {

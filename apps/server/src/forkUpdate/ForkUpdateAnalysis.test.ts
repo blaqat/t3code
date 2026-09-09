@@ -300,8 +300,11 @@ describe("inventory and parsers", () => {
     assert.include(prompt, "/work/t3code");
     assert.include(prompt, "fork-update:fork-app-updater");
     assert.include(prompt, "AskUserQuestion");
-    assert.notInclude(prompt, "Settings → Fork updates");
+    assert.include(prompt, "Research notes");
+    assert.include(prompt, "recommend");
     assert.include(prompt, "tweak updater");
+    assert.notInclude(prompt, "Settings → Fork updates");
+    assert.notInclude(prompt, "Paths:");
   });
 
   it("builds one structured question per collision and reads the answers back", () => {
@@ -316,6 +319,8 @@ describe("inventory and parsers", () => {
       },
     ]);
     assert.strictEqual(questions[0]?.id, "fork-update:fork-app-updater");
+    assert.include(questions[0]?.question ?? "", "recommend");
+    assert.notInclude(questions[0]?.question ?? "", "tweak updater");
     assert.deepEqual(
       questions[0]?.options.map((option) => option.value),
       ["replay", "drop", "assist"],
