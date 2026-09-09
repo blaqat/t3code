@@ -53,7 +53,7 @@ export function pathMatchesClaim(path: string, claim: string): boolean {
 
 /**
  * Whole-tree claims (`apps/web/src`, `packages/contracts/src`, `docs`) are
- * coverage buckets, not product features. A file claim or a feature directory
+ * not product features. A file claim or a feature directory
  * (`apps/server/src/forkUpdate`) is specific enough to replay and ask about.
  */
 export function isBroadOwnershipClaim(claim: string): boolean {
@@ -183,9 +183,9 @@ export function topologicallyOrderFeatures(
 }
 
 /**
- * Compares the checked-in manifest against what git actually contains. The
- * updater refuses to replay while any blocking entry stands, because replaying
- * an inaccurate manifest silently drops fork features.
+ * Compares the checked-in manifest against what git actually contains. Drift
+ * only cares that listed product features are well-formed. Unlisted fork-only
+ * paths stay behind on purpose and are not drift.
  */
 export function detectManifestDrift(
   manifest: ForkFeatureManifest,
@@ -255,39 +255,16 @@ export function detectManifestDrift(
   for (const commit of reading.forkCommits) {
     for (const path of commit.paths) changedPaths.add(path);
   }
-  const pinnedShas = new Set<string>(
-    manifest.features.flatMap((feature) =>
-      feature.source.type === "commits" ? feature.source.commits.map((commit) => commit.sha) : [],
-    ),
-  );
 
   for (const path of [...changedPaths].sort()) {
     const owners = resolveOwners(manifest.features, path);
-    if (owners.length === 0) {
-      entries.push({ type: "unowned_path", path });
-      continue;
-    }
-    // Claims of equal specificity make replay order ambiguous unless one of
-    // the owners pins explicit commits, which disambiguates by construction.
+    // Unlisted paths are left behind on purpose. Two listed features claiming
+    // the same path still makes replay order ambiguous.
     if (owners.length > 1 && !owners.some((owner) => owner.source.type === "commits")) {
       entries.push({
         type: "path_owned_twice",
         path,
         featureIds: owners.map((owner) => owner.id),
-      });
-    }
-  }
-
-  for (const commit of reading.forkCommits) {
-    const claimed =
-      pinnedShas.has(commit.sha) ||
-      commit.paths.some((path) => resolveOwners(manifest.features, path).length > 0);
-    if (!claimed) {
-      entries.push({
-        type: "undeclared_commit",
-        sha: commit.sha,
-        subject: commit.subject.length === 0 ? commit.sha : commit.subject,
-        paths: commit.paths,
       });
     }
   }
@@ -310,8 +287,8 @@ export function buildFeatureInventory(
 }
 
 /**
- * Finds the retained product features upstream has moved under. Coverage
- * buckets are skipped. `analogous` fires when upstream's own commit subjects
+ * Finds the retained product features upstream has moved under. Unlisted
+ * paths and non-stable entries are skipped. `analogous` fires when upstream's own commit subjects
  * name the feature — a sign the fork copy may be redundant. `overlapping`
  * fires on shared paths alone, which is the ordinary "this will probably
  * conflict" case.
@@ -612,7 +589,7 @@ export function buildForkUpdateThreadPrompt(input: {
     `This thread is the T3 Code fork update for \`${input.repoRoot}\`.`,
     incoming,
     `${pending.length} retained product feature${pending.length === 1 ? "" : "s"} overlap incoming upstream changes.`,
-    "Your first action must be a structured question request using your native question tool (AskUserQuestion, requestUserInput, or equivalent). Put every collision below in that one request so the app shows them as individual questions. Ask only about these product features — not whole-tree coverage buckets. Do not write a recommendation list instead of asking.",
+    "Your first action must be a structured question request using your native question tool (AskUserQuestion, requestUserInput, or equivalent). Put every collision below in that one request so the app shows them as individual questions. Ask only about these listed product features. Do not write a recommendation list instead of asking.",
     "Use these exact question ids and option values:",
     listed.join("\n\n"),
     "Answering here records the decision and unblocks replay. Do not send the user to Settings. Do not edit the live checkout.",

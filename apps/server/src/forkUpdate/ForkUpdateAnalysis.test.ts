@@ -93,7 +93,7 @@ describe("path ownership", () => {
 });
 
 describe("detectManifestDrift", () => {
-  it("reports an unowned path as blocking", () => {
+  it("treats an empty retained feature as blocking", () => {
     const manifest = manifestOf([feature("web", ["apps/web/src/components"])]);
     const drift = detectManifestDrift(
       manifest,
@@ -102,9 +102,20 @@ describe("detectManifestDrift", () => {
     assert.isFalse(drift.replayable);
     assert.deepEqual([...new Set(drift.entries.map((entry) => entry.type))].toSorted(), [
       "empty_feature",
-      "undeclared_commit",
-      "unowned_path",
     ]);
+  });
+
+  it("ignores unlisted fork-only paths", () => {
+    const manifest = manifestOf([feature("web", ["apps/web/src/components"])]);
+    const drift = detectManifestDrift(
+      manifest,
+      reading([
+        commit(10, "touch web", ["apps/web/src/components/App.tsx"]),
+        commit(11, "reboot leftover", ["apps/desktop/src/main.ts"]),
+      ]),
+    );
+    assert.isTrue(drift.replayable);
+    assert.deepEqual(drift.entries, []);
   });
 
   it("accepts a complete derived inventory", () => {

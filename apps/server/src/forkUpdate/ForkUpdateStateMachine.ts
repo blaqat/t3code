@@ -42,7 +42,10 @@ export type ForkUpdateEvent =
     }
   | { readonly type: "replay.step.updated"; readonly step: ForkUpdateReplayStep }
   | { readonly type: "replay.completed" }
-  | { readonly type: "validation.updated"; readonly checks: ReadonlyArray<ForkUpdateValidationCheck> }
+  | {
+      readonly type: "validation.updated";
+      readonly checks: ReadonlyArray<ForkUpdateValidationCheck>;
+    }
   | { readonly type: "validation.completed" }
   | { readonly type: "finalize.started" }
   | { readonly type: "finalize.completed" }
@@ -107,7 +110,7 @@ export function reduceForkUpdateSession(
                 code: "manifest_drift" as const,
                 message: `The fork feature manifest disagrees with git in ${event.inventory.drift.entries.length} place${event.inventory.drift.entries.length === 1 ? "" : "s"}.`,
                 remediation:
-                  "Update fork-features.json so every fork-owned path is claimed by exactly one feature, then start the update again.",
+                  "Update fork-features.json so every listed product feature is well-formed, then start the update again.",
                 stepOrdinals: [],
               },
             }),

@@ -16,12 +16,12 @@ the user explicitly finalizes.
 
 ## Manifest
 
-`fork-features.json` is the checked-in source of truth. Path ownership is
-longest-prefix-wins. `stable` entries are product features: they replay, and
-they are the only collisions the update thread asks about. `experimental` and
-`abandoned` are coverage buckets so whole-tree paths (`apps/server/src`,
-`docs`, …) stay claimed. Marking those trees `stable` is drift — every
-upstream edit under them would look like a feature collision.
+`fork-features.json` is the checked-in source of truth. It lists product
+features only. Path ownership is longest-prefix-wins. `stable` entries
+replay, and they are the only collisions the update thread asks about.
+Unlisted fork-only paths stay behind on purpose and are not drift. Marking
+a whole app or package tree `stable` is drift — every upstream edit under
+it would look like a feature collision.
 
 A drift check compares the manifest against `baseline..HEAD`. Replay
 refuses to start while any blocking entry remains. Finalize also refuses a

@@ -34,9 +34,9 @@ export type GitCommitSha = typeof GitCommitSha.Type;
 
 /**
  * Only `stable` features are inventoried for replay and asked about when
- * upstream overlaps them. `experimental` and `abandoned` exist so whole-tree
- * coverage claims still own paths — an unlisted path shows up as unowned —
- * without appearing as a product feature.
+ * upstream overlaps them. The manifest lists product features only.
+ * `experimental` and `abandoned` mark a listed feature that should not
+ * replay. Unlisted fork-only paths are left behind on purpose.
  */
 export const ForkFeatureStability = Schema.Literals(["stable", "experimental", "abandoned"]);
 export type ForkFeatureStability = typeof ForkFeatureStability.Type;
@@ -82,7 +82,7 @@ export const ForkFeature = Schema.Struct({
    * changed file as claimed when any prefix matches, and collision detection
    * compares these against upstream's own changes. Stable features must claim
    * a product surface (a file or a feature directory), not a whole app or
-   * package tree — those belong on abandoned coverage entries.
+   * package tree. Unlisted paths are not replayed and are not drift.
    */
   paths: Schema.Array(TrimmedNonEmptyString).check(Schema.isNonEmpty()),
   source: ForkFeatureSource,
