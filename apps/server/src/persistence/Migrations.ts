@@ -59,10 +59,10 @@ import Migration0044 from "./Migrations/044_ClearAutomaticProjectModelDefaults.t
 import Migration0045 from "./Migrations/045_ProjectionProjectsAutoPull.ts";
 import Migration0046 from "./Migrations/046_RepairAutomaticSettlementTimestamps.ts";
 import Migration0047 from "./Migrations/047_ProjectionProjectIcon.ts";
-import Migration0048 from "./Migrations/048_ProjectionThreadBranchPullRequest.ts";
-import Migration0049 from "./Migrations/049_ProjectionThreadsActiveOrderKey.ts";
 import Migration0050 from "./Migrations/050_OrchestrationV2.ts";
 import Migration0051 from "./Migrations/051_ForkUpdateSessions.ts";
+import Migration0061 from "./Migrations/061_ProjectionThreadBranchPullRequest.ts";
+import Migration0062 from "./Migrations/062_ProjectionThreadsActiveOrderKey.ts";
 
 /**
  * Migration loader with all migrations defined inline.
@@ -122,10 +122,15 @@ export const migrationEntries = [
   [45, "ProjectionProjectsAutoPull", Migration0045],
   [46, "RepairAutomaticSettlementTimestamps", Migration0046],
   [47, "ProjectionProjectIcon", Migration0047],
-  [48, "ProjectionThreadBranchPullRequest", Migration0048],
-  [49, "ProjectionThreadsActiveOrderKey", Migration0049],
+  // This fork's live databases already recorded 48-60 during the previous
+  // split v2 transplant (OrchestrationV2 through ForkUpdateSessions). The
+  // migrator only compares ids, never names: putting a new migration in one
+  // of those slots is silently skipped, and the desktop app then crash-loops
+  // on the first query that needs the missing column. Never reuse 48-60.
   [50, "OrchestrationV2", Migration0050],
   [51, "ForkUpdateSessions", Migration0051],
+  [61, "ProjectionThreadBranchPullRequest", Migration0061],
+  [62, "ProjectionThreadsActiveOrderKey", Migration0062],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

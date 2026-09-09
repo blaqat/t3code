@@ -9,23 +9,23 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 const layer = it.layer(Layer.mergeAll(NodeSqliteClient.layerMemory()));
 
 layer("050_OrchestrationV2", (it) => {
-  it.effect("keeps released migrations contiguous", () =>
+  it.effect("keeps migration ids contiguous around retired fork slots", () =>
     Effect.sync(() => {
       assert.deepStrictEqual(
         migrationEntries.map(([id]) => id),
-        Array.from({ length: 50 }, (_, index) => index + 1),
+        [...Array.from({ length: 47 }, (_, index) => index + 1), 50, 51, 61, 62],
       );
     }),
   );
 
-  it.effect("upgrades released schema 49 with one complete V2 migration", () =>
+  it.effect("upgrades released schema 47 with one complete V2 migration", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 49 });
+      yield* runMigrations({ toMigrationInclusive: 47 });
 
-      const executed = yield* runMigrations();
+      const executed = yield* runMigrations({ toMigrationInclusive: 50 });
       assert.deepStrictEqual(executed, [[50, "OrchestrationV2"]]);
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 50 }), []);
 
       const migrations = yield* sql<{
         readonly migration_id: number;
@@ -33,12 +33,11 @@ layer("050_OrchestrationV2", (it) => {
       }>`
         SELECT migration_id, name
         FROM effect_sql_migrations
-        WHERE migration_id >= 48
+        WHERE migration_id >= 47
         ORDER BY migration_id
       `;
       assert.deepStrictEqual(migrations, [
-        { migration_id: 48, name: "ProjectionThreadBranchPullRequest" },
-        { migration_id: 49, name: "ProjectionThreadsActiveOrderKey" },
+        { migration_id: 47, name: "ProjectionProjectIcon" },
         { migration_id: 50, name: "OrchestrationV2" },
       ]);
 

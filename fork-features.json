@@ -208,6 +208,24 @@
       "dependsOn": []
     },
     {
+      "id": "fork-projection-columns",
+      "title": "Fork projection columns",
+      "summary": "Branch-PR and active-order-key columns on projection_threads, numbered past slots this fork's live databases already recorded during the v2 transplant.",
+      "stability": "stable",
+      "paths": [
+        "apps/server/src/persistence/Migrations.ts",
+        "apps/server/src/persistence/Migrations/050_OrchestrationV2.test.ts",
+        "apps/server/src/persistence/Migrations/050_OrchestrationV2.application-event-source.test.ts",
+        "apps/server/src/persistence/Migrations/061_ProjectionThreadBranchPullRequest.ts",
+        "apps/server/src/persistence/Migrations/062_ProjectionThreadsActiveOrderKey.ts",
+        "apps/server/src/persistence/Migrations/062_ProjectionThreadsActiveOrderKey.test.ts"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": []
+    },
+    {
       "id": "ios-personal-team",
       "title": "iOS Personal Team local builds",
       "summary": "Local Personal Team iOS builds omit the T3 Tools team id, associated domains, and entitlements a personal team cannot sign, and strip those entitlements after other plugins add them.",
