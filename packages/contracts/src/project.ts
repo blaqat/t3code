@@ -508,7 +508,7 @@ type ProjectSetIconFailureContext = {
   readonly cause?: unknown;
 };
 
-export class ProjectSetIconError extends Schema.TaggedErrorClass<ProjectSetIconError>()(
+export class ProjectSetIconError extends Schema.TaggedError<ProjectSetIconError>()(
   "ProjectSetIconError",
   {
     cwd: Schema.optional(TrimmedNonEmptyString),

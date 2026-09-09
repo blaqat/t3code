@@ -114,7 +114,7 @@ describe("forkUpdate.logic", () => {
       phase: "awaiting_decisions",
       collisions: [],
       decisions: [],
-    } as ForkUpdateSession;
+    } as unknown as ForkUpdateSession;
     expect(isActiveForkUpdateSession(active)).toBe(true);
     expect(isActiveForkUpdateSession({ ...active, phase: "cancelled" })).toBe(false);
     expect(canStartNewForkUpdate(inventory({ incomingCommitCount: 2 }), active)).toBe(false);
@@ -132,7 +132,7 @@ describe("forkUpdate.logic", () => {
           },
         ],
         decisions: [{ featureId: "fork-app-updater", resolution: "replay" }],
-      } as ForkUpdateSession),
+      } as unknown as ForkUpdateSession),
     ).toEqual([]);
   });
 
@@ -141,7 +141,7 @@ describe("forkUpdate.logic", () => {
       phase: "replaying",
       failure: null,
       inventory: inventory({ incomingCommitCount: 3 }),
-    } as ForkUpdateSession;
+    } as unknown as ForkUpdateSession;
     expect(describeForkUpdateSession(session)).toBe("Replaying retained features");
     expect(describeForkUpdateCheck(inventory({ incomingCommitCount: 700 }), session)).toBe(
       "Replaying retained features",

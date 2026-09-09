@@ -152,7 +152,9 @@ export function canStartForkUpdateFromInventory(inventory: ForkUpdateInventory |
   return inventory !== null && inventory.drift.replayable && inventory.incomingCommitCount > 0;
 }
 
-export function isActiveForkUpdateSession(session: ForkUpdateSession | null): boolean {
+export function isActiveForkUpdateSession(
+  session: ForkUpdateSession | null,
+): session is ForkUpdateSession {
   return (
     session !== null &&
     !(FORK_UPDATE_TERMINAL_PHASES as ReadonlyArray<ForkUpdatePhase>).includes(session.phase)

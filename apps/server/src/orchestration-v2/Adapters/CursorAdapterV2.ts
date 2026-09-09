@@ -5,6 +5,7 @@ import type {
   McpServerConfig,
   RunResult,
   SDKCustomTool,
+  SDKCustomToolResult,
   SDKJsonValue,
   SDKUserMessage,
   SettingSource,
@@ -1147,8 +1148,12 @@ export function makeCursorAdapterV2(
         const cursorAskUserQuestionTool: SDKCustomTool = {
           description:
             "Ask the user one or more multiple-choice questions in the T3 Code composer. Use this instead of writing questions in assistant text. Prefer reasonable assumptions over asking; when you must ask, call this tool so the app can collect answers in the composer.",
-          inputSchema: CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA,
-          execute: (args, toolContext) => runPromise(requestCursorUserInput(args, toolContext)),
+          inputSchema: CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA as unknown as Record<
+            string,
+            SDKJsonValue
+          >,
+          execute: (args, toolContext) =>
+            runPromise(requestCursorUserInput(args, toolContext)) as Promise<SDKCustomToolResult>,
         };
 
         const resolvePlanId = Effect.fnUntraced(function* (

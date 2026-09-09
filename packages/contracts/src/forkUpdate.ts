@@ -448,7 +448,7 @@ export const ForkUpdateCheckManifestResult = Schema.Struct({
 });
 export type ForkUpdateCheckManifestResult = typeof ForkUpdateCheckManifestResult.Type;
 
-export class ForkUpdateError extends Schema.TaggedErrorClass<ForkUpdateError>()("ForkUpdateError", {
+export class ForkUpdateError extends Schema.TaggedError<ForkUpdateError>()("ForkUpdateError", {
   failure: ForkUpdateFailure,
 }) {
   override get message(): string {

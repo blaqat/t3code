@@ -289,6 +289,31 @@ export const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "fork-update-upstream",
+    title: "Upstream branch",
+    to: "/settings/general",
+    searchTerms: ["fork update replay upstream remote branch main"],
+  },
+  {
+    id: "fork-update-model",
+    title: "Update model",
+    to: "/settings/general",
+    searchTerms: ["fork update replay model effort inherit"],
+  },
+  {
+    id: "fork-update-check",
+    title: "Check for updates",
+    to: "/settings/general",
+    searchTerms: ["fork update replay start apply incoming commits"],
+  },
+  {
+    id: "rebuild-app",
+    title: "Rebuild app",
+    to: "/settings/general",
+    searchTerms: ["desktop artifact build install relaunch packaged app"],
+    desktopOnly: true,
+  },
+  {
     id: "new-threads",
     title: "New threads",
     to: "/settings/projects",

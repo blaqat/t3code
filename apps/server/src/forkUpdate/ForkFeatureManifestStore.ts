@@ -75,6 +75,8 @@ export const layer: Layer.Layer<
           yield* fileSystem
             .writeFileString(
               path.join(repoRoot, FORK_FEATURE_MANIFEST_PATH),
+              // Pretty-print so the committed manifest stays reviewable.
+              // @effect-diagnostics-next-line preferSchemaOverJson:off
               `${JSON.stringify(encoded, null, 2)}\n`,
             )
             .pipe(

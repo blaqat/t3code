@@ -442,7 +442,7 @@ export const layer: Layer.Layer<
     const isUpdateThreadOpen = (session: ForkUpdateSession, threadId: ThreadId) =>
       threads.getProjectThread({ projectId: session.projectId, threadId }).pipe(
         Effect.map(() => true),
-        Effect.catchAll(() => Effect.succeed(false)),
+        Effect.catch(() => Effect.succeed(false)),
       );
 
     const modelSelectionFor = (session: ForkUpdateSession) =>
@@ -464,7 +464,7 @@ export const layer: Layer.Layer<
      * message is the collision list (or "replay is starting"); without it the
      * launcher still runs setup scripts and the user sees a blank Codex turn.
      */
-    const openUpdateThread = (session: ForkUpdateSession): Effect.Effect<ThreadId | null> =>
+    const openUpdateThread = (session: ForkUpdateSession) =>
       Effect.gen(function* () {
         if (
           session.updateThreadId !== null &&

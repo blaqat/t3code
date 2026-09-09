@@ -17,6 +17,7 @@ import { isAppRebuildBusy, resolveAppRebuildCardAction } from "../chat/AppRebuil
 import {
   canStartNewForkUpdate,
   describeForkUpdateCheck,
+  describeForkUpdateSession,
   getSettingsRebuildButtonLabel,
   isActiveForkUpdateSession,
   resolveForkUpdateProject,

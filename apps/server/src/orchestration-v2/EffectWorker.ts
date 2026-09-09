@@ -269,7 +269,8 @@ export const executorLayer: Layer.Layer<
                     }),
                 ),
               );
-          case "runtime-request.respond":
+          case "runtime-request.respond": {
+            const answers = effect.request.answers;
             return runtimeRequests
               .respond({
                 threadId: effect.threadId,
@@ -278,16 +279,13 @@ export const executorLayer: Layer.Layer<
                 ...(effect.request.decision === undefined
                   ? {}
                   : { decision: effect.request.decision }),
-                ...(effect.request.answers === undefined
-                  ? {}
-                  : { answers: effect.request.answers }),
+                ...(answers === undefined ? {} : { answers }),
               })
               .pipe(
                 Effect.tap(() =>
                   Effect.serviceOption(ForkUpdateService).pipe(
                     Effect.flatMap((forkUpdate) => {
                       if (Option.isNone(forkUpdate)) return Effect.void;
-                      const answers = effect.request.answers;
                       if (answers === undefined) return Effect.void;
                       const decisions = decisionsFromUserInputAnswers(answers);
                       if (decisions.length === 0) return Effect.void;
@@ -318,6 +316,7 @@ export const executorLayer: Layer.Layer<
                     }),
                 ),
               );
+          }
           case "provider-thread.rollback":
             return checkpointRollback
               .execute({

@@ -26,9 +26,9 @@ import { Route as SettingsIntegrationsRouteImport } from './routes/settings.inte
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsDiagnosticsRouteImport } from './routes/settings.diagnostics'
 import { Route as SettingsConnectionsRouteImport } from './routes/settings.connections'
+import { Route as SettingsAudioRouteImport } from './routes/settings.audio'
 import { Route as SettingsArchivedRouteImport } from './routes/settings.archived'
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
-import { Route as SettingsAudioRouteImport } from './routes/settings.audio'
 import { Route as ProjectsProjectKeyRouteImport } from './routes/projects.$projectKey'
 import { Route as ConnectCallbackRouteImport } from './routes/connect_.callback'
 import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-requests'
@@ -119,6 +119,11 @@ const SettingsConnectionsRoute = SettingsConnectionsRouteImport.update({
   path: '/connections',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsAudioRoute = SettingsAudioRouteImport.update({
+  id: '/audio',
+  path: '/audio',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsArchivedRoute = SettingsArchivedRouteImport.update({
   id: '/archived',
   path: '/archived',
@@ -127,11 +132,6 @@ const SettingsArchivedRoute = SettingsArchivedRouteImport.update({
 const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
   id: '/appearance',
   path: '/appearance',
-  getParentRoute: () => SettingsRoute,
-} as any)
-const SettingsAudioRoute = SettingsAudioRouteImport.update({
-  id: '/audio',
-  path: '/audio',
   getParentRoute: () => SettingsRoute,
 } as any)
 const ProjectsProjectKeyRoute = ProjectsProjectKeyRouteImport.update({
@@ -172,8 +172,8 @@ export interface FileRoutesByFullPath {
   '/connect/callback': typeof ConnectCallbackRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
-  '/settings/audio': typeof SettingsAudioRoute
   '/settings/archived': typeof SettingsArchivedRoute
+  '/settings/audio': typeof SettingsAudioRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -197,8 +197,8 @@ export interface FileRoutesByTo {
   '/connect/callback': typeof ConnectCallbackRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
-  '/settings/audio': typeof SettingsAudioRoute
   '/settings/archived': typeof SettingsArchivedRoute
+  '/settings/audio': typeof SettingsAudioRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -225,8 +225,8 @@ export interface FileRoutesById {
   '/connect_/callback': typeof ConnectCallbackRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
-  '/settings/audio': typeof SettingsAudioRoute
   '/settings/archived': typeof SettingsArchivedRoute
+  '/settings/audio': typeof SettingsAudioRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/diagnostics': typeof SettingsDiagnosticsRoute
   '/settings/general': typeof SettingsGeneralRoute
@@ -254,8 +254,8 @@ export interface FileRouteTypes {
     | '/connect/callback'
     | '/projects/$projectKey'
     | '/settings/appearance'
-    | '/settings/audio'
     | '/settings/archived'
+    | '/settings/audio'
     | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
@@ -279,8 +279,8 @@ export interface FileRouteTypes {
     | '/connect/callback'
     | '/projects/$projectKey'
     | '/settings/appearance'
-    | '/settings/audio'
     | '/settings/archived'
+    | '/settings/audio'
     | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
@@ -306,8 +306,8 @@ export interface FileRouteTypes {
     | '/connect_/callback'
     | '/projects/$projectKey'
     | '/settings/appearance'
-    | '/settings/audio'
     | '/settings/archived'
+    | '/settings/audio'
     | '/settings/connections'
     | '/settings/diagnostics'
     | '/settings/general'
@@ -455,6 +455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsConnectionsRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/audio': {
+      id: '/settings/audio'
+      path: '/audio'
+      fullPath: '/settings/audio'
+      preLoaderRoute: typeof SettingsAudioRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/archived': {
       id: '/settings/archived'
       path: '/archived'
@@ -467,13 +474,6 @@ declare module '@tanstack/react-router' {
       path: '/appearance'
       fullPath: '/settings/appearance'
       preLoaderRoute: typeof SettingsAppearanceRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/audio': {
-      id: '/settings/audio'
-      path: '/audio'
-      fullPath: '/settings/audio'
-      preLoaderRoute: typeof SettingsAudioRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/projects/$projectKey': {
@@ -532,8 +532,8 @@ const ChatRouteWithChildren = ChatRoute._addFileChildren(ChatRouteChildren)
 
 interface SettingsRouteChildren {
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
-  SettingsAudioRoute: typeof SettingsAudioRoute
   SettingsArchivedRoute: typeof SettingsArchivedRoute
+  SettingsAudioRoute: typeof SettingsAudioRoute
   SettingsConnectionsRoute: typeof SettingsConnectionsRoute
   SettingsDiagnosticsRoute: typeof SettingsDiagnosticsRoute
   SettingsGeneralRoute: typeof SettingsGeneralRoute
@@ -548,8 +548,8 @@ interface SettingsRouteChildren {
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAppearanceRoute: SettingsAppearanceRoute,
-  SettingsAudioRoute: SettingsAudioRoute,
   SettingsArchivedRoute: SettingsArchivedRoute,
+  SettingsAudioRoute: SettingsAudioRoute,
   SettingsConnectionsRoute: SettingsConnectionsRoute,
   SettingsDiagnosticsRoute: SettingsDiagnosticsRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,

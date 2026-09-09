@@ -221,6 +221,9 @@ export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-c
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
 const DEFAULT_QUIT_CONFIRMATION_MODE: QuitConfirmationMode = "hold";
 
+/** Branch on the `upstream` remote that fork updates merge from. */
+export const DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH = "main";
+
 const LegacyConfirmQuit = Schema.Boolean.pipe(
   Schema.decodeTo(
     QuitConfirmationMode,
@@ -471,6 +474,15 @@ export const ClientSettingsSchema = Schema.Struct({
   // Desktop-only: prevent idle system sleep while the app is running
   // (Electron powerSaveBlocker). Web and mobile ignore.
   keepAwake: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // Branch on the `upstream` remote that fork updates merge from. Defaults to
+  // main; set a feature branch to try upstream work before it lands on main.
+  forkUpdateUpstreamBranch: TrimmedString.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_FORK_UPDATE_UPSTREAM_BRANCH)),
+  ),
+  // Model and effort for the fork-update thread. Null inherits the project default.
+  forkUpdateModelSelection: Schema.NullOr(ModelSelection).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
@@ -1432,5 +1444,7 @@ export const ClientSettingsPatch = Schema.Struct({
   uiSoundPack: Schema.optionalKey(UiSoundPack),
   uiSoundEvents: Schema.optionalKey(UiSoundEventsSettings),
   keepAwake: Schema.optionalKey(Schema.Boolean),
+  forkUpdateUpstreamBranch: Schema.optionalKey(TrimmedString),
+  forkUpdateModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
 });
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

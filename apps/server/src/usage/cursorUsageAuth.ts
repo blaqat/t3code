@@ -74,6 +74,7 @@ export function isCursorDashboardSessionAuth(auth: CursorSessionAuth): boolean {
   if (payload === null) return false;
   if (payload["type"] === "api_key_token") return false;
   const exp = payload["exp"];
+  // @effect-diagnostics-next-line globalDate:off
   if (typeof exp === "number" && Number.isFinite(exp) && exp * 1000 <= Date.now()) {
     return false;
   }

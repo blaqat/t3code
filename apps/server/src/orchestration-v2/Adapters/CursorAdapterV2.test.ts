@@ -1,4 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { LocalAgentOptions, SDKJsonValue } from "@cursor/sdk";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CursorSettings,
@@ -452,7 +453,10 @@ describe("CursorAdapterV2", () => {
         customTools: {
           [CURSOR_ASK_USER_QUESTION_TOOL_NAME]: {
             description: "Ask the user a question.",
-            inputSchema: CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA,
+            inputSchema: CURSOR_ASK_USER_QUESTION_INPUT_SCHEMA as unknown as Record<
+              string,
+              SDKJsonValue
+            >,
             execute: () => "",
           },
         },
@@ -540,17 +544,7 @@ describe("CursorAdapterV2", () => {
       const workspace = yield* fileSystem.makeTempDirectoryScoped({
         prefix: "cursor-v2-ask-user-",
       });
-      const capturedOptions: Array<{
-        readonly customTools?: Record<
-          string,
-          {
-            readonly execute: (
-              args: Record<string, unknown>,
-              context: { readonly toolCallId?: string },
-            ) => unknown;
-          }
-        >;
-      }> = [];
+      const capturedOptions: LocalAgentOptions[] = [];
       const turnCompleted = yield* Deferred.make<void>();
       const instanceId = ProviderInstanceId.make("cursor");
       const threadId = ThreadId.make("cursor-ask-user-thread");
@@ -576,7 +570,9 @@ describe("CursorAdapterV2", () => {
           assertComplete: Effect.void,
           open: (input) =>
             Effect.sync(() => {
-              capturedOptions.push(input.options.local ?? {});
+              if (input.options.local !== undefined) {
+                capturedOptions.push(input.options.local);
+              }
               return {
                 agentId: "native-cursor-ask-user",
                 listMessages: Effect.succeed([]),
@@ -682,7 +678,7 @@ describe("CursorAdapterV2", () => {
         Stream.runHead,
       );
       assert.isTrue(Option.isSome(requestEvent));
-      if (Option.isNone(requestEvent)) {
+      if (Option.isNone(requestEvent) || requestEvent.value.type !== "runtime_request.updated") {
         return;
       }
       const request = requestEvent.value.runtimeRequest;

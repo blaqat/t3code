@@ -1,3 +1,4 @@
+import { type ClientSettings } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -62,7 +63,9 @@ const make = Effect.gen(function* () {
   return DesktopKeepAwake.of({
     setEnabled,
     configure: Effect.gen(function* () {
-      const settings = yield* clientSettings.get;
+      const settings = yield* clientSettings.get.pipe(
+        Effect.catch(() => Effect.succeed(Option.none<ClientSettings>())),
+      );
       const enabled = Option.match(settings, {
         onNone: () => false,
         onSome: (value) => value.keepAwake,

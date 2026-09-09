@@ -47,8 +47,12 @@
         "apps/web/src/hooks/useAppRebuildThread.ts",
         "apps/web/src/hooks/useDesktopAppRebuild.ts",
         "apps/web/src/state/forkUpdate.ts",
+        "apps/web/src/components/settings/settingsSearch.ts",
+        "apps/web/src/components/settings/settingsSearch.test.ts",
         "packages/contracts/src/forkUpdate.ts",
         "packages/contracts/src/appRebuild.ts",
+        "packages/contracts/src/settings.ts",
+        "packages/contracts/src/settings.test.ts",
         "fork-features.json",
         "docs/internals/fork-update.md"
       ],
@@ -67,7 +71,9 @@
         "apps/web/src/components/settings/projectIconUpload.ts",
         "apps/web/src/lib/gifCompression.ts",
         "apps/web/src/lib/gifCompression.worker.ts",
-        "apps/web/src/lib/gifCompressionCore.ts"
+        "apps/web/src/lib/gifCompressionCore.ts",
+        "apps/web/src/components/settings/ProjectSettingsPanel.tsx",
+        "packages/contracts/src/project.ts"
       ],
       "source": {
         "type": "derived"
@@ -115,9 +121,7 @@
       "title": "Terminal identity",
       "summary": "Spawned terminals identify as TERM_PROGRAM=t3code after the merged environment is applied.",
       "stability": "stable",
-      "paths": [
-        "apps/server/src/terminal/Manager.ts"
-      ],
+      "paths": ["apps/server/src/terminal/Manager.ts"],
       "source": {
         "type": "derived"
       },

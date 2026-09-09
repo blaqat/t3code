@@ -16,13 +16,21 @@ function entry(input: {
     readonly slug: string;
     readonly name: string;
     readonly shortName?: string;
-    readonly optionDescriptors?: ReadonlyArray<{
-      readonly id: string;
-      readonly label: string;
-      readonly type: "select" | "boolean";
-      readonly options?: ReadonlyArray<{ readonly id: string; readonly label: string }>;
-      readonly currentValue?: string | boolean;
-    }>;
+    readonly optionDescriptors?: ReadonlyArray<
+      | {
+          readonly id: string;
+          readonly label: string;
+          readonly type: "select";
+          readonly options?: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+          readonly currentValue?: string;
+        }
+      | {
+          readonly id: string;
+          readonly label: string;
+          readonly type: "boolean";
+          readonly currentValue?: boolean;
+        }
+    >;
   }>;
 }) {
   return deriveProviderInstanceEntries([
