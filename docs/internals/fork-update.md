@@ -17,8 +17,11 @@ the user explicitly finalizes.
 ## Manifest
 
 `fork-features.json` is the checked-in source of truth. Path ownership is
-longest-prefix-wins. `stable` features are replayed; `experimental` and
-`abandoned` exist so unowned paths still show up as drift.
+longest-prefix-wins. `stable` entries are product features: they replay, and
+they are the only collisions the update thread asks about. `experimental` and
+`abandoned` are coverage buckets so whole-tree paths (`apps/server/src`,
+`docs`, …) stay claimed. Marking those trees `stable` is drift — every
+upstream edit under them would look like a feature collision.
 
 A drift check compares the manifest against `baseline..HEAD`. Replay
 refuses to start while any blocking entry remains. Finalize also refuses a

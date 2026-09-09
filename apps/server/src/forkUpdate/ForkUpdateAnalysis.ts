@@ -51,6 +51,30 @@ export function pathMatchesClaim(path: string, claim: string): boolean {
   return path === normalizedClaim || path.startsWith(`${normalizedClaim}/`);
 }
 
+/**
+ * Whole-tree claims (`apps/web/src`, `packages/contracts/src`, `docs`) are
+ * coverage buckets, not product features. A file claim or a feature directory
+ * (`apps/server/src/forkUpdate`) is specific enough to replay and ask about.
+ */
+export function isBroadOwnershipClaim(claim: string): boolean {
+  const normalized = claim.endsWith("/") ? claim.slice(0, -1) : claim;
+  const parts = normalized.split("/").filter((part) => part.length > 0);
+  const last = parts.at(-1);
+  if (last === undefined || last.includes(".")) return false;
+  const root = parts[0];
+  if (
+    parts.length === 1 &&
+    (root === "docs" ||
+      root === "patches" ||
+      root === "audits" ||
+      root === ".github" ||
+      root === "scripts")
+  ) {
+    return true;
+  }
+  return (root === "apps" || root === "packages" || root === "infra") && parts.length <= 3;
+}
+
 function longestClaimLength(feature: ForkFeature, path: string): number {
   let longest = -1;
   for (const claim of feature.paths) {
@@ -212,6 +236,12 @@ export function detectManifestDrift(
         entries.push({ type: "empty_feature", featureId: feature.id });
       }
     }
+    if (isRetained(feature)) {
+      const broadClaim = feature.paths.find((claim) => isBroadOwnershipClaim(claim));
+      if (broadClaim !== undefined) {
+        entries.push({ type: "broad_stable_claim", featureId: feature.id, path: broadClaim });
+      }
+    }
   }
 
   if (topologicallyOrderFeatures(manifest.features) === undefined) {
@@ -280,10 +310,11 @@ export function buildFeatureInventory(
 }
 
 /**
- * Finds the retained features upstream has moved under. `analogous` fires when
- * upstream's own commit subjects name the feature — a sign the fork copy may be
- * redundant. `overlapping` fires on shared paths alone, which is the ordinary
- * "this will probably conflict" case.
+ * Finds the retained product features upstream has moved under. Coverage
+ * buckets are skipped. `analogous` fires when upstream's own commit subjects
+ * name the feature — a sign the fork copy may be redundant. `overlapping`
+ * fires on shared paths alone, which is the ordinary "this will probably
+ * conflict" case.
  */
 export function detectUpstreamCollisions(
   manifest: ForkFeatureManifest,
@@ -311,6 +342,9 @@ export function detectUpstreamCollisions(
       ),
     ].sort();
     const analogous = touching.some((commit) => commitMentionsFeature(commit.subject, feature));
+    const overlap = analogous
+      ? `Upstream shipped its own take on "${feature.title}". Replaying the fork version may duplicate it.`
+      : `Upstream changed ${sharedPaths.length} file${sharedPaths.length === 1 ? "" : "s"} that "${feature.title}" also changes.`;
 
     collisions.push({
       featureId: feature.id,
@@ -320,30 +354,50 @@ export function detectUpstreamCollisions(
         sha: commit.sha,
         subject: commit.subject.length === 0 ? commit.sha : commit.subject,
       })),
-      detail: analogous
-        ? `Upstream shipped its own take on "${feature.title}". Replaying the fork version may duplicate it.`
-        : `Upstream changed ${sharedPaths.length} file${sharedPaths.length === 1 ? "" : "s"} that "${feature.title}" also changes.`,
+      detail: `${feature.summary}\n${overlap}`,
     });
   }
 
   return collisions;
 }
 
+const FEATURE_ID_STOP_WORDS = new Set([
+  "all",
+  "and",
+  "for",
+  "from",
+  "into",
+  "onto",
+  "own",
+  "per",
+  "the",
+  "this",
+  "that",
+  "v2",
+  "with",
+]);
+
 /**
- * Matches an upstream subject against the feature's own vocabulary. Deliberately
- * conservative: a false `analogous` only changes the wording of a question the
- * user is asked anyway, but a false negative is silent.
+ * Matches an upstream subject against the feature as a whole. A single generic
+ * title word ("provider", "contracts", "orchestration") is not enough — that
+ * is how every incoming commit used to look like "upstream shipped its own
+ * take". The feature id, the full title, or two id tokens must appear.
  */
-function commitMentionsFeature(subject: string, feature: ForkFeature): boolean {
+export function commitMentionsFeature(subject: string, feature: ForkFeature): boolean {
   const haystack = subject.toLowerCase();
-  const terms = [
-    feature.id.replaceAll("-", " "),
-    ...feature.title
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((word) => word.length >= 5),
-  ];
-  return terms.some((term) => term.length >= 5 && haystack.includes(term));
+  const title = feature.title.toLowerCase();
+  const spacedId = feature.id.replaceAll("-", " ").toLowerCase();
+  const hyphenId = feature.id.toLowerCase();
+  if (haystack.includes(title) || haystack.includes(spacedId) || haystack.includes(hyphenId)) {
+    return true;
+  }
+  const tokens = feature.id
+    .toLowerCase()
+    .split("-")
+    .filter((token) => token.length >= 4 && !FEATURE_ID_STOP_WORDS.has(token));
+  if (tokens.length === 0) return false;
+  if (tokens.length === 1) return tokens[0] !== undefined && haystack.includes(tokens[0]);
+  return tokens.filter((token) => haystack.includes(token)).length >= 2;
 }
 
 /**
@@ -536,7 +590,7 @@ export function buildForkUpdateThreadPrompt(input: {
     return [
       `This thread is the T3 Code fork update for \`${input.repoRoot}\`.`,
       incoming,
-      "No retained features overlap those commits. The server is replaying this fork in a scratch worktree. Do not change the live checkout.",
+      "No retained product features overlap those commits. The server is replaying this fork in a scratch worktree. Do not change the live checkout.",
       "Wait here. When the user is ready to install the replayed result, finish and offer a rebuild.",
     ].join("\n\n");
   }
@@ -557,8 +611,8 @@ export function buildForkUpdateThreadPrompt(input: {
   return [
     `This thread is the T3 Code fork update for \`${input.repoRoot}\`.`,
     incoming,
-    `${pending.length} retained feature${pending.length === 1 ? "" : "s"} overlap incoming upstream changes.`,
-    "Your first action must be a structured question request using your native question tool (AskUserQuestion, requestUserInput, or equivalent). Put every collision below in that one request so the app shows them as individual questions. Do not write a recommendation list instead of asking.",
+    `${pending.length} retained product feature${pending.length === 1 ? "" : "s"} overlap incoming upstream changes.`,
+    "Your first action must be a structured question request using your native question tool (AskUserQuestion, requestUserInput, or equivalent). Put every collision below in that one request so the app shows them as individual questions. Ask only about these product features — not whole-tree coverage buckets. Do not write a recommendation list instead of asking.",
     "Use these exact question ids and option values:",
     listed.join("\n\n"),
     "Answering here records the decision and unblocks replay. Do not send the user to Settings. Do not edit the live checkout.",

@@ -1,5 +1,6 @@
 import {
   EnvironmentId,
+  ForkFeatureId,
   type ForkUpdateInventory,
   type ForkUpdateSession,
 } from "@t3tools/contracts";
@@ -89,6 +90,23 @@ describe("forkUpdate.logic", () => {
         }),
       ),
     ).toContain("unowned path apps/web/package.json");
+    expect(
+      describeForkUpdateInventory(
+        inventory({
+          incomingCommitCount: 4,
+          drift: {
+            replayable: false,
+            entries: [
+              {
+                type: "broad_stable_claim",
+                featureId: ForkFeatureId.make("orchestration-v2-engine"),
+                path: "apps/server/src",
+              },
+            ],
+          },
+        }),
+      ),
+    ).toContain("whole-tree path apps/server/src");
     expect(canStartForkUpdateFromInventory(inventory({ incomingCommitCount: 2 }))).toBe(true);
     expect(canStartForkUpdateFromInventory(inventory())).toBe(false);
     const active = {

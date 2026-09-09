@@ -33,9 +33,10 @@ export const GitCommitSha = Schema.String.check(
 export type GitCommitSha = typeof GitCommitSha.Type;
 
 /**
- * Only `stable` features are inventoried for replay. Everything else is
- * carried in the manifest for documentation and drift accounting so an
- * unlisted path still shows up as unowned.
+ * Only `stable` features are inventoried for replay and asked about when
+ * upstream overlaps them. `experimental` and `abandoned` exist so whole-tree
+ * coverage claims still own paths — an unlisted path shows up as unowned —
+ * without appearing as a product feature.
  */
 export const ForkFeatureStability = Schema.Literals(["stable", "experimental", "abandoned"]);
 export type ForkFeatureStability = typeof ForkFeatureStability.Type;
@@ -79,7 +80,9 @@ export const ForkFeature = Schema.Struct({
   /**
    * Repo-relative path prefixes the feature owns. Drift detection treats a
    * changed file as claimed when any prefix matches, and collision detection
-   * compares these against upstream's own changes.
+   * compares these against upstream's own changes. Stable features must claim
+   * a product surface (a file or a feature directory), not a whole app or
+   * package tree — those belong on abandoned coverage entries.
    */
   paths: Schema.Array(TrimmedNonEmptyString).check(Schema.isNonEmpty()),
   source: ForkFeatureSource,
@@ -156,6 +159,16 @@ export const ForkManifestDriftEntry = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("empty_feature"),
     featureId: ForkFeatureId,
+  }),
+  /**
+   * A retained feature claims a whole app/package/docs tree. Those buckets
+   * exist for path accounting; marking them stable makes every upstream edit
+   * under that tree look like a product-feature collision.
+   */
+  Schema.Struct({
+    type: Schema.Literal("broad_stable_claim"),
+    featureId: ForkFeatureId,
+    path: TrimmedNonEmptyString,
   }),
 ]);
 export type ForkManifestDriftEntry = typeof ForkManifestDriftEntry.Type;

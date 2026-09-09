@@ -82,6 +82,8 @@ function describeDriftEntry(entry: ForkManifestDriftEntry): string {
       return "dependency cycle";
     case "missing_patch":
       return `missing patch ${entry.path}`;
+    case "broad_stable_claim":
+      return `${entry.featureId} claims whole-tree path ${entry.path}`;
   }
 }
 

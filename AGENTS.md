@@ -118,7 +118,7 @@ When you add, move, or newly own a path this fork should keep, update the manife
 
 - Put the path on the feature that should replay it. Ownership is longest-prefix-wins, so a file claim beats a directory claim.
 - New work that is not part of an existing feature gets its own feature entry.
-- Only `stable` features replay, and each one must have at least one commit in `baseline..HEAD` that touches its paths. Use `experimental` or `abandoned` when there is nothing to cherry-pick.
+- Only `stable` features replay, and each one must have at least one commit in `baseline..HEAD` that touches its paths. Use `experimental` or `abandoned` when there is nothing to cherry-pick, including whole-tree coverage claims (`apps/web/src`, `packages/contracts/src`, `docs`). Those are not product features and must not be `stable`.
 - Never bump `baseline.upstreamCommit` unless the live checkout was actually rebuilt onto that upstream tip.
 
 Finish every feature change with a commit. The updater only sees `baseline..HEAD`, and finalize refuses a dirty checkout, so unstaged or uncommitted work is invisible to replay and blocks Start update. Do not leave feature edits in the working tree.

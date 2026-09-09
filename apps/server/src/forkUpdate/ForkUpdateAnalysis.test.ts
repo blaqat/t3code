@@ -5,9 +5,11 @@ import {
   buildFeatureInventory,
   buildForkUpdateCollisionQuestions,
   buildForkUpdateThreadPrompt,
+  commitMentionsFeature,
   decisionsFromUserInputAnswers,
   detectManifestDrift,
   detectUpstreamCollisions,
+  isBroadOwnershipClaim,
   parseCommitRecords,
   pathMatchesClaim,
   planReplaySteps,
@@ -79,11 +81,20 @@ describe("path ownership", () => {
       [updater.id],
     );
   });
+
+  it("treats app and package trees as coverage buckets", () => {
+    assert.isTrue(isBroadOwnershipClaim("apps/server/src"));
+    assert.isTrue(isBroadOwnershipClaim("packages/contracts/src"));
+    assert.isTrue(isBroadOwnershipClaim("docs"));
+    assert.isFalse(isBroadOwnershipClaim("apps/server/src/forkUpdate"));
+    assert.isFalse(isBroadOwnershipClaim("apps/web/src/audio"));
+    assert.isFalse(isBroadOwnershipClaim("apps/desktop/src/app/DesktopEnvironment.ts"));
+  });
 });
 
 describe("detectManifestDrift", () => {
   it("reports an unowned path as blocking", () => {
-    const manifest = manifestOf([feature("web", ["apps/web"])]);
+    const manifest = manifestOf([feature("web", ["apps/web/src/components"])]);
     const drift = detectManifestDrift(
       manifest,
       reading([commit(10, "touch desktop", ["apps/desktop/src/main.ts"])]),
@@ -97,17 +108,17 @@ describe("detectManifestDrift", () => {
   });
 
   it("accepts a complete derived inventory", () => {
-    const manifest = manifestOf([feature("web", ["apps/web"])]);
+    const manifest = manifestOf([feature("web", ["apps/web/src/components"])]);
     const drift = detectManifestDrift(
       manifest,
-      reading([commit(10, "touch web", ["apps/web/src/App.tsx"])]),
+      reading([commit(10, "touch web", ["apps/web/src/components/App.tsx"])]),
     );
     assert.isTrue(drift.replayable);
     assert.deepEqual(drift.entries, []);
   });
 
   it("treats a stale baseline as blocking", () => {
-    const manifest = manifestOf([feature("web", ["apps/web"])]);
+    const manifest = manifestOf([feature("web", ["apps/web/src/components"])]);
     const drift = detectManifestDrift(
       manifest,
       reading([commit(10, "touch web", ["apps/web/src/App.tsx"])], {
@@ -116,6 +127,22 @@ describe("detectManifestDrift", () => {
     );
     assert.isFalse(drift.replayable);
     assert.strictEqual(drift.entries[0]?.type, "stale_baseline");
+  });
+
+  it("blocks a retained whole-tree claim and allows the abandoned copy", () => {
+    const retained = feature("orchestration-v2-engine", ["apps/server/src"]);
+    const coverage = feature("orchestration-v2-engine", ["apps/server/src"], {
+      stability: "abandoned",
+    });
+    const git = reading([commit(10, "touch server", ["apps/server/src/terminal/Manager.ts"])]);
+    const blocked = detectManifestDrift(manifestOf([retained]), git);
+    assert.isFalse(blocked.replayable);
+    assert.strictEqual(
+      blocked.entries.some((entry) => entry.type === "broad_stable_claim"),
+      true,
+    );
+    const allowed = detectManifestDrift(manifestOf([coverage]), git);
+    assert.isFalse(allowed.entries.some((entry) => entry.type === "broad_stable_claim"));
   });
 });
 
@@ -133,6 +160,53 @@ describe("detectUpstreamCollisions", () => {
     );
     assert.strictEqual(collisions.length, 1);
     assert.strictEqual(collisions[0]?.kind, "analogous");
+    assert.include(collisions[0]?.detail ?? "", "fork-updater feature");
+  });
+
+  it("does not treat a generic title word as analogous", () => {
+    const contracts = feature("orchestration-v2-contracts", [
+      "packages/contracts/src/orchestrationV2.ts",
+    ]);
+    const collisions = detectUpstreamCollisions(
+      manifestOf([contracts]),
+      reading([commit(10, "add contracts", ["packages/contracts/src/orchestrationV2.ts"])], {
+        upstreamCommits: [
+          commit(20, "refactor(contracts): keep unused settings private", [
+            "packages/contracts/src/orchestrationV2.ts",
+          ]),
+        ],
+      }),
+    );
+    assert.strictEqual(collisions.length, 1);
+    assert.strictEqual(collisions[0]?.kind, "overlapping");
+  });
+
+  it("skips abandoned coverage buckets even when paths overlap", () => {
+    const engine = feature("orchestration-v2-engine", ["apps/server/src"], {
+      stability: "abandoned",
+    });
+    const collisions = detectUpstreamCollisions(
+      manifestOf([engine]),
+      reading([commit(10, "touch server", ["apps/server/src/terminal/Manager.ts"])], {
+        upstreamCommits: [
+          commit(20, "Implement orchestration v2 runtime", ["apps/server/src/terminal/Manager.ts"]),
+        ],
+      }),
+    );
+    assert.deepEqual(collisions, []);
+  });
+});
+
+describe("commitMentionsFeature", () => {
+  it("requires the feature id or two of its tokens", () => {
+    const lineage = feature("thread-lineage-model", [
+      "apps/web/src/components/chat/threadLineageModel.ts",
+    ]);
+    assert.isTrue(commitMentionsFeature("show related-thread lineage model", lineage));
+    assert.isFalse(commitMentionsFeature("Map thread panel into the title bar", lineage));
+    assert.isTrue(
+      commitMentionsFeature("Rewrite the fork updater", feature("fork-updater", ["x"])),
+    );
   });
 });
 
@@ -167,13 +241,15 @@ describe("planReplaySteps", () => {
 
 describe("inventory and parsers", () => {
   it("marks only stable features as retained", () => {
-    const stable = feature("stable", ["apps/web"]);
-    const experimental = feature("experimental", ["apps/desktop"], { stability: "experimental" });
+    const stable = feature("stable", ["apps/web/src/components"]);
+    const experimental = feature("experimental", ["apps/desktop/src/app"], {
+      stability: "experimental",
+    });
     const inventory = buildFeatureInventory(
       manifestOf([stable, experimental]),
       reading([
-        commit(10, "web", ["apps/web/src/App.tsx"]),
-        commit(11, "desktop", ["apps/desktop/src/main.ts"]),
+        commit(10, "web", ["apps/web/src/components/App.tsx"]),
+        commit(11, "desktop", ["apps/desktop/src/app/main.ts"]),
       ]),
     );
     assert.deepEqual(
