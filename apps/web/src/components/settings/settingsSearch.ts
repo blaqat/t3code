@@ -196,6 +196,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/audio",
   },
   {
+    id: "ui-sound-event-snapShotCapture",
+    title: "SnapShot capture",
+    to: "/settings/audio",
+    searchTerms: ["window capture screenshot shutter"],
+    desktopOnly: true,
+  },
+  {
     id: "project-grouping",
     title: "Project grouping",
     to: "/settings/general",
@@ -424,6 +431,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: "Capture sound",
     to: "/settings/snap-shot",
     targetId: "snap-shot-enabled",
+    searchTerms: ["audio cue pack feel shutter"],
   },
   {
     id: "snap-shot-flash",

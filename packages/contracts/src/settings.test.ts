@@ -814,6 +814,7 @@ describe("ClientSettings UI sounds", () => {
       threadCreate: { enabled: true, cue: "start" },
       notificationError: { enabled: true, cue: "error" },
       notificationDefault: { enabled: true, cue: "notification" },
+      snapShotCapture: { enabled: true, cue: "snap" },
     });
   });
 
@@ -832,6 +833,7 @@ describe("ClientSettings UI sounds", () => {
     expect(settings.uiSoundEvents.threadUnsettle).toEqual({ enabled: true, cue: "expand" });
     expect(settings.uiSoundEvents.threadPin).toEqual({ enabled: true, cue: "snap" });
     expect(settings.uiSoundEvents.threadStop).toEqual({ enabled: true, cue: "stop" });
+    expect(settings.uiSoundEvents.snapShotCapture).toEqual({ enabled: true, cue: "snap" });
   });
 
   it("accepts pack and per-event patches", () => {
@@ -909,6 +911,7 @@ describe("ClientSettings UI sounds", () => {
       threadCreate: { enabled: true, cue: "start" },
       notificationError: { enabled: true, cue: "error" },
       notificationDefault: { enabled: true, cue: "notification" },
+      snapShotCapture: { enabled: true, cue: "snap" },
     });
   });
 
@@ -927,6 +930,7 @@ describe("ClientSettings UI sounds", () => {
     expect(settings.uiSoundEvents.threadUnsettle).toEqual({ enabled: true, cue: "expand" });
     expect(settings.uiSoundEvents.threadPin).toEqual({ enabled: true, cue: "snap" });
     expect(settings.uiSoundEvents.threadStop).toEqual({ enabled: true, cue: "stop" });
+    expect(settings.uiSoundEvents.snapShotCapture).toEqual({ enabled: true, cue: "snap" });
   });
 
   it("accepts pack and per-event patches", () => {
@@ -971,6 +975,7 @@ describe("ClientSettings UI sounds", () => {
       threadCreate: { enabled: true, cue: "start" },
       notificationError: { enabled: true, cue: "error" },
       notificationDefault: { enabled: true, cue: "notification" },
+      snapShotCapture: { enabled: true, cue: "snap" },
     });
   });
 
@@ -989,6 +994,7 @@ describe("ClientSettings UI sounds", () => {
     expect(settings.uiSoundEvents.threadUnsettle).toEqual({ enabled: true, cue: "expand" });
     expect(settings.uiSoundEvents.threadPin).toEqual({ enabled: true, cue: "snap" });
     expect(settings.uiSoundEvents.threadStop).toEqual({ enabled: true, cue: "stop" });
+    expect(settings.uiSoundEvents.snapShotCapture).toEqual({ enabled: true, cue: "snap" });
   });
 
   it("accepts pack and per-event patches", () => {
@@ -1033,6 +1039,7 @@ describe("ClientSettings UI sounds", () => {
       threadCreate: { enabled: true, cue: "start" },
       notificationError: { enabled: true, cue: "error" },
       notificationDefault: { enabled: true, cue: "notification" },
+      snapShotCapture: { enabled: true, cue: "snap" },
     });
   });
 
@@ -1051,6 +1058,7 @@ describe("ClientSettings UI sounds", () => {
     expect(settings.uiSoundEvents.threadUnsettle).toEqual({ enabled: true, cue: "expand" });
     expect(settings.uiSoundEvents.threadPin).toEqual({ enabled: true, cue: "snap" });
     expect(settings.uiSoundEvents.threadStop).toEqual({ enabled: true, cue: "stop" });
+    expect(settings.uiSoundEvents.snapShotCapture).toEqual({ enabled: true, cue: "snap" });
   });
 
   it("accepts pack and per-event patches", () => {
@@ -1095,6 +1103,7 @@ describe("ClientSettings UI sounds", () => {
       threadCreate: { enabled: true, cue: "start" },
       notificationError: { enabled: true, cue: "error" },
       notificationDefault: { enabled: true, cue: "notification" },
+      snapShotCapture: { enabled: true, cue: "snap" },
     });
   });
 
@@ -1113,6 +1122,7 @@ describe("ClientSettings UI sounds", () => {
     expect(settings.uiSoundEvents.threadUnsettle).toEqual({ enabled: true, cue: "expand" });
     expect(settings.uiSoundEvents.threadPin).toEqual({ enabled: true, cue: "snap" });
     expect(settings.uiSoundEvents.threadStop).toEqual({ enabled: true, cue: "stop" });
+    expect(settings.uiSoundEvents.snapShotCapture).toEqual({ enabled: true, cue: "snap" });
   });
 
   it("accepts pack and per-event patches", () => {

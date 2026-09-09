@@ -1,4 +1,4 @@
-import type { ClientSettingsPatch, DesktopSnapShotState, SnapShotSound } from "@t3tools/contracts";
+import type { DesktopSnapShotState } from "@t3tools/contracts";
 import {
   captureSetupBackend,
   captureSetupDesktopName,
@@ -73,8 +73,6 @@ export function snapShotSetupComplete(
   );
 }
 
-export type SnapShotSoundSelection = SnapShotSound | "off";
-
 export function snapShotFeedbackUnavailableMessage(
   state: DesktopSnapShotState | null,
 ): string | undefined {
@@ -115,12 +113,6 @@ export function snapShotUnavailableMessage(hasBridge: boolean): string | undefin
   return typeof window !== "undefined" && window.desktopBridge
     ? "Update the desktop app to use snapshots."
     : "Only available in the desktop app.";
-}
-
-export function snapShotSoundPatch(sound: SnapShotSoundSelection): ClientSettingsPatch {
-  return sound === "off"
-    ? { snapShotPlaySound: false }
-    : { snapShotPlaySound: true, snapShotSound: sound };
 }
 
 export function createRecordingRequestTracker() {

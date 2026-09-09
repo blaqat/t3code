@@ -6,7 +6,6 @@ import {
   snapShotStatus,
   snapShotShortcutStatus,
   snapShotUnavailableMessage,
-  snapShotSoundPatch,
   snapShotFeedbackUnavailableMessage,
   snapShotSetupSummary,
   snapShotSetupButtonLabel,
@@ -14,14 +13,6 @@ import {
   snapShotDescription,
   snapShotAccessibilityUnavailableMessage,
 } from "./SnapShotSettings.logic";
-
-it.each([
-  ["off", { snapShotPlaySound: false }],
-  ["soft-pop", { snapShotPlaySound: true, snapShotSound: "soft-pop" }],
-  ["camera-shutter", { snapShotPlaySound: true, snapShotSound: "camera-shutter" }],
-] as const)("maps %s to compatible capture settings", (sound, patch) => {
-  expect(snapShotSoundPatch(sound)).toEqual(patch);
-});
 
 it("offers effects only with a capable GNOME extension, explaining how to upgrade v1", () => {
   const state: DesktopSnapShotState = {

@@ -1,16 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   isModifierPairShortcut,
+  patchSnapShotCaptureSound,
   type ClientSettingsPatch,
   type DesktopSnapShotShortcutAvailability,
   type DesktopSnapShotState,
   type DesktopSnapShotSetupAction,
   type SnapShotShortcut,
+  type UiSoundCue,
 } from "@t3tools/contracts";
-import { ChevronDownIcon, PlayIcon } from "lucide-react";
+import { PlayIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { cn } from "~/lib/utils";
+import { previewUiSound } from "~/audio/desktopUiSounds";
 
 import { useClientSettings, useUpdateClientSettings } from "../../hooks/useSettings";
 import { getDesktopSnapShotBridge } from "../../lib/desktopSnapShot";
@@ -20,7 +22,6 @@ import {
   clearSnapShotSetupResume,
 } from "../../lib/snapShotSetupResume";
 import { sameSnapShotShortcut, snapShotKeybindingConflict } from "../../lib/snapShotShortcut";
-import { playSnapShotSound } from "../../lib/snapShotSound";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import {
@@ -28,12 +29,10 @@ import {
   snapShotShortcutStatus,
   snapShotSetupButtonLabel,
   snapShotUnavailableMessage,
-  snapShotSoundPatch,
   snapShotFeedbackUnavailableMessage,
   snapShotDescription,
   snapShotAccessibilityUnavailableMessage,
   snapShotSetupComplete,
-  type SnapShotSoundSelection,
 } from "./SnapShotSettings.logic";
 import {
   SettingsUnavailableGroup,
@@ -43,11 +42,10 @@ import {
 } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
-import { selectTriggerVariants } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { SnapShotSetupDialog } from "./SnapShotSetupDialog";
+import { UiSoundCuePicker } from "./UiSoundCuePicker";
 import { useSnapShotShortcutRecorder } from "./useSnapShotShortcutRecorder";
 import {
   captureSetupAccessReady,
@@ -55,11 +53,6 @@ import {
   captureSetupShouldDisableOnClose,
   type CaptureSetupStep,
 } from "./SnapShotSetupDialog.logic";
-
-const soundOptionRowClassName =
-  "grid grid-cols-[1fr_auto] rounded-sm has-data-checked:bg-foreground/[0.08]";
-const soundOptionItemClassName = "data-checked:bg-transparent";
-const soundPreviewClassName = "min-h-7 w-7 justify-center px-0";
 
 function captureSettingsError(title: string, error: unknown) {
   return { title, message: error instanceof Error ? error.message : "Try again." };
@@ -106,9 +99,7 @@ export function SnapShotSettings() {
     : null;
   const canSaveShortcut =
     shortcutChanged && candidateConflict === null && shortcutCheck.availability?.available === true;
-  const soundSelection = settings.snapShotPlaySound ? settings.snapShotSound : "off";
-  const soundLabel =
-    soundSelection === "off" ? "Off" : soundSelection === "soft-pop" ? "Whoosh (Default)" : "Click";
+  const captureCue = settings.uiSoundEvents.snapShotCapture.cue;
 
   const refreshState = useCallback(async () => {
     const requestId = ++stateRequestIdRef.current;
@@ -497,74 +488,55 @@ export function SnapShotSettings() {
               />
               <SettingsRow
                 {...searchableSetting("snap-shot-sound")}
-                description="Choose the sound played when capture starts."
+                description="Played when capture starts, using Settings → Audio sound feel."
                 control={
-                  <Menu>
-                    <MenuTrigger
-                      aria-label={"Snapshot sound: " + soundLabel}
-                      className={cn(selectTriggerVariants({ size: "sm" }), "w-auto min-w-0")}
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Switch
+                      checked={settings.snapShotPlaySound}
                       disabled={!captureAvailable}
+                      aria-label="Play capture sound"
+                      onCheckedChange={(checked) =>
+                        void save(
+                          patchSnapShotCaptureSound(
+                            settings.uiSoundEvents,
+                            settings.snapShotPlaySound,
+                            { enabled: Boolean(checked) },
+                          ),
+                        )
+                      }
+                    />
+                    <UiSoundCuePicker
+                      value={captureCue}
+                      disabled={!captureAvailable}
+                      onValueChange={(cue: UiSoundCue) =>
+                        void save(
+                          patchSnapShotCaptureSound(
+                            settings.uiSoundEvents,
+                            settings.snapShotPlaySound,
+                            { cue },
+                          ),
+                        )
+                      }
+                      ariaLabel="Capture sound"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="size-8 shrink-0"
+                      disabled={!captureAvailable}
+                      aria-label="Preview capture sound"
+                      onClick={() =>
+                        previewUiSound({
+                          pack: settings.uiSoundPack,
+                          volume: settings.uiSoundVolume,
+                          cue: captureCue,
+                        })
+                      }
                     >
-                      <span className="min-w-0 flex-1 truncate text-left">
-                        {soundSelection === "off" ? (
-                          "Off"
-                        ) : soundSelection === "soft-pop" ? (
-                          <>
-                            Whoosh <span className="text-muted-foreground">(Default)</span>
-                          </>
-                        ) : (
-                          "Click"
-                        )}
-                      </span>
-                      <ChevronDownIcon className="-me-1 size-3 shrink-0 opacity-50" />
-                    </MenuTrigger>
-                    <MenuPopup align="end">
-                      <MenuRadioGroup
-                        onValueChange={(value) =>
-                          void save(snapShotSoundPatch(value as SnapShotSoundSelection))
-                        }
-                        value={soundSelection}
-                      >
-                        <MenuRadioItem closeOnClick value="off">
-                          Off
-                        </MenuRadioItem>
-                        <div className={soundOptionRowClassName}>
-                          <MenuRadioItem
-                            className={soundOptionItemClassName}
-                            closeOnClick
-                            value="soft-pop"
-                          >
-                            Whoosh <span className="text-muted-foreground">(Default)</span>
-                          </MenuRadioItem>
-                          <MenuItem
-                            aria-label="Play Whoosh"
-                            className={soundPreviewClassName}
-                            closeOnClick={false}
-                            onClick={() => playSnapShotSound("soft-pop")}
-                          >
-                            <PlayIcon />
-                          </MenuItem>
-                        </div>
-                        <div className={soundOptionRowClassName}>
-                          <MenuRadioItem
-                            className={soundOptionItemClassName}
-                            closeOnClick
-                            value="camera-shutter"
-                          >
-                            Click
-                          </MenuRadioItem>
-                          <MenuItem
-                            aria-label="Play Click"
-                            className={soundPreviewClassName}
-                            closeOnClick={false}
-                            onClick={() => playSnapShotSound("camera-shutter")}
-                          >
-                            <PlayIcon />
-                          </MenuItem>
-                        </div>
-                      </MenuRadioGroup>
-                    </MenuPopup>
-                  </Menu>
+                      <PlayIcon className="size-3.5" />
+                    </Button>
+                  </div>
                 }
               />
               <SettingsRow

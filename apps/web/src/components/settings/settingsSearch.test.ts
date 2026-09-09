@@ -158,6 +158,14 @@ describe("searchSettings", () => {
       title: "UI sounds",
       to: "/settings/audio",
     });
+    expect(
+      SETTINGS_SEARCH_ITEMS.find((item) => item.id === "ui-sound-event-snapShotCapture"),
+    ).toMatchObject({
+      id: "ui-sound-event-snapShotCapture",
+      title: "SnapShot capture",
+      to: "/settings/audio",
+      desktopOnly: true,
+    });
     expect(SETTINGS_SEARCH_ITEMS.find((item) => item.id === "wsl-backend")).toMatchObject({
       id: "wsl-backend",
       title: "WSL backend",

@@ -134,13 +134,26 @@
     {
       "id": "ui-sounds",
       "title": "Desktop UI sounds",
-      "summary": "Opt-in uisfx cues for thread lifecycle and notifications, configured from Settings \u2192 Audio.",
+      "summary": "Opt-in uisfx cues for thread lifecycle, notifications, and SnapShot capture, configured from Settings \u2192 Audio.",
       "stability": "stable",
       "paths": [
         "packages/contracts/src/uiSounds.ts",
+        "packages/contracts/src/uiSounds.test.ts",
         "apps/web/src/audio",
+        "apps/web/src/assets/snap-shot-click.mp3",
+        "apps/web/src/assets/snap-shot-whoosh.mp3",
+        "apps/web/src/lib/snapShotSound.ts",
+        "apps/web/src/lib/snapShotSound.test.ts",
         "apps/web/src/components/settings/AudioSettingsPanel.tsx",
-        "apps/web/src/routes/settings.audio.tsx"
+        "apps/web/src/components/settings/UiSoundCuePicker.tsx",
+        "apps/web/src/components/settings/SnapShotSettings.tsx",
+        "apps/web/src/components/settings/SnapShotSettings.logic.ts",
+        "apps/web/src/components/settings/SnapShotSettings.logic.test.ts",
+        "apps/web/src/components/desktop/SnapShotCoordinator.tsx",
+        "apps/web/src/components/settings/settingsSearch.ts",
+        "apps/web/src/components/settings/settingsSearch.test.ts",
+        "apps/web/src/routes/settings.audio.tsx",
+        "docs/user/snap-shot.md"
       ],
       "source": {
         "type": "derived"

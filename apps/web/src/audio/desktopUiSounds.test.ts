@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   getUiSoundCueVolume,
   areToastUiSoundsSuppressed,
+  playSnapShotCaptureSound,
   playToastUiSound,
   playUiSoundEvent,
   suppressToastUiSounds,
@@ -26,6 +27,7 @@ describe("desktopUiSounds gates", () => {
       ...DEFAULT_CLIENT_SETTINGS,
       uiSoundsEnabled: true,
     });
+    playSnapShotCaptureSound(DEFAULT_CLIENT_SETTINGS);
     expect(true).toBe(true);
   });
 });

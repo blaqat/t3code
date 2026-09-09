@@ -59,9 +59,10 @@ it to inspect what was captured.
 
 ## Sound, flash, and animation
 
-Settings controls the capture sound, the brief flash on the captured window, and the animation that
-flies the image into your draft. Each can be turned off independently. The operating system's
-reduced-motion setting also disables the animation.
+Capture uses the same sound feel as Settings → Audio. Choose the cue from **Settings** >
+**Audio** or from **Settings** > **SnapShots**. Capture can stay on when other UI sounds are
+off. Flash and animation each have their own toggle. The operating system's reduced-motion
+setting also disables the animation.
 
 ## Linux desktops
 

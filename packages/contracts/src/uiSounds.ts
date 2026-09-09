@@ -100,6 +100,7 @@ export const UI_SOUND_EVENT_KEYS = [
   "threadCreate",
   "notificationError",
   "notificationDefault",
+  "snapShotCapture",
 ] as const;
 export const UiSoundEventKey = Schema.Literals(UI_SOUND_EVENT_KEYS);
 export type UiSoundEventKey = typeof UiSoundEventKey.Type;
@@ -117,6 +118,7 @@ export const DEFAULT_UI_SOUND_EVENT_CUES = {
   threadCreate: "start",
   notificationError: "error",
   notificationDefault: "notification",
+  snapShotCapture: "snap",
 } as const satisfies Record<UiSoundEventKey, UiSoundCue>;
 
 export const MIN_UI_SOUND_VOLUME = 0;
@@ -198,6 +200,11 @@ export const UiSoundEventsSettings = Schema.Struct({
       Effect.succeed(makeDefaultUiSoundEvent(DEFAULT_UI_SOUND_EVENT_CUES.notificationDefault)),
     ),
   ),
+  snapShotCapture: UiSoundEventSetting.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed(makeDefaultUiSoundEvent(DEFAULT_UI_SOUND_EVENT_CUES.snapShotCapture)),
+    ),
+  ),
 });
 export type UiSoundEventsSettings = typeof UiSoundEventsSettings.Type;
 
@@ -217,4 +224,27 @@ export const UI_SOUND_EVENT_LABELS = {
   threadCreate: "New thread",
   notificationError: "Error notifications",
   notificationDefault: "Default notifications",
+  snapShotCapture: "SnapShot capture",
 } as const satisfies Record<UiSoundEventKey, string>;
+
+/** Capture sound is opted in on SnapShots, not the Audio master toggle. */
+export function patchSnapShotCaptureSound(
+  events: UiSoundEventsSettings,
+  snapShotPlaySound: boolean,
+  patch: Partial<UiSoundEventSetting>,
+): {
+  readonly snapShotPlaySound: boolean;
+  readonly uiSoundEvents: UiSoundEventsSettings;
+} {
+  const enabled = patch.enabled ?? snapShotPlaySound;
+  return {
+    snapShotPlaySound: enabled,
+    uiSoundEvents: {
+      ...events,
+      snapShotCapture: {
+        enabled,
+        cue: patch.cue ?? events.snapShotCapture.cue,
+      },
+    },
+  };
+}

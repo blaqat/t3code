@@ -11,7 +11,7 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
-import { useClientSettings } from "../../hooks/useSettings";
+import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { readThreadShell } from "../../state/entities";
 import { compressImageToByteLimit, dataUrlToFile } from "../../lib/imageCompression";
 import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
@@ -25,7 +25,7 @@ import {
   waitForSnapShotAnimationDestination,
 } from "../../lib/snapShotAnimation";
 import { resizeSnapShotSource } from "../../lib/snapShotSource";
-import { playSnapShotSound } from "../../lib/snapShotSound";
+import { playSnapShotCaptureSound } from "../../audio/desktopUiSounds";
 import {
   dispatchSnapShotComposerFocus,
   getDesktopSnapShotBridge,
@@ -203,9 +203,6 @@ export function SnapShotCoordinator() {
     routeDraftId,
     routeThreadRef,
   } = useHandleNewThread();
-  const captureSound = useClientSettings((settings) =>
-    settings.snapShotPlaySound ? settings.snapShotSound : null,
-  );
   const animateCaptures = useClientSettings((settings) => settings.snapShotAnimations);
   const captureTargetsRef = useRef(new Map<string, Promise<CaptureTarget | null>>());
   const lastTargetRef = useRef<CaptureTarget | null>(null);
@@ -246,16 +243,13 @@ export function SnapShotCoordinator() {
     [resolveTarget],
   );
 
-  const playCaptureSound = useCallback(
-    (id: string) => {
-      if (!captureSound || soundedCaptureIdsRef.current.has(id)) return;
-      soundedCaptureIdsRef.current.add(id);
-      try {
-        playSnapShotSound(captureSound);
-      } catch {}
-    },
-    [captureSound],
-  );
+  const playCaptureSound = useCallback((id: string) => {
+    if (soundedCaptureIdsRef.current.has(id)) return;
+    soundedCaptureIdsRef.current.add(id);
+    try {
+      playSnapShotCaptureSound(getClientSettings());
+    } catch {}
+  }, []);
 
   const drain = useCallback(async () => {
     const bridge = getDesktopSnapShotBridge();

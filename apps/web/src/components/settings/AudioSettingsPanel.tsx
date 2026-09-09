@@ -7,27 +7,18 @@ import {
   MIN_UI_SOUND_VOLUME,
   UI_SOUND_EVENT_KEYS,
   UI_SOUND_EVENT_LABELS,
-  UI_SOUND_ONE_SHOT_CUES,
   UI_SOUND_PACKS,
+  patchSnapShotCaptureSound,
   type UiSoundCue,
   type UiSoundEventKey,
   type UiSoundPack,
 } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
-import { ChevronDownIcon, PlayIcon, SearchIcon } from "lucide-react";
-import { useMemo, useState, type CSSProperties } from "react";
+import { PlayIcon } from "lucide-react";
+import { type CSSProperties } from "react";
 
 import { previewUiSound } from "~/audio/desktopUiSounds";
 import { Button } from "~/components/ui/button";
-import {
-  Combobox,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxPopup,
-  ComboboxTrigger,
-} from "~/components/ui/combobox";
 import {
   Select,
   SelectItem,
@@ -38,7 +29,6 @@ import {
 import { Switch } from "~/components/ui/switch";
 import { isElectron } from "~/env";
 import { usePrimarySettings, useUpdatePrimarySettings } from "~/hooks/useSettings";
-import { cn } from "~/lib/utils";
 
 import {
   SettingResetButton,
@@ -47,6 +37,7 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
+import { UiSoundCuePicker } from "./UiSoundCuePicker";
 
 const PACK_LABELS = {
   minimal: "Minimal",
@@ -56,81 +47,21 @@ const PACK_LABELS = {
   zen: "Zen",
 } as const satisfies Record<UiSoundPack, string>;
 
-function CuePicker({
-  value,
-  onValueChange,
-  ariaLabel,
-}: {
-  readonly value: UiSoundCue;
-  readonly onValueChange: (next: UiSoundCue) => void;
-  readonly ariaLabel: string;
-}) {
-  const [query, setQuery] = useState("");
-  const filtered = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase();
-    if (normalized.length === 0) return UI_SOUND_ONE_SHOT_CUES;
-    return UI_SOUND_ONE_SHOT_CUES.filter((cue) => cue.toLocaleLowerCase().includes(normalized));
-  }, [query]);
-
-  return (
-    <Combobox
-      items={[...UI_SOUND_ONE_SHOT_CUES]}
-      filteredItems={[...filtered]}
-      value={value}
-      onOpenChange={(open) => {
-        if (!open) setQuery("");
-      }}
-      onValueChange={(next) => {
-        if (typeof next !== "string") return;
-        if ((UI_SOUND_ONE_SHOT_CUES as readonly string[]).includes(next)) {
-          onValueChange(next as UiSoundCue);
-        }
-        setQuery("");
-      }}
-    >
-      <ComboboxTrigger
-        className={cn(
-          "inline-flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-background px-2.5 text-left text-sm outline-none transition-colors",
-          "hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring sm:w-40",
-        )}
-        aria-label={ariaLabel}
-      >
-        <span className="min-w-0 flex-1 truncate leading-none">{value}</span>
-        <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
-      </ComboboxTrigger>
-      <ComboboxPopup align="end" className="flex w-72 flex-col overflow-hidden">
-        <div className="min-w-0 shrink-0 px-3 pt-2.5">
-          <div className="relative -translate-y-px border-b border-border/70 pb-1.5 transition-colors focus-within:border-ring">
-            <SearchIcon
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1.5 left-0 size-4 shrink-0 text-muted-foreground/55"
-            />
-            <ComboboxInput
-              className="[&_input]:h-6.5 [&_input]:ps-5 [&_input]:font-sans [&_input]:leading-6.5"
-              inputClassName="rounded-none bg-transparent text-sm shadow-none ring-0"
-              placeholder="Search sounds…"
-              showTrigger={false}
-              size="sm"
-              unstyled
-              aria-label={`${ariaLabel} search`}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
-        </div>
-        <ComboboxEmpty className="empty:h-0 empty:p-0 not-empty:px-3 not-empty:py-6 text-center text-sm text-muted-foreground">
-          No sounds match.
-        </ComboboxEmpty>
-        <ComboboxList className="max-h-64 min-w-0 overflow-y-auto overscroll-contain not-empty:px-1 not-empty:pt-0.5 not-empty:pb-1">
-          {filtered.map((cue) => (
-            <ComboboxItem key={cue} value={cue}>
-              {cue}
-            </ComboboxItem>
-          ))}
-        </ComboboxList>
-      </ComboboxPopup>
-    </Combobox>
-  );
+function uiSoundEventDescription(eventKey: UiSoundEventKey): string {
+  switch (eventKey) {
+    case "threadWake":
+      return "Timer wake and manual unsnooze";
+    case "threadDone":
+      return "When a thread becomes ready, including the one you are viewing";
+    case "threadStop":
+      return "When you stop a running thread";
+    case "threadCreate":
+      return "New thread button and newly created threads";
+    case "snapShotCapture":
+      return "When you capture a window. Uses sound feel even if UI sounds are off.";
+    default:
+      return UI_SOUND_EVENT_LABELS[eventKey];
+  }
 }
 
 export function AudioSettingsPanel() {
@@ -169,6 +100,12 @@ export function AudioSettingsPanel() {
     eventKey: UiSoundEventKey,
     patch: Partial<{ enabled: boolean; cue: UiSoundCue }>,
   ) => {
+    if (eventKey === "snapShotCapture") {
+      updateSettings(
+        patchSnapShotCaptureSound(settings.uiSoundEvents, settings.snapShotPlaySound, patch),
+      );
+      return;
+    }
     updateSettings({
       uiSoundEvents: {
         ...settings.uiSoundEvents,
@@ -304,32 +241,32 @@ export function AudioSettingsPanel() {
           const event = settings.uiSoundEvents[eventKey];
           const defaultEvent = DEFAULT_UI_SOUND_EVENTS[eventKey];
           const searchId = `ui-sound-event-${eventKey}` as const;
+          const enabled =
+            eventKey === "snapShotCapture" ? settings.snapShotPlaySound : event.enabled;
           return (
             <SettingsRow
               key={eventKey}
               {...searchableSetting(searchId)}
-              description={
-                eventKey === "threadWake"
-                  ? "Timer wake and manual unsnooze"
-                  : eventKey === "threadDone"
-                    ? "When a thread becomes ready, including the one you are viewing"
-                    : eventKey === "threadStop"
-                      ? "When you stop a running thread"
-                      : eventKey === "threadCreate"
-                        ? "New thread button and newly created threads"
-                        : UI_SOUND_EVENT_LABELS[eventKey]
-              }
+              description={uiSoundEventDescription(eventKey)}
               resetAction={
-                event.enabled !== defaultEvent.enabled || event.cue !== defaultEvent.cue ? (
+                enabled !== defaultEvent.enabled || event.cue !== defaultEvent.cue ? (
                   <SettingResetButton
                     label={UI_SOUND_EVENT_LABELS[eventKey]}
                     onClick={() =>
-                      updateSettings({
-                        uiSoundEvents: {
-                          ...settings.uiSoundEvents,
-                          [eventKey]: defaultEvent,
-                        },
-                      })
+                      eventKey === "snapShotCapture"
+                        ? updateSettings(
+                            patchSnapShotCaptureSound(
+                              settings.uiSoundEvents,
+                              settings.snapShotPlaySound,
+                              defaultEvent,
+                            ),
+                          )
+                        : updateSettings({
+                            uiSoundEvents: {
+                              ...settings.uiSoundEvents,
+                              [eventKey]: defaultEvent,
+                            },
+                          })
                     }
                   />
                 ) : null
@@ -337,13 +274,13 @@ export function AudioSettingsPanel() {
               control={
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <Switch
-                    checked={event.enabled}
+                    checked={enabled}
                     onCheckedChange={(checked) =>
                       patchEvent(eventKey, { enabled: Boolean(checked) })
                     }
                     aria-label={`${UI_SOUND_EVENT_LABELS[eventKey]} enabled`}
                   />
-                  <CuePicker
+                  <UiSoundCuePicker
                     value={event.cue}
                     onValueChange={(cue) => patchEvent(eventKey, { cue })}
                     ariaLabel={`${UI_SOUND_EVENT_LABELS[eventKey]} sound`}

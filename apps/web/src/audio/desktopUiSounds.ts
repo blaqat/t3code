@@ -84,6 +84,23 @@ export function areToastUiSoundsSuppressed(nowMs = Date.now()): boolean {
   return nowMs < toastSoundSuppressedUntilMs;
 }
 
+export function playSnapShotCaptureSound(
+  settings: Pick<
+    ClientSettings,
+    "snapShotPlaySound" | "uiSoundVolume" | "uiSoundPack" | "uiSoundEvents"
+  >,
+): void {
+  if (!isElectron) return;
+  // Capture feedback is opted in on SnapShots, independent of the Audio master toggle.
+  if (!settings.snapShotPlaySound) return;
+  playCue({
+    pack: settings.uiSoundPack,
+    volume: settings.uiSoundVolume,
+    cue: settings.uiSoundEvents.snapShotCapture.cue,
+    mode: "event",
+  });
+}
+
 export function playUiSoundEvent(
   eventKey: UiSoundEventKey,
   settings: Pick<
