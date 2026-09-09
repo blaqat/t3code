@@ -39,7 +39,9 @@ Start update — see AGENTS.md.
    `assist`).
 5. Create a scratch worktree from the new upstream tip.
 6. Replay retained commits/patches as independently retryable steps.
-7. Validate feature coverage and a clean scratch tree.
+7. Validate feature coverage, a clean scratch tree, live-install migration
+   ids, and the CLI runtime-external prefix list. A failed check parks the
+   session; Open update from Settings re-runs validation after a fix.
 8. Finalize only after `confirmMutateCheckout: true`. The previous tip is
    named on `t3/fork-update-backup/<id>` first.
 
@@ -71,6 +73,20 @@ General settings persist `forkUpdateUpstreamBranch` and expose:
   A leftover `.prev` from an earlier attempt must not block the swap. Replay
   records the new baseline in `fork-features.json` so the next check does not
   still report the commits that were just applied.
+
+## Post-replay checks
+
+The migrator records ids, not names. Replaying a new migration onto an id
+the live `~/.t3/userdata/state.sqlite` already has skips it; the packaged
+app then crash-loops. Validation reads that database read-only and compares
+it to `migrationEntries` in the scratch worktree.
+
+The Cursor SDK is a pre-split webpack bundle. If `@cursor/` (and its
+runtime closure: `@bufbuild/`, `@connectrpc/`, `@statsig/`, `undici`,
+`zod`) drops out of `CLI_RUNTIME_EXTERNAL_PREFIXES`, the packaged
+`bin.mjs` looks for `apps/server/dist/642.js` instead of `@cursor/sdk`.
+Validation reads the scratch copies of that list and the tests that lock
+it. An uncommitted restore is invisible to the next catch-up.
 
 ## Rebuild threads
 

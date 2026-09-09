@@ -141,6 +141,50 @@ describe("reduceForkUpdateSession", () => {
     assert.strictEqual(after.phase, "cancelled");
   });
 
+  it("parks on failed validation and retries into validating", () => {
+    const validating = { ...idleSession(), phase: "validating" as const };
+    const blocked = reduceForkUpdateSession(
+      validating,
+      {
+        type: "validation.updated",
+        checks: [
+          {
+            name: "Live database migration ids",
+            command: "effect_sql_migrations",
+            status: "failed",
+            detail: "slot 48",
+          },
+        ],
+      },
+      later,
+    );
+    assert.strictEqual(blocked.phase, "blocked_on_conflict");
+    assert.strictEqual(blocked.failure?.code, "validation_failed");
+    assert.isTrue(isForkUpdateAwaitingUser(blocked.phase));
+
+    const retried = reduceForkUpdateSession(blocked, { type: "validation.retry" }, later);
+    assert.strictEqual(retried.phase, "validating");
+    assert.strictEqual(retried.failure, null);
+    assert.deepEqual(retried.checks, []);
+    assert.strictEqual(nextForkUpdateAction(retried).type, "validate");
+  });
+
+  it("does not treat a replay conflict as a validation retry", () => {
+    const blocked = {
+      ...idleSession(),
+      phase: "blocked_on_conflict" as const,
+      failure: {
+        code: "replay_failed" as const,
+        message: "conflict",
+        remediation: "fix it",
+        stepOrdinals: [1],
+      },
+    };
+    const after = reduceForkUpdateSession(blocked, { type: "validation.retry" }, later);
+    assert.strictEqual(after.phase, "blocked_on_conflict");
+    assert.strictEqual(after.failure?.code, "replay_failed");
+  });
+
   it("resumes replay at the first unfinished step", () => {
     const session: ForkUpdateSession = {
       ...idleSession(),

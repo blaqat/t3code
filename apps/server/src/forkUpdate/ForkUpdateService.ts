@@ -40,6 +40,14 @@ import {
   unresolvedCollisions,
   type ForkUpdateGitReading,
 } from "./ForkUpdateAnalysis.ts";
+import {
+  CLI_EXTERNAL_PACKAGES_RELATIVE_PATH,
+  CLI_EXTERNAL_PACKAGES_TEST_RELATIVE_PATH,
+  MIGRATIONS_REGISTRY_RELATIVE_PATH,
+  checkCliRuntimeExternals,
+  checkLiveMigrationSlots,
+  liveInstallDatabasePath,
+} from "./ForkUpdateValidation.ts";
 import { ForkUpdateGit } from "./ForkUpdateGit.ts";
 import { ForkUpdateSessionStore } from "./ForkUpdateSessionStore.ts";
 import {
@@ -674,10 +682,15 @@ export const layer: Layer.Layer<
 
     /**
      * Validation is deliberately narrow: it verifies the replay produced what
-     * the manifest promised and left a clean tree. Whether the result *builds*
-     * is the rebuild thread's job — that needs an install and a toolchain, and
-     * conflating the two would make every update wait on a full build.
+     * the manifest promised, left a clean tree, and would not crash the live
+     * install. Whether the result *builds* is still the rebuild thread's job
+     * — that needs an install and a toolchain.
      */
+    const readScratchFile = (cwd: string, relativePath: string) =>
+      fileSystem
+        .readFileString(path.join(cwd, relativePath))
+        .pipe(Effect.orElseSucceed(() => null));
+
     const runValidate = (session: ForkUpdateSession) =>
       Effect.gen(function* () {
         const cwd = session.scratchWorktreePath;
@@ -725,6 +738,18 @@ export const layer: Layer.Layer<
           .hasUncommittedChanges({ cwd })
           .pipe(Effect.orElseSucceed(() => true));
 
+        const registrySource = yield* readScratchFile(cwd, MIGRATIONS_REGISTRY_RELATIVE_PATH);
+        const cliSource = yield* readScratchFile(cwd, CLI_EXTERNAL_PACKAGES_RELATIVE_PATH);
+        const cliTestSource = yield* readScratchFile(cwd, CLI_EXTERNAL_PACKAGES_TEST_RELATIVE_PATH);
+        const migrationSlots = checkLiveMigrationSlots({
+          registrySource,
+          databasePath: liveInstallDatabasePath(),
+        });
+        const cliExternals = checkCliRuntimeExternals({
+          source: cliSource,
+          testSource: cliTestSource,
+        });
+
         const checks: ReadonlyArray<ForkUpdateValidationCheck> = [
           {
             name: "Retained features replayed",
@@ -737,6 +762,18 @@ export const layer: Layer.Layer<
             command: "git status --porcelain",
             status: dirty ? "failed" : "passed",
             detail: dirty ? "The replay left uncommitted changes behind." : null,
+          },
+          {
+            name: "Live database migration ids",
+            command: "effect_sql_migrations",
+            status: migrationSlots.status,
+            detail: migrationSlots.detail,
+          },
+          {
+            name: "CLI runtime externals",
+            command: CLI_EXTERNAL_PACKAGES_RELATIVE_PATH,
+            status: cliExternals.status,
+            detail: cliExternals.detail,
           },
         ];
 
@@ -930,12 +967,17 @@ export const layer: Layer.Layer<
           if (active !== null) {
             const cached = yield* loadSession(active.id);
             const current = yield* withPreferredModel(cached ?? active);
+            const retried =
+              current.phase === "blocked_on_conflict" &&
+              current.failure?.code === "validation_failed"
+                ? yield* apply(current, { type: "validation.retry" })
+                : current;
             // Recreate a deleted thread only after we already know the
             // collisions. Opening one during fetch would send the wrong prompt.
             const recovered =
-              current.updateThreadId !== null || isVisibleToStart(current)
-                ? yield* ensureUpdateThread(current)
-                : current;
+              retried.updateThreadId !== null || isVisibleToStart(retried)
+                ? yield* ensureUpdateThread(retried)
+                : retried;
             return yield* finishStart(recovered);
           }
 

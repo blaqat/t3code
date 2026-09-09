@@ -55,6 +55,19 @@ describe("shouldBundleCliDependency", () => {
     }
   });
 
+  it("leaves the pre-split Cursor SDK and its runtime closure external", () => {
+    for (const id of [
+      "@cursor/sdk",
+      "@cursor/sdk-darwin-arm64",
+      "@bufbuild/protobuf",
+      "@connectrpc/connect-node",
+      "@statsig/js-client",
+      "zod",
+    ]) {
+      assert.strictEqual(shouldBundleCliDependency(id), false, id);
+    }
+  });
+
   it("leaves bun-only entry points external", () => {
     assert.strictEqual(shouldBundleCliDependency("@effect/platform-bun"), false);
     assert.strictEqual(shouldBundleCliDependency("@effect/sql-sqlite-bun"), false);
@@ -72,12 +85,14 @@ describe("selectCliRuntimeExternalDependencies", () => {
   it("keeps only runtime-external dependency roots for the Windows sidecar", () => {
     assert.deepStrictEqual(
       selectCliRuntimeExternalDependencies({
+        "@cursor/sdk": "1.0.22",
         "@effect/platform-bun": "1.0.0",
         "@ff-labs/fff-node": "2.0.0",
         effect: "3.0.0",
         "node-pty": "4.0.0",
       }),
       {
+        "@cursor/sdk": "1.0.22",
         "@ff-labs/fff-node": "2.0.0",
         "node-pty": "4.0.0",
       },
@@ -87,7 +102,7 @@ describe("selectCliRuntimeExternalDependencies", () => {
   it("selects every external root declared by the server", () => {
     assert.deepStrictEqual(
       Object.keys(selectCliRuntimeExternalDependencies(serverPackageJson.dependencies)).sort(),
-      ["@ff-labs/fff-node", "msgpackr-extract", "node-pty"],
+      ["@cursor/sdk", "@ff-labs/fff-node", "msgpackr-extract", "node-pty"],
     );
   });
 });

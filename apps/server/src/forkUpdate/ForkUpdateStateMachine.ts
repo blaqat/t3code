@@ -46,6 +46,7 @@ export type ForkUpdateEvent =
       readonly type: "validation.updated";
       readonly checks: ReadonlyArray<ForkUpdateValidationCheck>;
     }
+  | { readonly type: "validation.retry" }
   | { readonly type: "validation.completed" }
   | { readonly type: "finalize.started" }
   | { readonly type: "finalize.completed" }
@@ -184,12 +185,24 @@ export function reduceForkUpdateSession(
                 code: "validation_failed" as const,
                 message: `${failed.length} validation check${failed.length === 1 ? "" : "s"} failed in the scratch worktree.`,
                 remediation:
-                  "Fix the failures in the scratch worktree and retry, or cancel to discard the attempt. The live checkout is untouched.",
+                  "Fix the failures in the scratch worktree, then open the update from Settings to re-run validation. Cancel discards the attempt. The live checkout is untouched.",
                 stepOrdinals: [],
               },
             }),
       });
     }
+
+    case "validation.retry":
+      // Continue/Open on a validation failure re-runs the checks against the
+      // scratch worktree so a committed fix can unblock Apply without restarting.
+      return session.phase === "blocked_on_conflict" &&
+        session.failure?.code === "validation_failed"
+        ? withTimestamp(session, now, {
+            phase: "validating",
+            failure: null,
+            checks: [],
+          })
+        : session;
 
     case "validation.completed":
       return withTimestamp(session, now, { phase: "ready_to_finalize", failure: null });

@@ -26,6 +26,17 @@
  * enforced by a test, not by inspection.
  */
 export const CLI_RUNTIME_EXTERNAL_PREFIXES = [
+  // Cursor publishes its SDK as a pre-split webpack bundle. Its entry module
+  // loads numbered sibling chunks (for example `642.js`) at runtime, so
+  // inlining only index.js leaves those chunks behind and breaks model/auth
+  // probes in packaged desktop builds. Keep the complete SDK and dependency
+  // closure on disk so webpack's own chunk loader can resolve it unchanged.
+  "@cursor/",
+  "@bufbuild/",
+  "@connectrpc/",
+  "@statsig/",
+  "undici",
+  "zod",
   "node-pty",
   "ffi-rs",
   "@yuuang/",

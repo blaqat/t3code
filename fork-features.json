@@ -37,6 +37,7 @@
       "paths": [
         "apps/server/src/forkUpdate",
         "apps/server/src/provider/AppRebuildInstructions.ts",
+        "apps/server/src/provider/AppRebuildInstructions.test.ts",
         "apps/server/src/orchestration-v2/ProviderThreadInstructions.ts",
         "apps/server/src/orchestration-v2/EffectWorker.ts",
         "apps/desktop/src/app/DesktopAppRebuild.ts",
@@ -53,6 +54,9 @@
         "packages/contracts/src/appRebuild.ts",
         "packages/contracts/src/settings.ts",
         "packages/contracts/src/settings.test.ts",
+        "scripts/lib/cli-external-packages.ts",
+        "scripts/lib/cli-external-packages.test.ts",
+        "scripts/build-desktop-artifact.test.ts",
         "fork-features.json",
         "docs/internals/fork-update.md"
       ],
