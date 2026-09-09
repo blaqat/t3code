@@ -330,6 +330,18 @@
         "type": "derived"
       },
       "dependsOn": []
+    },
+    {
+      "id": "ios-personal-team",
+      "title": "iOS Personal Team local builds",
+      "summary": "Local Personal Team iOS builds omit the T3 Tools team id, associated domains, and entitlements a personal team cannot sign, and strip those entitlements after other plugins add them.",
+      "stability": "stable",
+      "paths": [
+        "apps/mobile/app.config.ts",
+        "apps/mobile/plugins/withoutIosPersonalTeamCapabilities.cjs"
+      ],
+      "source": { "type": "derived" },
+      "dependsOn": []
     }
   ]
 }
