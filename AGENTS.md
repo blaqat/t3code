@@ -116,7 +116,7 @@ This checkout is replayed onto newer upstream through `fork-features.json`. Sett
 
 When you add, move, or newly own a path this fork should keep, update the manifest in the same change:
 
-- Put the path on the feature that should replay it. Ownership is longest-prefix-wins, so a file claim beats a directory claim.
+- Put the path on the feature that should replay it. Ownership is longest-prefix-wins, so a file claim beats a directory claim. A file two features both change should be listed on both.
 - New work that is not part of an existing feature gets its own feature entry.
 - Only `stable` features replay, and each one must have at least one commit in `baseline..HEAD` that touches its paths. Use `experimental` or `abandoned` when a listed feature should not cherry-pick. Do not add whole-tree coverage entries for reboot leftovers — unlisted paths stay behind on purpose and are not drift.
 - Never bump `baseline.upstreamCommit` unless the live checkout was actually rebuilt onto that upstream tip.

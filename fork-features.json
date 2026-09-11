@@ -58,7 +58,8 @@
         "scripts/lib/cli-external-packages.test.ts",
         "scripts/build-desktop-artifact.test.ts",
         "fork-features.json",
-        "docs/internals/fork-update.md"
+        "docs/internals/fork-update.md",
+        "AGENTS.md"
       ],
       "source": {
         "type": "derived"

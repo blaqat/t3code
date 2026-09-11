@@ -49,9 +49,10 @@ export type ForkFeatureStability = typeof ForkFeatureStability.Type;
  * `baseline..HEAD` touched them. Hand-listing hundreds of shas would rot on the
  * first rebase, whereas path ownership survives one.
  *
- * `commits` pins an explicit list for features whose commits are interleaved
- * with another feature's inside shared paths. `patch` exists for features whose
- * history was squashed away and can only be reapplied as a diff.
+ * `commits` pins an explicit list when derived ownership would pull in the
+ * wrong history. Shared files may be listed on every feature that changes
+ * them; replay cherry-picks each commit once. `patch` exists for features
+ * whose history was squashed away and can only be reapplied as a diff.
  */
 export const ForkFeatureSource = Schema.Union([
   Schema.Struct({ type: Schema.Literal("derived") }),
@@ -80,9 +81,11 @@ export const ForkFeature = Schema.Struct({
   /**
    * Repo-relative path prefixes the feature owns. Drift detection treats a
    * changed file as claimed when any prefix matches, and collision detection
-   * compares these against upstream's own changes. Stable features must claim
-   * a product surface (a file or a feature directory), not a whole app or
-   * package tree. Unlisted paths are not replayed and are not drift.
+   * compares these against upstream's own changes. A file two features both
+   * change should be listed on both; longest prefix still wins over a shorter
+   * claim. Stable features must claim a product surface (a file or a feature
+   * directory), not a whole app or package tree. Unlisted paths are not
+   * replayed and are not drift.
    */
   paths: Schema.Array(TrimmedNonEmptyString).check(Schema.isNonEmpty()),
   source: ForkFeatureSource,
@@ -131,6 +134,7 @@ export const ForkManifestDriftEntry = Schema.Union([
     type: Schema.Literal("unowned_path"),
     path: TrimmedNonEmptyString,
   }),
+  /** Retained for older inventories; co-ownership is no longer drift. */
   Schema.Struct({
     type: Schema.Literal("path_owned_twice"),
     path: TrimmedNonEmptyString,

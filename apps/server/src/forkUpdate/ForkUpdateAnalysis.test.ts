@@ -82,6 +82,21 @@ describe("path ownership", () => {
     );
   });
 
+  it("keeps every feature that ties on the longest claim", () => {
+    const highlighting = feature("syntax-highlighting-themes", [
+      "apps/web/src/components/ChatMarkdown.tsx",
+    ]);
+    const tables = feature("sortable-table-columns", ["apps/web/src/components/ChatMarkdown.tsx"]);
+    const owners = resolveOwners(
+      [highlighting, tables],
+      "apps/web/src/components/ChatMarkdown.tsx",
+    );
+    assert.deepEqual(
+      owners.map((owner) => owner.id),
+      [highlighting.id, tables.id],
+    );
+  });
+
   it("treats app and package trees as coverage buckets", () => {
     assert.isTrue(isBroadOwnershipClaim("apps/server/src"));
     assert.isTrue(isBroadOwnershipClaim("packages/contracts/src"));
@@ -154,6 +169,19 @@ describe("detectManifestDrift", () => {
     );
     const allowed = detectManifestDrift(manifestOf([coverage]), git);
     assert.isFalse(allowed.entries.some((entry) => entry.type === "broad_stable_claim"));
+  });
+
+  it("allows two features to list the same file", () => {
+    const highlighting = feature("syntax-highlighting-themes", [
+      "apps/web/src/components/ChatMarkdown.tsx",
+    ]);
+    const tables = feature("sortable-table-columns", ["apps/web/src/components/ChatMarkdown.tsx"]);
+    const drift = detectManifestDrift(
+      manifestOf([highlighting, tables]),
+      reading([commit(10, "highlight and sort", ["apps/web/src/components/ChatMarkdown.tsx"])]),
+    );
+    assert.isTrue(drift.replayable);
+    assert.deepEqual(drift.entries, []);
   });
 });
 
@@ -241,6 +269,47 @@ describe("planReplaySteps", () => {
     );
     assert.strictEqual(steps[0]?.ordinal, 1);
     assert.strictEqual(steps[0]?.operation.type, "cherry_pick");
+  });
+
+  it("cherry-picks a shared-path commit once and keeps it if the first owner is dropped", () => {
+    const highlighting = feature("syntax-highlighting-themes", [
+      "apps/web/src/components/ChatMarkdown.tsx",
+      "apps/web/src/syntaxHighlightingTheme.ts",
+    ]);
+    const tables = feature("sortable-table-columns", [
+      "apps/web/src/components/ChatMarkdown.tsx",
+      "apps/web/src/lib/tableSort.ts",
+    ]);
+    const manifest = manifestOf([highlighting, tables]);
+    const shared = commit(10, "highlight and sort", ["apps/web/src/components/ChatMarkdown.tsx"]);
+    const tableOnly = commit(11, "usage table sort", ["apps/web/src/lib/tableSort.ts"]);
+    const git = reading([shared, tableOnly]);
+
+    const both = planReplaySteps(manifest, git, []);
+    assert.deepEqual(
+      both.map((step) => [
+        step.featureId,
+        step.operation.type === "cherry_pick" ? step.operation.sha : null,
+      ]),
+      [
+        [highlighting.id, shared.sha],
+        [tables.id, tableOnly.sha],
+      ],
+    );
+
+    const droppedHighlighting = planReplaySteps(manifest, git, [
+      { featureId: highlighting.id, resolution: "drop" },
+    ]);
+    assert.deepEqual(
+      droppedHighlighting.map((step) => [
+        step.featureId,
+        step.operation.type === "cherry_pick" ? step.operation.sha : null,
+      ]),
+      [
+        [tables.id, shared.sha],
+        [tables.id, tableOnly.sha],
+      ],
+    );
   });
 
   it("detects a dependency cycle", () => {

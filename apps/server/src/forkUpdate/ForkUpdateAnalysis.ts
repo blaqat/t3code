@@ -87,7 +87,8 @@ function longestClaimLength(feature: ForkFeature, path: string): number {
  * Resolves a path to its owning features by longest matching claim. Specificity
  * wins so a narrow feature can carve itself out of a broad one — `apps/server/src`
  * can belong to the engine while `apps/server/src/forkUpdate` belongs to the
- * updater. Only an exact tie is ambiguous, and that is reported as drift.
+ * updater. An exact tie is co-ownership: two features that both change a file
+ * should both list it.
  */
 export function resolveOwners(
   features: ReadonlyArray<ForkFeature>,
@@ -251,24 +252,6 @@ export function detectManifestDrift(
     });
   }
 
-  const changedPaths = new Set<string>();
-  for (const commit of reading.forkCommits) {
-    for (const path of commit.paths) changedPaths.add(path);
-  }
-
-  for (const path of [...changedPaths].sort()) {
-    const owners = resolveOwners(manifest.features, path);
-    // Unlisted paths are left behind on purpose. Two listed features claiming
-    // the same path still makes replay order ambiguous.
-    if (owners.length > 1 && !owners.some((owner) => owner.source.type === "commits")) {
-      entries.push({
-        type: "path_owned_twice",
-        path,
-        featureIds: owners.map((owner) => owner.id),
-      });
-    }
-  }
-
   return { entries, replayable: entries.length === 0 };
 }
 
@@ -395,6 +378,10 @@ export function planReplaySteps(
   );
 
   const steps: Array<ForkUpdateReplayStep> = [];
+  // A file listed on two features can put the same commit in both inventories.
+  // Cherry-pick it once, under the first remaining feature, so a drop still
+  // keeps the shared change on any co-owner that is replayed.
+  const plannedShas = new Set<string>();
   for (const feature of ordered) {
     if (!isRetained(feature) || droppedFeatureIds.has(feature.id)) continue;
 
@@ -412,6 +399,8 @@ export function planReplaySteps(
     }
 
     for (const commit of commitsForFeature(manifest, feature, reading.forkCommits)) {
+      if (plannedShas.has(commit.sha)) continue;
+      plannedShas.add(commit.sha);
       steps.push({
         ordinal: steps.length + 1,
         featureId: feature.id,
