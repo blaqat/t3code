@@ -22,6 +22,7 @@ import {
   type ThemeHalves,
   type ThemePreferenceMode,
 } from "../themePalette";
+import { applySyntaxCodeSurface, subscribeToSyntaxHighlighting } from "../syntaxHighlightingTheme";
 
 type Theme = ThemePreference;
 type ThemeSnapshot = {
@@ -320,6 +321,18 @@ export function syncBrowserChromeTheme() {
   }
 }
 
+let syntaxCodeSurfaceSynced = false;
+
+function ensureSyntaxCodeSurfaceSync(): void {
+  if (syntaxCodeSurfaceSynced || typeof window === "undefined") return;
+  if (typeof window.addEventListener !== "function") return;
+  syntaxCodeSurfaceSynced = true;
+  subscribeToSyntaxHighlighting(() => {
+    const appearance = document.documentElement.classList.contains("dark") ? "dark" : "light";
+    applySyntaxCodeSurface(appearance);
+  });
+}
+
 function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview = true } = {}) {
   if (typeof document === "undefined" || typeof window === "undefined") return;
   // Keep the editor's draft visible until an explicit refresh restores the selection.
@@ -353,6 +366,8 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
   );
   applyThemePalette(resolveThemeHalf(theme, themeHalves, resolvedAppearance), resolvedAppearance);
   document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
+  applySyntaxCodeSurface(resolvedAppearance);
+  ensureSyntaxCodeSurfaceSync();
   lastAppliedTheme = { theme, systemDark, followSystem, appearanceMode, themeHalves };
   syncBrowserChromeTheme();
   syncDesktopTheme(theme, followSystem, appearanceMode);

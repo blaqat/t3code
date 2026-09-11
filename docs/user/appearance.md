@@ -31,8 +31,12 @@ without replaying its transitions.
 ## Custom themes
 
 On web and desktop, choose **Create theme** to adjust a palette, or import a T3 Code or VS Code
-theme. The theme editor's color picker lets you select an area of the app to find the color to
-change. Export your theme as JSON to share it.
+theme. VS Code files and Open VSX themes that include token colors also drive syntax highlighting in
+chat, diffs, and the file viewer when **Code highlighting** is set to Match theme — including the
+code block background. Themes imported before that keep only their UI palette until you import them
+again. You can pick a bundled Shiki theme or import a Shiki/VS Code token theme instead. The theme
+editor's color picker lets you select an area of the app to find the color to change. Export your
+theme as JSON to share it.
 
 ## Environment themes
 

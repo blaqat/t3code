@@ -106,6 +106,12 @@ import {
   showExternalLinkContextMenu,
 } from "./chat/externalLinkContextMenu";
 import { hasSpecificPierreIconForFileName, syntheticFileNameForLanguageId } from "../pierre-icons";
+import type { ColumnSort } from "../lib/tableSort";
+import {
+  decorateMarkdownTableChildren,
+  markdownTableBodyRows,
+  nextMarkdownTableSort,
+} from "./markdownTableSort";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { Button } from "./ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./ui/collapsible";
@@ -119,7 +125,7 @@ import {
   usePreferredEditor,
 } from "../editorPreferences";
 import { openInEditorMenuLabel } from "../editorLabels";
-import { resolveDiffThemeName, type DiffThemeName } from "../lib/diffRendering";
+import { type DiffThemeName } from "../lib/diffRendering";
 import { fnv1a32 } from "../lib/diffRendering";
 import { LRUCache } from "../lib/lruCache";
 import { getSyntaxHighlighterPromise } from "../lib/syntaxHighlighting";
@@ -127,6 +133,7 @@ import { GitHubIcon } from "./Icons";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { useTheme } from "../hooks/useTheme";
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
+import { useDiffThemeName } from "../syntaxHighlightingTheme";
 import {
   chatMarkdownClipboardPayload,
   serializeTableElementToCsv,
@@ -681,9 +688,13 @@ function MarkdownTable({ children, ...props }: React.ComponentProps<"table">) {
   const tableRef = useRef<HTMLTableElement | null>(null);
   const [expanded, setExpanded] = useState(readInitialWordWrapSetting);
   const [copied, setCopied] = useState(false);
+  const [sort, setSort] = useState<ColumnSort | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expandLabel = expanded ? "Collapse table cells" : "Expand table cells";
   const copyLabel = copied ? "Copied" : "Copy table";
+  const tableChildren = decorateMarkdownTableChildren(children, sort, (column) => {
+    setSort((current) => nextMarkdownTableSort(current, column, markdownTableBodyRows(children)));
+  });
 
   function toggleExpanded() {
     const table = tableRef.current;
@@ -753,7 +764,7 @@ function MarkdownTable({ children, ...props }: React.ComponentProps<"table">) {
     >
       <ScrollArea chainVerticalScroll scrollFade className="w-full max-w-full rounded-none">
         <table ref={tableRef} {...props}>
-          {children}
+          {tableChildren}
         </table>
       </ScrollArea>
       <div className="mt-0.5 flex items-center justify-between select-none">
@@ -2281,7 +2292,7 @@ function useChatMarkdownState({
     },
     [environmentId, openInEditor],
   );
-  const diffThemeName = resolveDiffThemeName(resolvedTheme);
+  const diffThemeName = useDiffThemeName(resolvedTheme);
   const markdownFileLinkMetaByHref = useMemo(() => {
     const metaByHref = new Map<
       string,

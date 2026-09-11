@@ -2143,6 +2143,34 @@ code {
   white-space: nowrap;
 }
 
+.chat-markdown thead th.chat-markdown-sortable-head {
+  cursor: pointer;
+}
+
+.chat-markdown .chat-markdown-sort-label {
+  min-width: 0;
+}
+
+.chat-markdown .chat-markdown-sort-icon {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: 0.35rem;
+  flex-shrink: 0;
+  opacity: 0.45;
+  vertical-align: -0.05rem;
+}
+
+.chat-markdown thead th[aria-sort="ascending"] .chat-markdown-sort-icon,
+.chat-markdown thead th[aria-sort="descending"] .chat-markdown-sort-icon {
+  opacity: 0.9;
+}
+
+.chat-markdown thead th.chat-markdown-sortable-head:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
 .chat-markdown tbody td {
   border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
 }

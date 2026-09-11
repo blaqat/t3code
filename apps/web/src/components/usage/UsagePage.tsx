@@ -8,6 +8,8 @@ import {
 import {
   CircleAlertIcon,
   ChevronDownIcon,
+  ChevronUpIcon,
+  ChevronsUpDownIcon,
   CircleDashedIcon,
   SlidersHorizontalIcon,
 } from "lucide-react";
@@ -67,6 +69,18 @@ import {
   saveUsagePagePreferences,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
+import {
+  IMPLICIT_TIME_SORT,
+  implicitModelSort,
+  initialDirForModelSort,
+  nextTableSort,
+  sortUsageModels,
+  sortUsagePeriods,
+  type ModelSortKey,
+  type SortDir,
+  type TableSort,
+  type TimeSortKey,
+} from "./usageTableSort";
 
 type UsageMetric = UsageChartMetric | "limits";
 const METRIC_OPTIONS = [
@@ -105,6 +119,8 @@ export function UsagePage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshingRef = useRef(false);
   const [breakdown, setBreakdown] = useState<"model" | "time">("model");
+  const [modelSort, setModelSort] = useState<TableSort<ModelSortKey> | null>(null);
+  const [timeSort, setTimeSort] = useState<TableSort<TimeSortKey> | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
   const { days: windowDays, window } = windowSelection;
@@ -129,20 +145,16 @@ export function UsagePage() {
         : enumerateHourStarts(window.sinceTime, window.untilTime),
     [window.sinceTime, window.untilTime],
   );
-  // Newest first: the window can run 90 periods, so the interesting end
-  // belongs at the top of the table.
+  const resolvedModelSort = modelSort ?? implicitModelSort(metric === "tokens" ? "tokens" : "cost");
+  const resolvedTimeSort = timeSort ?? IMPLICIT_TIME_SORT;
+  // Newest first unless the user picks another column or flips the period order.
   const breakdownPeriods = useMemo<readonly (DailyTotals | HourlyTotals)[]>(
-    () => (isPast24Hours ? merged.hourly : merged.daily).toReversed(),
-    [isPast24Hours, merged.daily, merged.hourly],
+    () => sortUsagePeriods(isPast24Hours ? merged.hourly : merged.daily, resolvedTimeSort),
+    [isPast24Hours, merged.daily, merged.hourly, resolvedTimeSort],
   );
   const breakdownModels = useMemo(
-    () =>
-      breakdown === "model" && metric === "tokens"
-        ? merged.models.toSorted(
-            (left, right) => right.totalTokens - left.totalTokens || right.costUsd - left.costUsd,
-          )
-        : merged.models,
-    [breakdown, merged.models, metric],
+    () => sortUsageModels(merged.models, resolvedModelSort),
+    [merged.models, resolvedModelSort],
   );
   const activeProviders = useMemo(() => providersWithUsage(merged.providers), [merged.providers]);
   const timeValueColumnWidth = `${60 / (activeProviders.length + 2)}%`;
@@ -485,10 +497,69 @@ export function UsagePage() {
                       </colgroup>
                       <thead>
                         <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                          <th className="py-2 font-normal">Model</th>
-                          <th className="py-2 text-right font-normal">Cost</th>
-                          <th className="py-2 text-right font-normal">Share</th>
-                          <th className="py-2 text-right font-normal">Tokens</th>
+                          <SortableTableHead
+                            label="Model"
+                            active={resolvedModelSort.key === "model"}
+                            direction={resolvedModelSort.dir}
+                            onSort={() =>
+                              setModelSort((current) =>
+                                nextTableSort(
+                                  current,
+                                  "model",
+                                  implicitModelSort(metric === "tokens" ? "tokens" : "cost"),
+                                  initialDirForModelSort("model"),
+                                ),
+                              )
+                            }
+                          />
+                          <SortableTableHead
+                            label="Cost"
+                            align="right"
+                            active={resolvedModelSort.key === "cost"}
+                            direction={resolvedModelSort.dir}
+                            onSort={() =>
+                              setModelSort((current) =>
+                                nextTableSort(
+                                  current,
+                                  "cost",
+                                  implicitModelSort(metric === "tokens" ? "tokens" : "cost"),
+                                  initialDirForModelSort("cost"),
+                                ),
+                              )
+                            }
+                          />
+                          <SortableTableHead
+                            label="Share"
+                            align="right"
+                            active={resolvedModelSort.key === "share"}
+                            direction={resolvedModelSort.dir}
+                            onSort={() =>
+                              setModelSort((current) =>
+                                nextTableSort(
+                                  current,
+                                  "share",
+                                  implicitModelSort(metric === "tokens" ? "tokens" : "cost"),
+                                  initialDirForModelSort("share"),
+                                ),
+                              )
+                            }
+                          />
+                          <SortableTableHead
+                            label="Tokens"
+                            align="right"
+                            active={resolvedModelSort.key === "tokens"}
+                            direction={resolvedModelSort.dir}
+                            onSort={() =>
+                              setModelSort((current) =>
+                                nextTableSort(
+                                  current,
+                                  "tokens",
+                                  implicitModelSort(metric === "tokens" ? "tokens" : "cost"),
+                                  initialDirForModelSort("tokens"),
+                                ),
+                              )
+                            }
+                          />
                         </tr>
                       </thead>
                       <tbody>
@@ -536,14 +607,55 @@ export function UsagePage() {
                       </colgroup>
                       <thead>
                         <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                          <th className="py-2 font-normal">{isPast24Hours ? "Hour" : "Day"}</th>
-                          {activeProviders.map((provider) => (
-                            <th key={provider} className="py-2 text-right font-normal">
-                              {PROVIDER_PRESENTATION[provider].label}
-                            </th>
-                          ))}
-                          <th className="py-2 text-right font-normal">Total</th>
-                          <th className="py-2 text-right font-normal">Tokens</th>
+                          <SortableTableHead
+                            label={isPast24Hours ? "Hour" : "Day"}
+                            active={resolvedTimeSort.key === "period"}
+                            direction={resolvedTimeSort.dir}
+                            onSort={() =>
+                              setTimeSort((current) =>
+                                nextTableSort(current, "period", IMPLICIT_TIME_SORT, "desc"),
+                              )
+                            }
+                          />
+                          {activeProviders.map((provider) => {
+                            const key = `provider:${provider}` as const;
+                            return (
+                              <SortableTableHead
+                                key={provider}
+                                label={PROVIDER_PRESENTATION[provider].label}
+                                align="right"
+                                active={resolvedTimeSort.key === key}
+                                direction={resolvedTimeSort.dir}
+                                onSort={() =>
+                                  setTimeSort((current) =>
+                                    nextTableSort(current, key, IMPLICIT_TIME_SORT, "desc"),
+                                  )
+                                }
+                              />
+                            );
+                          })}
+                          <SortableTableHead
+                            label="Total"
+                            align="right"
+                            active={resolvedTimeSort.key === "total"}
+                            direction={resolvedTimeSort.dir}
+                            onSort={() =>
+                              setTimeSort((current) =>
+                                nextTableSort(current, "total", IMPLICIT_TIME_SORT, "desc"),
+                              )
+                            }
+                          />
+                          <SortableTableHead
+                            label="Tokens"
+                            align="right"
+                            active={resolvedTimeSort.key === "tokens"}
+                            direction={resolvedTimeSort.dir}
+                            onSort={() =>
+                              setTimeSort((current) =>
+                                nextTableSort(current, "tokens", IMPLICIT_TIME_SORT, "desc"),
+                              )
+                            }
+                          />
                         </tr>
                       </thead>
                       <tbody>
@@ -594,6 +706,47 @@ export function UsagePage() {
         </ScrollArea>
       </div>
     </SidebarInset>
+  );
+}
+
+function SortableTableHead({
+  label,
+  align = "left",
+  active,
+  direction,
+  onSort,
+}: {
+  readonly label: string;
+  readonly align?: "left" | "right";
+  readonly active: boolean;
+  readonly direction: SortDir;
+  readonly onSort: () => void;
+}) {
+  return (
+    <th
+      aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : "none"}
+      className={cn("py-2 font-normal", align === "right" && "text-right")}
+    >
+      <button
+        type="button"
+        className={cn(
+          "inline-flex items-center gap-1 rounded-sm hover:text-foreground",
+          align === "right" && "flex-row-reverse",
+        )}
+        onClick={onSort}
+      >
+        <span>{label}</span>
+        {active ? (
+          direction === "asc" ? (
+            <ChevronUpIcon className="size-3" aria-hidden />
+          ) : (
+            <ChevronDownIcon className="size-3" aria-hidden />
+          )
+        ) : (
+          <ChevronsUpDownIcon className="size-3 opacity-50" aria-hidden />
+        )}
+      </button>
+    </th>
   );
 }
 

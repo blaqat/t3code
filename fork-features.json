@@ -255,6 +255,70 @@
         "type": "derived"
       },
       "dependsOn": []
+    },
+    {
+      "id": "syntax-highlighting-themes",
+      "title": "Syntax highlighting themes",
+      "summary": "Imported VS Code themes can drive Shiki highlighting, and Appearance can pick bundled or imported Shiki token themes.",
+      "stability": "stable",
+      "paths": [
+        "apps/web/src/syntaxHighlightingTheme.ts",
+        "apps/web/src/syntaxHighlightingTheme.test.ts",
+        "apps/web/src/openVsxThemes.ts",
+        "apps/web/src/openVsxThemes.test.ts",
+        "apps/web/src/hooks/useTheme.ts",
+        "apps/web/src/vscodeThemeImport.ts",
+        "apps/web/src/vscodeThemeImport.test.ts",
+        "apps/web/src/themePalette.ts",
+        "apps/web/src/themePalette.test.ts",
+        "apps/web/src/lib/diffRendering.ts",
+        "apps/web/src/lib/syntaxHighlighting.ts",
+        "apps/web/src/lib/syntaxHighlighting.test.ts",
+        "apps/web/src/components/DiffWorkerPoolProvider.tsx",
+        "apps/web/src/components/ChatMarkdown.tsx",
+        "apps/web/src/components/DiffPanel.tsx",
+        "apps/web/src/components/files/FilePreviewPanel.tsx",
+        "apps/web/src/components/pullRequest/PullRequestCodeTab.tsx",
+        "apps/web/src/components/chat/MessagesTimeline.tsx",
+        "apps/web/src/components/chat/SnapShotAttachmentDetails.tsx",
+        "apps/web/src/components/search/HighlightedSearchLine.tsx",
+        "apps/web/src/components/settings/SyntaxHighlightingSettings.tsx",
+        "apps/web/src/components/settings/SettingsPanels.tsx",
+        "apps/web/src/components/settings/ThemeImportDialog.tsx",
+        "apps/web/src/components/settings/ThemeEditorPanel.tsx",
+        "apps/web/src/components/settings/SettingsFontPreviews.tsx",
+        "apps/web/src/components/settings/CaptureShortcutConfig.tsx",
+        "apps/web/src/components/settings/settingsSearch.ts",
+        "apps/web/src/components/settings/settingsSearch.test.ts",
+        "docs/user/appearance.md"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": []
+    },
+    {
+      "id": "sortable-table-columns",
+      "title": "Sortable table columns",
+      "summary": "Click a column header to sort chat markdown tables and Usage breakdowns.",
+      "stability": "stable",
+      "paths": [
+        "apps/web/src/lib/tableSort.ts",
+        "apps/web/src/lib/tableSort.test.ts",
+        "apps/web/src/components/markdownTableSort.tsx",
+        "apps/web/src/components/markdownTableSort.test.ts",
+        "apps/web/src/components/ChatMarkdown.tsx",
+        "apps/web/src/components/usage/usageTableSort.ts",
+        "apps/web/src/components/usage/usageTableSort.test.ts",
+        "apps/web/src/components/usage/UsagePage.tsx",
+        "apps/web/src/index.css",
+        "docs/user/usage.md",
+        "docs/user/composer.md"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": []
     }
   ]
 }

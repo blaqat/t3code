@@ -135,6 +135,11 @@ Provider commands must start the message to run. T3 Code commands such as
 Send `/compact` in an existing conversation to reduce context usage when the
 provider supports it. Web and desktop also offer compaction from the context meter.
 
+## Sort tables in chat
+
+On web and desktop, click a column header in a markdown table to sort it. Click
+again to reverse the order, and a third time to restore the original order.
+
 ## Images and videos in messages
 
 Select an image or video attachment or link to preview it. Playback support depends

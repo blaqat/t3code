@@ -3,10 +3,12 @@ import {
   getThemeModes,
   parseThemeFile,
   themeColorToHex,
+  themeSyntaxFileFields,
   THEME_FILE_VERSION,
   type ThemeAppearance,
   type ThemeColorRole,
   type ThemeDefinition,
+  type ThemeSyntaxRegistration,
 } from "./themePalette";
 
 /**
@@ -140,6 +142,50 @@ function contrastRatio(first: VsCodeRgb, second: VsCodeRgb): number {
 
 function hexToRgb(value: string): VsCodeRgb {
   return parseVsCodeColor(themeColorToHex(value) ?? value) ?? { r: 0, g: 0, b: 0, a: 1 };
+}
+
+/** Shiki reads VS Code token themes: `tokenColors` or TextMate `settings`. */
+export function isShikiSyntaxThemeFile(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (value.version === THEME_FILE_VERSION) return false;
+  const hasTokenColors = Array.isArray(value.tokenColors) && value.tokenColors.length > 0;
+  const hasSettings = Array.isArray(value.settings) && value.settings.length > 0;
+  return hasTokenColors || hasSettings;
+}
+
+export function extractSyntaxTheme(
+  value: unknown,
+  appearance: ThemeAppearance,
+  name: string,
+): ThemeSyntaxRegistration | undefined {
+  if (!isRecord(value)) return undefined;
+  const tokenColors = value.tokenColors;
+  const settings = value.settings;
+  const hasTokenColors = Array.isArray(tokenColors) && tokenColors.length > 0;
+  const hasSettings = Array.isArray(settings) && settings.length > 0;
+  if (!hasTokenColors && !hasSettings) return undefined;
+
+  const colors = isRecord(value.colors)
+    ? Object.fromEntries(
+        Object.entries(value.colors).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ),
+      )
+    : undefined;
+
+  return {
+    name: name.slice(0, 128),
+    type: appearance,
+    ...(colors && Object.keys(colors).length > 0 ? { colors } : {}),
+    ...(hasTokenColors ? { tokenColors } : {}),
+    ...(hasSettings ? { settings } : {}),
+    ...(typeof value.semanticHighlighting === "boolean"
+      ? { semanticHighlighting: value.semanticHighlighting }
+      : {}),
+    ...(isRecord(value.semanticTokenColors)
+      ? { semanticTokenColors: value.semanticTokenColors }
+      : {}),
+  };
 }
 
 /**
@@ -321,11 +367,14 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
 
   // Reuse the theme-file parser so ids, names, and color values go through the
   // same validation as a hand-written file.
+  const name = resolveName(value);
+  const syntaxTheme = extractSyntaxTheme(value, appearance, name);
   return parseThemeFile({
     version: THEME_FILE_VERSION,
-    name: resolveName(value),
+    name,
     appearance,
     colors: { ...derived, ...overrides },
+    ...(syntaxTheme ? { syntax: { [appearance]: syntaxTheme } } : {}),
   });
 }
 
@@ -380,6 +429,16 @@ export function pairVsCodeThemes(
             appearance: "light",
             colors: group.light[0]!.colors,
             variants: { dark: group.dark[0]!.colors },
+            ...(group.light[0]!.syntax?.light || group.dark[0]!.syntax?.dark
+              ? {
+                  syntax: {
+                    ...(group.light[0]!.syntax?.light
+                      ? { light: group.light[0]!.syntax.light }
+                      : {}),
+                    ...(group.dark[0]!.syntax?.dark ? { dark: group.dark[0]!.syntax.dark } : {}),
+                  },
+                }
+              : {}),
           }),
         });
         continue;
@@ -415,6 +474,7 @@ export function resolveThemeLabelCollisions(
         colors: theme.colors,
         ...(theme.variants ? { variants: theme.variants } : {}),
         ...(theme.managed ? { managed: true } : {}),
+        ...themeSyntaxFileFields(theme),
       });
     } catch {
       return null;

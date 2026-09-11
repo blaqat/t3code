@@ -328,6 +328,52 @@ function parseJsoncObject(source: string, description: string): Record<string, u
   return value;
 }
 
+function sanitizeTokenColors(value: unknown): unknown {
+  if (typeof value === "string" && value.length > 0 && value.length <= MAX_PACKAGE_PATH_LENGTH) {
+    return value;
+  }
+  if (Array.isArray(value) && value.length > 0) return value;
+  return undefined;
+}
+
+function themeRecord(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
+}
+
+function themeArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function mergeThemeObjects(
+  base: Record<string, unknown>,
+  overlay: Record<string, unknown>,
+): Record<string, unknown> {
+  const overlayTokenColorsArePath = typeof overlay.tokenColors === "string";
+  const tokenColors = overlayTokenColorsArePath
+    ? overlay.tokenColors
+    : [...themeArray(base.tokenColors), ...themeArray(overlay.tokenColors)];
+  const settings = [...themeArray(base.settings), ...themeArray(overlay.settings)];
+  const semanticTokenColors = {
+    ...themeRecord(base.semanticTokenColors),
+    ...themeRecord(overlay.semanticTokenColors),
+  };
+  return {
+    ...base,
+    ...overlay,
+    colors: {
+      ...themeRecord(base.colors),
+      ...themeRecord(overlay.colors),
+    },
+    ...(overlayTokenColorsArePath
+      ? { tokenColors }
+      : Array.isArray(tokenColors) && tokenColors.length > 0
+        ? { tokenColors }
+        : {}),
+    ...(settings.length > 0 ? { settings } : {}),
+    ...(Object.keys(semanticTokenColors).length > 0 ? { semanticTokenColors } : {}),
+  };
+}
+
 function sanitizeThemeObject(value: Record<string, unknown>): Record<string, unknown> {
   const colors: Record<string, string> = {};
   if (isRecord(value.colors)) {
@@ -341,9 +387,22 @@ function sanitizeThemeObject(value: Record<string, unknown>): Record<string, unk
       }
     }
   }
+  const tokenColors = sanitizeTokenColors(value.tokenColors);
+  const settings =
+    Array.isArray(value.settings) && value.settings.length > 0 ? value.settings : undefined;
   return {
     ...(typeof value.include === "string" ? { include: value.include } : {}),
+    ...(typeof value.name === "string" ? { name: value.name } : {}),
+    ...(typeof value.type === "string" ? { type: value.type } : {}),
     colors,
+    ...(tokenColors !== undefined ? { tokenColors } : {}),
+    ...(settings ? { settings } : {}),
+    ...(typeof value.semanticHighlighting === "boolean"
+      ? { semanticHighlighting: value.semanticHighlighting }
+      : {}),
+    ...(isRecord(value.semanticTokenColors)
+      ? { semanticTokenColors: value.semanticTokenColors }
+      : {}),
   };
 }
 
@@ -550,23 +609,29 @@ async function loadThemeObject(
   const value = sanitizeThemeObject(
     parseJsoncObject(await readZipText(zip, path, path, signal), path),
   );
-  if (typeof value.include !== "string") {
-    cache.set(path, value);
-    return value;
-  }
-
-  const includePath = normalizePackagePath(value.include, path);
   const nextAncestors = new Set(ancestors);
   nextAncestors.add(path);
-  const base = await loadThemeObject(zip, includePath, cache, budget, nextAncestors, signal);
-  const resolved = {
-    ...base,
-    ...value,
-    colors: {
-      ...(isRecord(base.colors) ? base.colors : {}),
-      ...(isRecord(value.colors) ? value.colors : {}),
-    },
-  };
+  let resolved = value;
+  if (typeof value.include === "string") {
+    const includePath = normalizePackagePath(value.include, path);
+    const base = await loadThemeObject(zip, includePath, cache, budget, nextAncestors, signal);
+    resolved = mergeThemeObjects(base, value);
+  }
+
+  if (typeof resolved.tokenColors === "string") {
+    try {
+      const tokenPath = normalizePackagePath(resolved.tokenColors, path);
+      const tokenFile = await loadThemeObject(zip, tokenPath, cache, budget, nextAncestors, signal);
+      const { tokenColors: _tokenPath, ...withoutTokenPath } = resolved;
+      resolved = mergeThemeObjects(tokenFile, withoutTokenPath);
+    } catch (cause) {
+      if (signal?.aborted) signal.throwIfAborted();
+      if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+      const { tokenColors: _dropped, ...withoutTokens } = resolved;
+      resolved = withoutTokens;
+    }
+  }
+
   cache.set(path, resolved);
   return resolved;
 }

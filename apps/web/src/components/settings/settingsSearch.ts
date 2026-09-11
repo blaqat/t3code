@@ -97,6 +97,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "appearance",
   },
   {
+    id: "code-highlighting",
+    title: "Code highlighting",
+    to: "/settings/appearance",
+    searchTerms: ["syntax shiki token colors vscode pierre nord github"],
+    targetId: "appearance",
+  },
+  {
     // Prefixed because the slider control already owns the `appearance-contrast` id.
     id: "setting-appearance-contrast",
     title: "Contrast",

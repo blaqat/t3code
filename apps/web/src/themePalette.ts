@@ -16,7 +16,7 @@ import {
   type ThemeAppearance,
   type ThemeColorRole,
   type ThemeColors,
-  type ThemeDefinition,
+  type ThemeDefinition as SharedThemeDefinition,
   type ThemeSidebarArtwork,
   type ThemeVariants,
 } from "@t3tools/shared/themePalettes";
@@ -35,9 +35,31 @@ export type {
   ThemeAppearance,
   ThemeColorRole,
   ThemeColors,
-  ThemeDefinition,
   ThemeSidebarArtwork,
   ThemeVariants,
+};
+
+/**
+ * Shiki/VS Code token theme carried with a UI palette. `name` is rewritten to
+ * the Pierre registration id at highlight time; stored copies keep the source
+ * label for export.
+ */
+export type ThemeSyntaxRegistration = Readonly<{
+  name: string;
+  type?: ThemeAppearance;
+  colors?: Readonly<Record<string, string>>;
+  tokenColors?: unknown;
+  semanticHighlighting?: boolean;
+  semanticTokenColors?: unknown;
+  settings?: unknown;
+}>;
+
+export type ThemeSyntaxByAppearance = Readonly<
+  Partial<Record<ThemeAppearance, ThemeSyntaxRegistration>>
+>;
+
+export type ThemeDefinition = SharedThemeDefinition & {
+  readonly syntax?: ThemeSyntaxByAppearance;
 };
 
 export const T3_CHAT_THEME_ID = "t3-chat" as const;
@@ -71,6 +93,7 @@ export type ThemeFile = Readonly<{
   collection?: ThemeCollection;
   managed?: boolean;
   sidebarArtwork?: ThemeSidebarArtwork;
+  syntax?: ThemeSyntaxByAppearance;
 }>;
 
 // Reserved ids come from shared so the CLI, the server watcher, and this
@@ -319,6 +342,55 @@ function parseStoredThemeVariants(
   return Object.keys(variants).length > 0 ? variants : undefined;
 }
 
+function parseThemeSyntaxColorMap(value: unknown): Readonly<Record<string, string>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const colors: Record<string, string> = {};
+  for (const [key, color] of Object.entries(value)) {
+    if (typeof color === "string" && color.trim().length > 0) colors[key] = color;
+  }
+  return Object.keys(colors).length > 0 ? colors : undefined;
+}
+
+function parseThemeSyntaxRegistration(value: unknown): ThemeSyntaxRegistration | undefined {
+  if (!isRecord(value)) return undefined;
+  const name = typeof value.name === "string" ? value.name.trim().slice(0, 128) : "";
+  const hasTokenColors = Array.isArray(value.tokenColors) && value.tokenColors.length > 0;
+  const hasSettings = Array.isArray(value.settings) && value.settings.length > 0;
+  if (name.length === 0 || (!hasTokenColors && !hasSettings)) return undefined;
+  const type = isThemeAppearance(value.type) ? value.type : undefined;
+  const colors = parseThemeSyntaxColorMap(value.colors);
+  return {
+    name,
+    ...(type ? { type } : {}),
+    ...(colors ? { colors } : {}),
+    ...(hasTokenColors ? { tokenColors: value.tokenColors } : {}),
+    ...(hasSettings ? { settings: value.settings } : {}),
+    ...(typeof value.semanticHighlighting === "boolean"
+      ? { semanticHighlighting: value.semanticHighlighting }
+      : {}),
+    ...(isRecord(value.semanticTokenColors)
+      ? { semanticTokenColors: value.semanticTokenColors }
+      : {}),
+  };
+}
+
+function parseThemeSyntaxByAppearance(value: unknown): ThemeSyntaxByAppearance | undefined {
+  if (!isRecord(value)) return undefined;
+  const syntax: Partial<Record<ThemeAppearance, ThemeSyntaxRegistration>> = {};
+  for (const appearance of ["light", "dark"] as const) {
+    const parsed = parseThemeSyntaxRegistration(value[appearance]);
+    if (parsed) syntax[appearance] = parsed;
+  }
+  return Object.keys(syntax).length > 0 ? syntax : undefined;
+}
+
+/** Fields to pass through `parseThemeFile` so token themes survive a rebuild. */
+export function themeSyntaxFileFields(theme: ThemeDefinition): {
+  syntax?: ThemeSyntaxByAppearance;
+} {
+  return theme.syntax ? { syntax: theme.syntax } : {};
+}
+
 function parseStoredTheme(value: unknown): ThemeDefinition | null {
   if (!isRecord(value)) return null;
   if (!isThemeId(value.id) || RESERVED_THEME_IDS.has(value.id)) return null;
@@ -330,6 +402,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
   const collection = parseThemeCollection(value.collection);
 
   const sidebarArtwork = parseThemeSidebarArtwork(value.sidebarArtwork);
+  const syntax = parseThemeSyntaxByAppearance(value.syntax);
 
   return {
     id: value.id,
@@ -340,6 +413,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
     ...(collection ? { collection } : {}),
     ...(value.managed === true ? { managed: true } : {}),
     ...(sidebarArtwork && sidebarArtwork !== true ? { sidebarArtwork } : {}),
+    ...(syntax ? { syntax } : {}),
   };
 }
 
@@ -1691,6 +1765,15 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
     overrides.accent ?? fallback.accent,
   );
 
+  let syntax: ThemeSyntaxByAppearance | undefined;
+  if (value.syntax !== undefined) {
+    if (!isRecord(value.syntax)) throw new Error("Theme syntax must be an object.");
+    syntax = parseThemeSyntaxByAppearance(value.syntax);
+    if (!syntax) {
+      throw new Error("Theme syntax needs a light or dark token theme with token colors.");
+    }
+  }
+
   return {
     id,
     label: name.trim(),
@@ -1700,6 +1783,7 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
     ...(collection ? { collection } : {}),
     ...(value.managed === true ? { managed: true } : {}),
     ...(sidebarArtwork ? { sidebarArtwork } : {}),
+    ...(syntax ? { syntax } : {}),
   };
 }
 
@@ -1719,6 +1803,7 @@ export function serializeThemeFile(theme: ThemeDefinition): string {
     ...(canonicalTheme.collection ? { collection: canonicalTheme.collection } : {}),
     ...(canonicalTheme.managed ? { managed: true } : {}),
     ...(sidebarArtwork ? { sidebarArtwork } : {}),
+    ...(canonicalTheme.syntax ? { syntax: canonicalTheme.syntax } : {}),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }

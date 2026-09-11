@@ -7,6 +7,8 @@ const { getSharedHighlighter } = vi.hoisted(() => ({
 
 vi.mock("@pierre/diffs", () => ({
   getSharedHighlighter,
+  registerCustomTheme: vi.fn(),
+  resolveTheme: vi.fn(),
 }));
 
 import { getSyntaxHighlighterPromise } from "./syntaxHighlighting";

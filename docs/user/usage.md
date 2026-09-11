@@ -14,6 +14,9 @@ On web and desktop, use the environment dropdown to filter costs, tokens, and li
 environments are selected by default. The dropdown shows which environments are still scanning;
 results appear as each one responds.
 
+On web and desktop, click a breakdown column header to sort that table. Click again to reverse the
+order.
+
 If recent work is missing or a new model shows no cost, refresh to rescan session history and
 update model pricing.
 

@@ -306,6 +306,9 @@ describe("Open VSX themes", () => {
           "editor.foreground": "#eeeeee",
           "focusBorder": "#8b5cf6",
         },
+        "tokenColors": [
+          { "scope": "comment", "settings": { "foreground": "#6a9955" } }
+        ]
       }`,
     );
     zip.file(
@@ -322,7 +325,10 @@ describe("Open VSX themes", () => {
           "editor.background": "#fafafa",
           "editor.foreground": "#222222",
           "focusBorder": "#8b5cf6"
-        }
+        },
+        "tokenColors": [
+          { "scope": "keyword", "settings": { "foreground": "#0000ff" } }
+        ]
       }`,
     );
     zip.file(
@@ -410,6 +416,12 @@ describe("Open VSX themes", () => {
     expect(themeColorToHex(paired.colors.canvas)).toBe("#fafafa");
     expect(themeColorToHex(getThemeColorsForMode(paired, "dark")!.canvas)).toBe("#111111");
     expect(themeColorToHex(getThemeColorsForMode(paired, "dark")!.text)).toBe("#eeeeee");
+    expect(paired.syntax?.light?.tokenColors).toEqual([
+      { scope: "keyword", settings: { foreground: "#0000ff" } },
+    ]);
+    expect(paired.syntax?.dark?.tokenColors).toEqual([
+      { scope: "comment", settings: { foreground: "#6a9955" } },
+    ]);
 
     packagedManifest.contributes.themes[0]!.label = "Renamed Dark";
     packagedManifest.contributes.themes[1]!.label = "Renamed Light";

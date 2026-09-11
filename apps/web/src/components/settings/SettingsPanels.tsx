@@ -133,6 +133,7 @@ import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ThemeLibrary } from "./ThemeSettings";
+import { SyntaxHighlightingSettingsRow } from "./SyntaxHighlightingSettings";
 import {
   backgroundActivityOverrideSettings,
   backgroundActivitySharedPolicySettings,
@@ -1117,6 +1118,7 @@ export function AppearanceSettingsPanel() {
             onImportOpenChange={setIsImportThemeOpen}
           />
         </div>
+        <SyntaxHighlightingSettingsRow />
       </SettingsSection>
 
       <SettingsSection id="appearance-interface" title="Interface">

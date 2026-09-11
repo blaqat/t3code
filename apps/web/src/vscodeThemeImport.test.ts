@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { getThemeColorsForMode, themeColorToHex, THEME_FILE_VERSION } from "./themePalette";
 import {
+  isShikiSyntaxThemeFile,
   isVsCodeThemeFile,
   pairVsCodeThemes,
   parseVsCodeThemeFile,
@@ -68,6 +69,19 @@ describe("VS Code theme import", () => {
       }),
     ).toBe(false);
     expect(isVsCodeThemeFile("nope")).toBe(false);
+    expect(
+      isShikiSyntaxThemeFile({
+        name: "tokens",
+        tokenColors: [{ scope: "comment", settings: { foreground: "#6a9955" } }],
+      }),
+    ).toBe(true);
+    expect(
+      isShikiSyntaxThemeFile({
+        name: "textmate",
+        settings: [{ scope: "comment", settings: { foreground: "#a0a1a7" } }],
+      }),
+    ).toBe(true);
+    expect(isShikiSyntaxThemeFile({ type: "dark", tokenColors: [] })).toBe(false);
   });
 
   it("carries the editor surfaces and accent across", () => {
@@ -80,6 +94,42 @@ describe("VS Code theme import", () => {
     expect(asHex(theme.colors.accent)).toBe("#69b1ff");
     expect(asHex(theme.colors.sidebar)).toBe("#101010");
     expect(asHex(theme.colors.terminalBackground)).toBe("#101010");
+  });
+
+  it("keeps Shiki token colors on an imported VS Code theme", () => {
+    const theme = parseVsCodeThemeFile({
+      ...VSCODE_DARK,
+      tokenColors: [
+        { scope: "comment", settings: { foreground: "#6a9955" } },
+        { scope: "string", settings: { foreground: "#ce9178" } },
+      ],
+    });
+    expect(theme.syntax?.dark?.tokenColors).toEqual([
+      { scope: "comment", settings: { foreground: "#6a9955" } },
+      { scope: "string", settings: { foreground: "#ce9178" } },
+    ]);
+    expect(theme.syntax?.dark?.colors?.["editor.background"]).toBe("#171717");
+  });
+
+  it("pairs light and dark token themes with the UI palettes", () => {
+    const token = (foreground: string) => [{ scope: "comment", settings: { foreground } }];
+    const themes = pairVsCodeThemes([
+      parseVsCodeThemeFile({
+        name: "aurora-light",
+        type: "light",
+        colors: { "editor.background": "#fdfdfd", "editor.foreground": "#111111" },
+        tokenColors: token("#098658"),
+      }),
+      parseVsCodeThemeFile({
+        name: "aurora-dark",
+        type: "dark",
+        colors: { "editor.background": "#101014", "editor.foreground": "#eeeeee" },
+        tokenColors: token("#6a9955"),
+      }),
+    ]);
+    expect(themes).toHaveLength(1);
+    expect(themes[0]!.syntax?.light?.tokenColors).toEqual(token("#098658"));
+    expect(themes[0]!.syntax?.dark?.tokenColors).toEqual(token("#6a9955"));
   });
 
   it("flattens alpha overlays onto the surface they sit on", () => {

@@ -3,7 +3,7 @@ import { ImageIcon, TextIcon } from "lucide-react";
 import { Suspense, use, useMemo, type CSSProperties } from "react";
 
 import { useTheme } from "../../hooks/useTheme";
-import { resolveDiffThemeName } from "../../lib/diffRendering";
+import { useDiffThemeName } from "../../syntaxHighlightingTheme";
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 import { cn } from "../../lib/utils";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
@@ -44,13 +44,14 @@ function HighlightedAccessibilityJson({
   theme: "light" | "dark";
 }) {
   const highlighter = use(getSyntaxHighlighterPromise("json"));
+  const themeName = useDiffThemeName(theme);
   const lines = useMemo(
     () =>
       highlighter.codeToTokens(content, {
         lang: "json",
-        theme: resolveDiffThemeName(theme),
+        theme: themeName,
       }).tokens,
-    [content, highlighter, theme],
+    [content, highlighter, themeName],
   );
 
   let lineOffset = 0;

@@ -32,6 +32,7 @@ import {
   themeIdFromName,
   updateThemeColorFamily,
   updateCustomTheme,
+  themeSyntaxFileFields,
   type SidebarArtworkVersion,
   type ThemeAppearance,
   type ThemeColors,
@@ -870,6 +871,10 @@ export function ThemeEditorPanel({
             },
             ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
             ...(sidebarArtworkForSave ? { sidebarArtwork: sidebarArtworkForSave } : {}),
+            ...themeSyntaxFileFields({
+              ...mergeTarget,
+              syntax: { ...mergeTarget.syntax, ...editingTheme.syntax },
+            }),
           }),
           ...(mergeTarget.collection ? { collection: mergeTarget.collection } : {}),
         });
@@ -902,6 +907,7 @@ export function ThemeEditorPanel({
               : {}),
             ...(isAdvanced ? {} : { managed: true }),
             ...(sidebarArtworkForSave ? { sidebarArtwork: sidebarArtworkForSave } : {}),
+            ...themeSyntaxFileFields(editingTheme),
           }),
           ...(editingTheme.collection ? { collection: editingTheme.collection } : {}),
         });
@@ -932,6 +938,7 @@ export function ThemeEditorPanel({
             ...(mergeTarget.sidebarArtwork && mergeTarget.sidebarArtwork !== true
               ? { sidebarArtwork: mergeTarget.sidebarArtwork }
               : {}),
+            ...themeSyntaxFileFields(mergeTarget),
           }),
           ...(mergeTarget.collection ? { collection: mergeTarget.collection } : {}),
         });

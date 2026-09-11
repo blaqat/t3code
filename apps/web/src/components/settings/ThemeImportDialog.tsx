@@ -9,18 +9,26 @@ import {
   removeCustomTheme,
   THEME_FILE_VERSION,
   updateCustomTheme,
+  themeSyntaxFileFields,
   type ThemeDefinition,
 } from "../../themePalette";
 import {
   humanizeThemeName,
+  isShikiSyntaxThemeFile,
   isVsCodeThemeFile,
   pairVsCodeThemes,
   parseVsCodeThemeFile,
   resolveThemeLabelCollisions,
 } from "../../vscodeThemeImport";
+import {
+  installImportedSyntaxTheme,
+  parseShikiSyntaxThemeFile,
+  setSyntaxHighlightingChoice,
+} from "../../syntaxHighlightingTheme";
 import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
+import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ThemeSearchSection } from "./ThemeSearchSection";
 
 /**
@@ -143,6 +151,23 @@ function ThemeJsonEditor({
 /** What the import pipeline needs from a file; DOM File satisfies it. */
 type ImportableThemeFile = { name: string; size: number; text: () => Promise<string> };
 
+function installSyntaxOnlyTheme(value: unknown): boolean {
+  if (!isShikiSyntaxThemeFile(value)) return false;
+  const syntaxTheme = parseShikiSyntaxThemeFile(value);
+  installImportedSyntaxTheme(syntaxTheme);
+  setSyntaxHighlightingChoice(syntaxTheme.appearance, {
+    type: "imported",
+    id: syntaxTheme.id,
+  });
+  toastManager.add(
+    stackedThreadToast({
+      type: "success",
+      title: `Using ${syntaxTheme.label} for code highlighting`,
+    }),
+  );
+  return true;
+}
+
 export function ThemeImportDialog({
   open,
   onOpenChange,
@@ -222,10 +247,19 @@ export function ThemeImportDialog({
           }
           try {
             const value: unknown = JSON.parse(await file.text());
-            parsed.push({
-              sourceName: file.name,
-              theme: isVsCodeThemeFile(value) ? parseVsCodeThemeFile(value) : parseThemeFile(value),
-            });
+            try {
+              parsed.push({
+                sourceName: file.name,
+                theme: isVsCodeThemeFile(value)
+                  ? parseVsCodeThemeFile(value)
+                  : parseThemeFile(value),
+              });
+            } catch (cause) {
+              if (installSyntaxOnlyTheme(value)) continue;
+              failures.push(
+                `${file.name}: ${cause instanceof Error ? cause.message : "not a theme file"}`,
+              );
+            }
           } catch (cause) {
             failures.push(
               `${file.name}: ${cause instanceof Error ? cause.message : "not a theme file"}`,
@@ -325,6 +359,7 @@ export function ThemeImportDialog({
         colors: theme.colors,
         ...(theme.variants ? { variants: theme.variants } : {}),
         ...(theme.managed ? { managed: true } : {}),
+        ...themeSyntaxFileFields(theme),
       });
       if (!getCustomThemes().some((existing) => existing.id === candidate.id)) return candidate;
     }
@@ -336,6 +371,7 @@ export function ThemeImportDialog({
         colors: theme.colors,
         ...(theme.variants ? { variants: theme.variants } : {}),
         ...(theme.managed ? { managed: true } : {}),
+        ...themeSyntaxFileFields(theme),
       });
       if (getCustomThemes().some((existing) => existing.id === candidate.id)) continue;
       return candidate;
@@ -387,11 +423,18 @@ export function ThemeImportDialog({
     }
     try {
       const parsed: unknown = JSON.parse(json);
-      // VS Code themes are converted on the way in; anything else has to be
-      // one of our own files.
-      const theme = isVsCodeThemeFile(parsed)
-        ? parseVsCodeThemeFile(parsed)
-        : parseThemeFile(parsed);
+      // VS Code themes are converted on the way in; a token-only Shiki file
+      // becomes a highlighting theme instead of a UI palette.
+      let theme: ThemeDefinition;
+      try {
+        theme = isVsCodeThemeFile(parsed) ? parseVsCodeThemeFile(parsed) : parseThemeFile(parsed);
+      } catch (cause) {
+        if (installSyntaxOnlyTheme(parsed)) {
+          onOpenChange(false);
+          return;
+        }
+        throw cause;
+      }
       if (getCustomThemes().some((existing) => existing.id === theme.id)) {
         setError(null);
         setConflicts([theme]);
@@ -525,7 +568,7 @@ export function ThemeImportDialog({
                   <div className="min-w-0">
                     <p className="text-sm font-medium">Theme file</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {fileName ?? "Drop T3 Code or VS Code .json files"}
+                      {fileName ?? "Drop T3 Code, VS Code, or Shiki .json files"}
                     </p>
                   </div>
                   {chooseButton()}

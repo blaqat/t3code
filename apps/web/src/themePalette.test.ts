@@ -471,6 +471,26 @@ describe("theme files", () => {
     });
   });
 
+  it("round-trips Shiki token themes through a T3 theme file", () => {
+    const syntax = {
+      dark: {
+        name: "Night",
+        type: "dark" as const,
+        colors: { "editor.background": "#111111", "editor.foreground": "#eeeeee" },
+        tokenColors: [{ scope: "comment", settings: { foreground: "#6a9955" } }],
+      },
+    };
+    const theme = parseThemeFile({
+      version: THEME_FILE_VERSION,
+      name: "Night",
+      appearance: "dark",
+      colors: { canvas: "#111111" },
+      syntax,
+    });
+    expect(theme.syntax).toEqual(syntax);
+    expect(JSON.parse(serializeThemeFile(theme)).syntax).toEqual(syntax);
+  });
+
   it("keeps the T3 Chat palette faithful and readable", () => {
     expectThemeColors(T3_CHAT_THEME.colors, {
       canvas: "#fdf7fd",
