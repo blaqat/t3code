@@ -47,9 +47,33 @@
         "apps/web/src/components/settings/ForkUpdateSettings.tsx",
         "apps/web/src/hooks/useAppRebuildThread.ts",
         "apps/web/src/hooks/useDesktopAppRebuild.ts",
+        "apps/web/src/hooks/useDesktopAppRebuildRelay.ts",
         "apps/web/src/state/forkUpdate.ts",
         "apps/web/src/components/settings/settingsSearch.ts",
         "apps/web/src/components/settings/settingsSearch.test.ts",
+        "apps/mobile/src/features/settings/SettingsForkUpdateRouteScreen.tsx",
+        "apps/mobile/src/features/settings/ForkUpdateSettingsSection.tsx",
+        "apps/mobile/src/features/settings/SettingsRouteScreen.tsx",
+        "apps/mobile/src/features/settings/components/settings-sheet-targets.ts",
+        "apps/mobile/src/features/threads/AppRebuildCard.tsx",
+        "apps/mobile/src/Stack.tsx",
+        "apps/mobile/src/state/appRebuild.ts",
+        "apps/mobile/src/state/forkUpdate.ts",
+        "apps/web/src/state/appRebuild.ts",
+        "apps/web/src/routes/__root.tsx",
+        "apps/web/src/components/forkUpdate.logic.test.ts",
+        "apps/server/src/ws.ts",
+        "apps/server/src/auth/RpcAuthorization.ts",
+        "apps/server/src/orchestration-v2/runtimeLayer.ts",
+        "packages/client-runtime/src/state/appRebuild.ts",
+        "packages/client-runtime/src/rpc/client.ts",
+        "packages/client-runtime/src/codexMarkdownDirectives.ts",
+        "packages/client-runtime/src/codexMarkdownDirectives.test.ts",
+        "packages/client-runtime/package.json",
+        "packages/shared/src/forkUpdateProject.ts",
+        "packages/shared/src/forkUpdateProject.test.ts",
+        "packages/shared/package.json",
+        "packages/contracts/src/rpc.ts",
         "packages/contracts/src/forkUpdate.ts",
         "packages/contracts/src/appRebuild.ts",
         "packages/contracts/src/settings.ts",
@@ -201,7 +225,16 @@
       "paths": [
         "apps/web/src/lib/messageLink.ts",
         "apps/web/src/components/chat/ComposerMessageReferenceChip.tsx",
-        "apps/web/src/components/chat/AssistantSelectionToolbar.tsx"
+        "apps/web/src/components/chat/AssistantSelectionToolbar.tsx",
+        "apps/mobile/src/lib/messageLink.ts",
+        "apps/mobile/src/lib/messageLink.test.ts",
+        "apps/mobile/src/features/threads/thread-feed-live-follow.ts",
+        "apps/mobile/src/features/threads/thread-feed-live-follow.test.ts",
+        "apps/mobile/src/features/threads/ThreadComposer.tsx",
+        "apps/mobile/src/features/threads/ThreadDetailScreen.tsx",
+        "apps/mobile/src/features/threads/ThreadFeed.tsx",
+        "apps/mobile/src/features/threads/ThreadRouteScreen.tsx",
+        "fork-features.json"
       ],
       "source": {
         "type": "derived"
@@ -218,7 +251,11 @@
         "apps/web/src/components/chat/threadLineageModel.test.ts",
         "apps/web/src/components/chat/ThreadRelationshipsControl.tsx",
         "apps/web/src/components/chat/ThreadRelationshipsControl.test.tsx",
-        "apps/web/src/components/chat/threadDetailsPanelStyles.ts"
+        "apps/web/src/components/chat/threadDetailsPanelStyles.ts",
+        "apps/mobile/src/features/threads/threadLineageModel.ts",
+        "apps/mobile/src/features/threads/threadLineageModel.test.ts",
+        "apps/mobile/src/features/threads/ThreadRelationshipsBanner.tsx",
+        "fork-features.json"
       ],
       "source": {
         "type": "derived"
@@ -314,7 +351,89 @@
         "apps/web/src/components/usage/UsagePage.tsx",
         "apps/web/src/index.css",
         "docs/user/usage.md",
-        "docs/user/composer.md"
+        "docs/user/composer.md",
+        "packages/shared/src/tableSort.ts",
+        "packages/shared/src/tableSort.test.ts",
+        "packages/shared/package.json",
+        "apps/mobile/modules/t3-markdown-text/src/markdownTableSort.ts",
+        "apps/mobile/modules/t3-markdown-text/src/markdownTableSort.test.ts",
+        "apps/mobile/modules/t3-markdown-text/src/NativeMarkdownBlock.ios.tsx",
+        "apps/mobile/src/features/usage/usageTableSort.ts",
+        "apps/mobile/src/features/usage/usageTableSort.test.ts",
+        "apps/mobile/src/features/usage/UsageRouteScreen.tsx",
+        "fork-features.json"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": []
+    },
+    {
+      "id": "mobile-nested-subagents",
+      "title": "Nested subagent Home and child sheet",
+      "summary": "Mobile Home groups subagents under their parent, expanded children are FlatList sibling rows, and opening a child presents a sheet over the parent instead of a peer chat.",
+      "stability": "stable",
+      "paths": [
+        "apps/mobile/src/features/threads/threadListV2.ts",
+        "apps/mobile/src/features/threads/threadListV2.test.ts",
+        "apps/mobile/src/features/threads/thread-list-v2-items.tsx",
+        "apps/mobile/src/features/threads/thread-list-items.tsx",
+        "apps/mobile/src/features/home/HomeScreen.tsx",
+        "apps/mobile/src/features/home/homeThreadList.ts",
+        "apps/mobile/src/features/home/homeThreadList.test.ts",
+        "apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx",
+        "apps/mobile/src/features/threads/SubagentSheet.tsx",
+        "apps/mobile/src/features/threads/subagentSheetNavigation.ts",
+        "apps/mobile/src/features/threads/subagentSheetNavigation.test.ts",
+        "apps/mobile/src/features/threads/V2LifecycleRows.tsx",
+        "apps/mobile/src/features/threads/V2LifecycleRows.test.ts",
+        "apps/mobile/src/features/threads/v2LifecyclePresentation.ts",
+        "apps/mobile/src/features/threads/thread-work-log.tsx",
+        "apps/mobile/src/lib/threadActivity.ts",
+        "apps/mobile/src/lib/threadActivity.test.ts",
+        "apps/mobile/src/features/threads/ThreadRouteScreen.tsx",
+        "apps/mobile/src/features/threads/ThreadFeed.tsx",
+        "apps/mobile/src/features/threads/ThreadDetailScreen.tsx",
+        "apps/mobile/src/Stack.tsx",
+        "fork-features.json"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": []
+    },
+    {
+      "id": "mobile-scheduled-tasks",
+      "title": "Scheduled tasks on mobile Settings",
+      "summary": "Settings → General → Scheduled Tasks lists, creates, and edits environment schedules from the phone.",
+      "stability": "stable",
+      "paths": [
+        "apps/mobile/src/features/settings/SettingsScheduledTasksRouteScreen.tsx",
+        "apps/mobile/src/features/settings/SettingsScheduledTaskFormRouteScreen.tsx",
+        "apps/mobile/src/features/settings/SettingsScheduledTasks.logic.ts",
+        "apps/mobile/src/features/settings/SettingsScheduledTasks.logic.test.ts",
+        "apps/mobile/src/features/settings/SettingsRouteScreen.tsx",
+        "apps/mobile/src/features/settings/components/settings-sheet-targets.ts",
+        "apps/mobile/src/Stack.tsx",
+        "fork-features.json"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": []
+    },
+    {
+      "id": "mcp-opaque-snapshot-source",
+      "title": "Opaque MCP SnapShot source schema",
+      "summary": "MCP image-attachment parameters advertise SnapShot source as an opaque object so OpenCode and Muse can load T3 tools, while stored snapshot trees stay recursive.",
+      "stability": "stable",
+      "paths": [
+        "packages/contracts/src/chatAttachment.ts",
+        "packages/contracts/src/chatAttachment.test.ts",
+        "apps/server/src/mcp/toolkits/attachment/tools.ts",
+        "apps/server/src/mcp/toolkits/project/tools.ts",
+        "apps/server/src/mcp/toolkits/core.test.ts",
+        "fork-features.json"
       ],
       "source": {
         "type": "derived"

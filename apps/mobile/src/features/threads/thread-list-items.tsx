@@ -30,6 +30,7 @@ import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regenerati
 import { QueuedMessageIcon } from "./queued-message-icon";
 import { resolveThreadStatus } from "./threadPresentation";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
+import { isThreadListV2SubagentThread } from "./threadListV2";
 
 /**
  * Shared presentation for the thread lists: the compact (phone) Home list and
@@ -789,7 +790,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       </Pressable>
     );
 
-  return (
+  return isThreadListV2SubagentThread(thread) ? null : (
     <ThreadSwipeable
       threadKey={`${thread.environmentId}:${thread.id}`}
       backgroundColor={backgroundColor}

@@ -3,7 +3,9 @@ export type SettingsSheetTarget =
   | "SettingsArchive"
   | "SettingsAppearance"
   | "SettingsProjectGrouping"
+  | "SettingsForkUpdate"
   | "SettingsClientStorage"
-  | "SettingsUsage";
+  | "SettingsUsage"
+  | "SettingsScheduledTasks";
 
 export type SettingsLegalDocumentTarget = "SettingsLegal";

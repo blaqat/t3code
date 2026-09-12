@@ -26,6 +26,43 @@ import * as AttachmentHandlers from "./attachment/handlers.ts";
 import { ThreadToolkit } from "./thread/tools.ts";
 import { WorktreeToolkit } from "./worktree/tools.ts";
 
+function jsonSchemaHasRecursiveRef(schema: unknown): boolean {
+  const defs = new Map<string, unknown>();
+  const collectDefs = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const entry of node) collectDefs(entry);
+      return;
+    }
+    const record = node as Record<string, unknown>;
+    for (const [key, value] of Object.entries(record.$defs ?? record.definitions ?? {})) {
+      defs.set(key, value);
+      defs.set(`#/$defs/${key}`, value);
+      defs.set(`#/definitions/${key}`, value);
+    }
+    for (const value of Object.values(record)) collectDefs(value);
+  };
+  collectDefs(schema);
+
+  const visiting = new Set<string>();
+  const walk = (node: unknown): boolean => {
+    if (!node || typeof node !== "object") return false;
+    if (Array.isArray(node)) return node.some(walk);
+    const record = node as Record<string, unknown>;
+    if (typeof record.$ref === "string") {
+      if (visiting.has(record.$ref)) return true;
+      visiting.add(record.$ref);
+      const target =
+        defs.get(record.$ref) ?? defs.get(record.$ref.replace(/^#\/(?:\$defs|definitions)\//, ""));
+      const cyclic = target !== undefined && walk(target);
+      visiting.delete(record.$ref);
+      return cyclic;
+    }
+    return Object.values(record).some(walk);
+  };
+  return walk(schema);
+}
+
 it("publishes unique tool names with object-root inputs", () => {
   const names = new Set<string>();
   for (const toolkit of [
@@ -42,6 +79,27 @@ it("publishes unique tool names with object-root inputs", () => {
       expect(names.has(tool.name)).toBe(false);
       names.add(tool.name);
       expect(Tool.getJsonSchema(tool)).toMatchObject({ type: "object" });
+    }
+  }
+});
+
+it("publishes non-recursive input schemas so OpenCode can load the toolkit", () => {
+  for (const toolkit of [
+    OrchestratorToolkit,
+    PreviewToolkit,
+    WorktreeToolkit,
+    ThreadToolkit,
+    AttachmentToolkit,
+    ProjectToolkit,
+    EnvironmentToolkit,
+    PreviewControlsToolkit,
+  ]) {
+    for (const tool of Object.values(toolkit.tools)) {
+      const schema = Tool.getJsonSchema(tool);
+      expect(
+        jsonSchemaHasRecursiveRef(schema),
+        `${tool.name} inputSchema must not be recursive`,
+      ).toBe(false);
     }
   }
 });

@@ -227,6 +227,10 @@
       "types": "./src/chatList.ts",
       "import": "./src/chatList.ts"
     },
+    "./forkUpdateProject": {
+      "types": "./src/forkUpdateProject.ts",
+      "import": "./src/forkUpdateProject.ts"
+    },
     "./hostProcess": {
       "types": "./src/hostProcess.ts",
       "import": "./src/hostProcess.ts"
@@ -262,6 +266,10 @@
     "./usageLimits": {
       "types": "./src/usageLimits.ts",
       "import": "./src/usageLimits.ts"
+    },
+    "./tableSort": {
+      "types": "./src/tableSort.ts",
+      "import": "./src/tableSort.ts"
     },
     "./desktopAppControl": {
       "types": "./src/desktopAppControl.ts",

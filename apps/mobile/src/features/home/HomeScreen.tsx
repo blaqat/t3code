@@ -21,7 +21,7 @@ import {
 } from "@t3tools/contracts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/unstable/reactivity";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -50,6 +50,7 @@ import {
 } from "../threads/thread-list-items";
 import {
   ThreadListV2PendingRow,
+  ThreadListV2NestedChildRow,
   ThreadListV2Row,
   ThreadListV2SettledShelfHeader,
   ThreadListV2SnoozedShelfHeader,
@@ -59,11 +60,13 @@ import {
   buildThreadListV2Items,
   getThreadListV2OrderedSection,
   buildThreadListV2ListItems,
+  isThreadListV2SubagentThread,
   resolveThreadListV2ProviderDrivers,
   THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
   type ThreadListV2ListItem,
 } from "../threads/threadListV2";
+import { openSubagentSheet } from "../threads/subagentSheetNavigation";
 import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
@@ -215,6 +218,7 @@ function HomeTopContentSpacer() {
 
 export function HomeScreen(props: HomeScreenProps) {
   const { materialYouStyleLayoutActive } = useAppearancePreferences();
+  const navigation = useNavigation();
   const [groupDisplayStates, setGroupDisplayStates] = useState<
     ReadonlyMap<string, HomeGroupDisplayState>
   >(() => new Map());
@@ -540,6 +544,28 @@ export function HomeScreen(props: HomeScreenProps) {
   );
   const handleDeleteThread = props.onDeleteThread;
   const handleUnsettleThread = props.onUnsettleThread;
+  const [nestedExpansionOverrides, setNestedExpansionOverrides] = useState<
+    ReadonlyMap<string, boolean>
+  >(() => new Map());
+  const handleToggleNested = useCallback((thread: EnvironmentThreadShell, expanded: boolean) => {
+    setNestedExpansionOverrides((previous) => {
+      const next = new Map(previous);
+      next.set(`${thread.environmentId}:${thread.id}`, expanded);
+      return next;
+    });
+  }, []);
+  const handleSelectNestedChild = useCallback(
+    (child: EnvironmentThreadShell, parentThreadId: string, parentThreadTitle: string) => {
+      openSubagentSheet(navigation, {
+        environmentId: String(child.environmentId),
+        threadId: String(child.id),
+        nested: true,
+        parentThreadId: String(parentThreadId),
+        parentThreadTitle,
+      });
+    },
+    [navigation],
+  );
   // The settled tail renders in pages; expansion resets when the filter
   // context changes so environment/search flips never inherit a deep page.
   const [settledVisibleCount, setSettledVisibleCount] = useState(
@@ -772,8 +798,15 @@ export function HomeScreen(props: HomeScreenProps) {
         settledShelfExpanded,
         settledShelfHeaderIndex: threadListV2Layout.settledShelfHeaderIndex,
         snoozeLabelNow: `${nowMinute}:00.000Z`,
+        nestedExpansionOverrides,
       }),
-    [settledShelfExpanded, snoozedShelfExpanded, threadListV2Layout, v2PendingTasks],
+    [
+      nestedExpansionOverrides,
+      settledShelfExpanded,
+      snoozedShelfExpanded,
+      threadListV2Layout,
+      v2PendingTasks,
+    ],
   );
 
   const renderV2Item = useCallback(
@@ -782,6 +815,17 @@ export function HomeScreen(props: HomeScreenProps) {
       const showTrailingDivider =
         nextItem?.type === "v2-thread" ||
         (nextItem?.type === "v2-pending" && !nextItem.showPendingDivider);
+      if (item.type === "v2-child") {
+        return (
+          <ThreadListV2NestedChildRow
+            child={item.child}
+            onSelect={(child) =>
+              handleSelectNestedChild(child, item.parentThreadId, item.parentThreadTitle)
+            }
+            selected={item.selected}
+          />
+        );
+      }
       if (item.type === "v2-pending") {
         const pendingScopeKey = scopedProjectKey(
           item.pendingTask.environmentId,
@@ -839,6 +883,8 @@ export function HomeScreen(props: HomeScreenProps) {
           pinned={item.item.pinned}
           snoozePresetMinute={nowMinute}
           snoozeWakeLabelText={item.snoozeWakeLabelText}
+          nestedExpanded={item.nestedExpanded}
+          onToggleNested={(expanded) => handleToggleNested(thread, expanded)}
           showTrailingDivider={showTrailingDivider}
           project={
             projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null
@@ -893,6 +939,8 @@ export function HomeScreen(props: HomeScreenProps) {
     },
     [
       handleDeleteThread,
+      handleSelectNestedChild,
+      handleToggleNested,
       activeReorderEnvironmentIds,
       threadMovePlanners,
       pendingOrder,
@@ -1073,7 +1121,9 @@ export function HomeScreen(props: HomeScreenProps) {
   // full-page "No threads yet". Settled threads are unarchived live shells,
   // so the v1 check already covers v2.
   const hasAnyThreads =
-    props.threads.some((thread) => thread.archivedAt === null) || props.pendingTasks.length > 0;
+    props.threads.some(
+      (thread) => thread.archivedAt === null && !isThreadListV2SubagentThread(thread),
+    ) || props.pendingTasks.length > 0;
   const hasResults = threadListV2Enabled ? threadListV2Items.length > 0 : projectGroups.length > 0;
   const selectedEnvironmentLabel =
     props.selectedEnvironmentId === null

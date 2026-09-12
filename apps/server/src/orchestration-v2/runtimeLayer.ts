@@ -53,6 +53,7 @@ import { layer as forkFeatureManifestStoreLayer } from "../forkUpdate/ForkFeatur
 import { layer as forkUpdateGitLayer } from "../forkUpdate/ForkUpdateGit.ts";
 import { layer as forkUpdateServiceLayer } from "../forkUpdate/ForkUpdateService.ts";
 import { layer as forkUpdateSessionStoreLayer } from "../forkUpdate/ForkUpdateSessionStore.ts";
+import { layer as appRebuildRelayLayer } from "../forkUpdate/AppRebuildRelay.ts";
 
 const runtimePolicyProvided = runtimePolicyLayerFromProjectRepository.pipe(
   Layer.provide(ProjectionProjectRepositoryLive),
@@ -313,4 +314,5 @@ export const OrchestrationV2ProductionLayerLive = Layer.mergeAll(
   forkUpdateProvided,
   providerContinuationWorkerProvided,
   agentSessionImporterProvided,
+  appRebuildRelayLayer,
 ).pipe(Layer.provideMerge(OrchestrationLayerLive));

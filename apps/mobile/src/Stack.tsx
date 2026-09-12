@@ -31,6 +31,7 @@ import { GitCommitSheet } from "./features/threads/git/GitCommitSheet";
 import { GitConfirmSheet } from "./features/threads/git/GitConfirmSheet";
 import { GitOverviewSheet } from "./features/threads/git/GitOverviewSheet";
 import { ThreadRouteScreen } from "./features/threads/ThreadRouteScreen";
+import { SubagentSheet } from "./features/threads/SubagentSheet";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
 import { ConnectionsNewRouteScreen } from "./features/connection/ConnectionsNewRouteScreen";
 import { HomeRouteScreen } from "./features/home/HomeRouteScreen";
@@ -56,6 +57,9 @@ import { SettingsAuthRouteScreen } from "./features/settings/SettingsAuthRouteSc
 import { SettingsEnvironmentsRouteScreen } from "./features/settings/SettingsEnvironmentsRouteScreen";
 import { SettingsLegalRouteScreen } from "./features/settings/SettingsLegalRouteScreen";
 import { SettingsProjectGroupingRouteScreen } from "./features/settings/SettingsProjectGroupingRouteScreen";
+import { SettingsForkUpdateRouteScreen } from "./features/settings/SettingsForkUpdateRouteScreen";
+import { SettingsScheduledTaskFormRouteScreen } from "./features/settings/SettingsScheduledTaskFormRouteScreen";
+import { SettingsScheduledTasksRouteScreen } from "./features/settings/SettingsScheduledTasksRouteScreen";
 import { UsageLimitAccountScreen } from "./features/usage/UsageLimitsPooled";
 import { UsageRouteScreen } from "./features/usage/UsageRouteScreen";
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
@@ -186,6 +190,11 @@ const SettingsContentStack = createNativeStackNavigator({
         title: "Project Grouping",
       },
     }),
+    SettingsForkUpdate: createNativeStackScreen({
+      screen: SettingsForkUpdateRouteScreen,
+      linking: "fork-updates",
+      options: { title: "Fork Updates" },
+    }),
     SettingsClientStorage: createNativeStackScreen({
       screen: SettingsClientStorageRouteScreen,
       linking: "client-storage",
@@ -202,6 +211,20 @@ const SettingsContentStack = createNativeStackNavigator({
       linking: "usage",
       options: {
         title: "Usage",
+      },
+    }),
+    SettingsScheduledTasks: createNativeStackScreen({
+      screen: SettingsScheduledTasksRouteScreen,
+      linking: "scheduled-tasks",
+      options: {
+        title: "Scheduled",
+      },
+    }),
+    SettingsScheduledTaskForm: createNativeStackScreen({
+      screen: SettingsScheduledTaskFormRouteScreen,
+      linking: "scheduled-tasks/form",
+      options: {
+        title: "New Task",
       },
     }),
   },
@@ -339,6 +362,7 @@ const WORKSPACE_OVERLAY_ROUTES = new Set([
   "SettingsSheet",
   "ThreadReviewComment",
   "ThreadSettingsSheet",
+  "SubagentSheet",
 ]);
 
 /**
@@ -471,6 +495,16 @@ export const RootStack = createNativeStackNavigator({
       screen: ThreadRouteScreen,
       linking: THREAD_LINKING_PREFIX,
       options: GLASS_HEADER_OPTIONS,
+    }),
+    SubagentSheet: createNativeStackScreen({
+      screen: SubagentSheet,
+      linking: `${THREAD_LINKING_PREFIX}/subagent`,
+      options: {
+        ...FORM_SHEET_PRESENTATION_OPTIONS,
+        sheetAllowedDetents: [0.92],
+        sheetGrabberVisible: true,
+        headerShown: true,
+      },
     }),
     ThreadTerminal: createNativeStackScreen({
       screen: ThreadTerminalRouteScreen,

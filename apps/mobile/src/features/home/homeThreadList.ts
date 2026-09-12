@@ -26,6 +26,7 @@ import * as Order from "effect/Order";
 
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
+import { isThreadListV2SubagentThread } from "../threads/threadListV2";
 
 export type HomeProjectSortOrder = Exclude<SidebarProjectSortOrder, "manual">;
 
@@ -276,6 +277,9 @@ export function buildHomeThreadGroups(input: {
 
   for (const thread of input.threads) {
     if (thread.archivedAt !== null) {
+      continue;
+    }
+    if (isThreadListV2SubagentThread(thread)) {
       continue;
     }
     if (input.environmentId !== null && thread.environmentId !== input.environmentId) {

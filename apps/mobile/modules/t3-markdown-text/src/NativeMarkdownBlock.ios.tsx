@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { Image, Platform, ScrollView, Text, useColorScheme, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, Text, useColorScheme, View } from "react-native";
 import type { MarkdownNode } from "react-native-nitro-markdown/headless";
+import type { ColumnSort } from "@t3tools/shared/tableSort";
 
 import { CopyTextButton } from "./CopyTextButton";
 import { MarkdownTextPrimitive } from "./MarkdownTextPrimitive";
@@ -13,6 +14,11 @@ import type {
   NativeMarkdownTextStyle,
   SelectableMarkdownSkill,
 } from "./SelectableMarkdownText.types";
+import {
+  markdownTableCellText,
+  nextMarkdownTableSort,
+  sortMarkdownTableRows,
+} from "./markdownTableSort";
 
 /** Set by SelectableMarkdownText so images anywhere in the block tree can use it. */
 export const MarkdownImageRendererContext = createContext<MarkdownImageRenderer | null>(null);
@@ -335,6 +341,64 @@ function NativeTable(props: {
   readonly onLinkPress?: (href: string) => void;
 }) {
   const rows = collectTableRows(props.node);
+  const [sort, setSort] = useState<ColumnSort | null>(null);
+  const header = rows[0];
+  const bodyRows = rows.slice(1);
+  const orderedBodyRows = sort ? sortMarkdownTableRows(bodyRows, sort) : bodyRows;
+  const sortable = bodyRows.length >= 2;
+
+  if (!header) return null;
+
+  const renderCell = (cell: MarkdownNode, cellIndex: number, rowIndex: number) => (
+    <View
+      key={nodeKey(cell, cellIndex)}
+      style={{
+        width: 160,
+        borderLeftColor: props.textStyle.dividerColor,
+        borderLeftWidth: cellIndex === 0 ? 0 : 1,
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+      }}
+    >
+      {rowIndex === 0 && sortable ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Sort by ${markdownTableCellText(cell)}`}
+          accessibilityState={{ disabled: !sortable, selected: sort?.column === cellIndex }}
+          disabled={!sortable}
+          onPress={() => setSort((current) => nextMarkdownTableSort(current, cellIndex, bodyRows))}
+          style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+        >
+          <View style={{ flex: 1 }}>
+            <NativeMarkdownSelectableText
+              runs={nativeMarkdownDocumentRuns(documentFor(cell), props.skills).map((run) => ({
+                ...run,
+                bold: true,
+              }))}
+              textStyle={props.textStyle}
+              onLinkPress={props.onLinkPress}
+            />
+          </View>
+          <Text
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            style={{ color: props.textStyle.mutedColor, fontSize: 14, lineHeight: 18 }}
+          >
+            {sort?.column === cellIndex ? (sort.dir === "asc" ? "↑" : "↓") : "↕"}
+          </Text>
+        </Pressable>
+      ) : (
+        <NativeMarkdownSelectableText
+          runs={nativeMarkdownDocumentRuns(documentFor(cell), props.skills).map((run) =>
+            cell.isHeader ? { ...run, bold: true } : run,
+          )}
+          textStyle={props.textStyle}
+          onLinkPress={props.onLinkPress}
+        />
+      )}
+    </View>
+  );
+
   return (
     <ScrollView
       horizontal
@@ -351,7 +415,7 @@ function NativeTable(props: {
           overflow: "hidden",
         }}
       >
-        {rows.map((row, rowIndex) => (
+        {[header, ...orderedBodyRows].map((row, rowIndex) => (
           <View
             key={nodeKey(row, rowIndex)}
             style={{
@@ -361,26 +425,7 @@ function NativeTable(props: {
               borderTopWidth: rowIndex === 0 ? 0 : 1,
             }}
           >
-            {(row.children ?? []).map((cell, cellIndex) => (
-              <View
-                key={nodeKey(cell, cellIndex)}
-                style={{
-                  width: 160,
-                  borderLeftColor: props.textStyle.dividerColor,
-                  borderLeftWidth: cellIndex === 0 ? 0 : 1,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                }}
-              >
-                <NativeMarkdownSelectableText
-                  runs={nativeMarkdownDocumentRuns(documentFor(cell), props.skills).map((run) =>
-                    rowIndex === 0 || cell.isHeader ? { ...run, bold: true } : run,
-                  )}
-                  textStyle={props.textStyle}
-                  onLinkPress={props.onLinkPress}
-                />
-              </View>
-            ))}
+            {(row.children ?? []).map((cell, cellIndex) => renderCell(cell, cellIndex, rowIndex))}
           </View>
         ))}
       </View>

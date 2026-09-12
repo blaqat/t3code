@@ -96,6 +96,7 @@ import type { ThreadLaunchService } from "./orchestration-v2/ThreadLaunchService
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as ForkUpdateService from "./forkUpdate/ForkUpdateService.ts";
+import * as AppRebuildRelay from "./forkUpdate/AppRebuildRelay.ts";
 import {
   archivedShellStreamItemFromThreadShell,
   buildActiveShellSnapshot,
@@ -623,6 +624,7 @@ const makeWsRpcLayer = (
       );
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const forkUpdate = yield* ForkUpdateService.ForkUpdateService;
+      const appRebuildRelay = yield* AppRebuildRelay.AppRebuildRelay;
       const pullRequests = yield* PullRequestService.PullRequestService;
       const usage = yield* UsageService.UsageService;
       const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
@@ -2454,6 +2456,31 @@ const makeWsRpcLayer = (
             WS_METHODS.forkUpdateCancel,
             forkUpdate.cancel(input).pipe(Effect.map((session) => ({ session }))),
             { "rpc.aggregate": "forkUpdate" },
+          ),
+        [WS_METHODS.appRebuildSubscribeState]: (_input) =>
+          observeRpcStreamEffect(
+            WS_METHODS.appRebuildSubscribeState,
+            appRebuildRelay.subscribeState.pipe(
+              Effect.map(({ latest, changes }) => Stream.concat(Stream.make(latest), changes)),
+            ),
+            { "rpc.aggregate": "appRebuild" },
+          ),
+        [WS_METHODS.appRebuildListen]: (input) =>
+          observeRpcStreamEffect(
+            WS_METHODS.appRebuildListen,
+            input.role === "desktop" ? appRebuildRelay.listen : Effect.succeed(Stream.empty),
+            { "rpc.aggregate": "appRebuild", "app_rebuild.role": input.role },
+          ),
+        [WS_METHODS.appRebuildRequest]: (input) =>
+          observeRpcEffect(WS_METHODS.appRebuildRequest, appRebuildRelay.request(input), {
+            "rpc.aggregate": "appRebuild",
+            "app_rebuild.action": input.action,
+          }),
+        [WS_METHODS.appRebuildReportState]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.appRebuildReportState,
+            appRebuildRelay.reportState(input).pipe(Effect.as({})),
+            { "rpc.aggregate": "appRebuild" },
           ),
         [WS_METHODS.reviewGetDiffPreview]: (input) =>
           observeRpcEffect(WS_METHODS.reviewGetDiffPreview, review.getDiffPreview(input), {

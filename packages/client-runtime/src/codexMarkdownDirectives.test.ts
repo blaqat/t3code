@@ -181,6 +181,26 @@ describe("native Markdown adapters", () => {
     ]);
   });
 
+  it("splits rebuild options even when there are no artifact cards", () => {
+    expect(
+      splitCodexArtifactTemplateMarkdown(`Before\n\n${APP_REBUILD_COMPLETION_MARKER}\n\nAfter`),
+    ).toEqual([
+      { kind: "markdown", markdown: "Before\n\n", sourceOffset: 0 },
+      { kind: "app-rebuild", sourceOffset: 8 },
+      {
+        kind: "markdown",
+        markdown: "\n\nAfter",
+        sourceOffset: 8 + APP_REBUILD_COMPLETION_MARKER.length,
+      },
+    ]);
+  });
+
+  it("strips a recognized rebuild option when its thread has no resolvable tag", () => {
+    expect(splitCodexArtifactTemplateMarkdown(APP_REBUILD_COMPLETION_MARKER)).toEqual([
+      { kind: "app-rebuild", sourceOffset: 0 },
+    ]);
+  });
+
   it("leaves malformed and code artifact-template examples in Markdown", () => {
     const malformed = '::artifact-template{display_name="Hello World"}';
     const code = `\`${ARTIFACT_TEMPLATE}\``;
@@ -201,7 +221,9 @@ describe("directive copy adapter", () => {
   });
 
   it("strips the rebuild marker from copied Markdown", () => {
-    expect(renderCodexDirectivesForCopy(`Done.\n\n${APP_REBUILD_COMPLETION_MARKER}`)).toBe("Done.\n\n");
+    expect(renderCodexDirectivesForCopy(`Done.\n\n${APP_REBUILD_COMPLETION_MARKER}`)).toBe(
+      "Done.\n\n",
+    );
   });
 
   it("leaves excluded and malformed directive source unchanged", () => {

@@ -171,19 +171,6 @@ export interface ThreadFeedLatestRun {
   readonly completedAt: string | null;
 }
 
-export interface AgentSpawnSummary {
-  readonly title: string;
-  readonly status: string;
-  readonly tone: "working" | "completed" | "failed" | "stopped";
-  readonly members: ReadonlyArray<{
-    readonly title: string;
-    readonly status: string;
-    readonly tone: "working" | "completed" | "failed" | "stopped";
-    readonly detail: string | undefined;
-    readonly updatedAt: string;
-  }>;
-}
-
 function compactWorkEntryText(value: string): string {
   return value.replace(/\s+/gu, " ").trim();
 }
@@ -346,8 +333,15 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
     item.type === "fork" ||
     item.type === "thread_created" ||
     item.type === "subagent" ||
-    item.type === "system_notice"
+    item.type === "system_notice" ||
+    item.type === "handoff" ||
+    item.type === "run_interrupt_result"
   );
+}
+
+/** The request is transient bookkeeping; the result divider is the useful marker. */
+function isSkippedLifecycleActivity(activity: ThreadFeedActivity): boolean {
+  return activity.projectedItem.item.type === "run_interrupt_request";
 }
 
 function itemStatus(item: OrchestrationV2TurnItem): ThreadFeedActivity["status"] {
@@ -1056,8 +1050,9 @@ function appendActivityGroupRows(
   }
   const activities = entry.activities.filter(
     (activity) =>
-      threadFeedActivityIsVisible(activity) ||
-      (isWorking && activity.lifecycleStatus === "inProgress" && activity.runId === activeRunId),
+      !isSkippedLifecycleActivity(activity) &&
+      (threadFeedActivityIsVisible(activity) ||
+        (isWorking && activity.lifecycleStatus === "inProgress" && activity.runId === activeRunId)),
   );
   if (activities.length === 0) {
     return;
@@ -1350,11 +1345,6 @@ export function buildThreadFeed(
     const item = row.item;
     if (turnItemIsWorkspacePreparation(item)) continue;
     if (item.type === "todo_list") continue;
-    // Match the web timeline: only the terminal interrupt result is useful to
-    // users; the preceding request is transient bookkeeping.
-    if (item.type === "run_interrupt_request") {
-      continue;
-    }
     const attemptId = resolveAttemptId(item);
     const cached = projectedEntriesCache.get(row);
     if (cached?.attemptId === attemptId) {

@@ -14,7 +14,7 @@ import {
   resolveSettledThreadTimestamp,
   sortPinnedThreadsByOrderKey,
 } from "@t3tools/client-runtime/state/thread-sort";
-import type { EnvironmentId, ProjectId, ServerConfig } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ServerConfig, ThreadId } from "@t3tools/contracts";
 
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 
@@ -200,6 +200,212 @@ export function resolveThreadListV2Status(
   return "ready";
 }
 
+/** Same rule as web `isSidebarSubagentThread`: nested work is not a sibling chat. */
+export function isThreadListV2SubagentThread(
+  thread: Pick<EnvironmentThreadShell, "lineage">,
+): boolean {
+  return thread.lineage.relationshipToParent === "subagent";
+}
+
+/**
+ * Peer-list filter copied from web `filterSidebarV2VisibleThreads`.
+ * Subagent shells stay reachable via search/parent grouping, never as Home
+ * siblings. Forks are real conversations and remain visible.
+ */
+export function filterThreadListV2VisibleThreads<
+  T extends Pick<EnvironmentThreadShell, "archivedAt" | "lineage" | "environmentId" | "projectId">,
+>(threads: readonly T[], scopedProjectKeys: ReadonlySet<string> | null): T[] {
+  return threads.filter(
+    (thread) =>
+      thread.archivedAt === null &&
+      !isThreadListV2SubagentThread(thread) &&
+      (scopedProjectKeys === null ||
+        scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
+  );
+}
+
+export const THREAD_LIST_V2_NESTED = Symbol("threadListV2Nested");
+
+const NESTED_CHILD_STATUS_RANK: Record<ThreadListV2Status, number> = {
+  approval: 0,
+  input: 1,
+  working: 2,
+  failed: 3,
+  waiting: 4,
+  ready: 5,
+};
+
+export interface ThreadListV2NestedGroup {
+  readonly children: readonly EnvironmentThreadShell[];
+  /** Expand when a child is working, failed, awaiting input, or selected. */
+  readonly expandedByDefault: boolean;
+  /** Search found a child; ignore a stored collapse override so the match is visible. */
+  readonly revealedBySearch: boolean;
+  readonly nestedCount: number;
+  readonly workingCount: number;
+  readonly failedCount: number;
+  readonly awaitingInputCount: number;
+  readonly subtitle: string | null;
+  readonly selectedChildId: ThreadId | null;
+}
+
+export interface ThreadListV2NestedNavigationParams {
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly nested: true;
+  readonly parentThreadId: string;
+}
+
+type ThreadListV2NestedCarrier = EnvironmentThreadShell & {
+  readonly [THREAD_LIST_V2_NESTED]?: ThreadListV2NestedGroup;
+};
+
+function threadListV2ThreadKey(
+  thread: Pick<EnvironmentThreadShell, "environmentId" | "id">,
+): string {
+  return `${thread.environmentId}:${thread.id}`;
+}
+
+function nestedChildNeedsAttention(status: ThreadListV2Status): boolean {
+  return (
+    status === "working" ||
+    status === "waiting" ||
+    status === "failed" ||
+    status === "input" ||
+    status === "approval"
+  );
+}
+
+export function formatThreadListV2NestedSubtitle(input: {
+  readonly nestedCount: number;
+  readonly workingCount: number;
+  readonly failedCount: number;
+  readonly awaitingInputCount: number;
+}): string | null {
+  if (input.nestedCount === 0) return null;
+  const countLabel = input.nestedCount === 1 ? "1 nested" : `${input.nestedCount} nested`;
+  if (input.awaitingInputCount > 0) {
+    const awaiting =
+      input.awaitingInputCount === 1
+        ? "1 awaiting input"
+        : `${input.awaitingInputCount} awaiting input`;
+    return `${countLabel} · ${awaiting}`;
+  }
+  if (input.workingCount > 0) {
+    const working = input.workingCount === 1 ? "1 working" : `${input.workingCount} working`;
+    return `${countLabel} · ${working}`;
+  }
+  if (input.failedCount > 0) {
+    const failed = input.failedCount === 1 ? "1 failed" : `${input.failedCount} failed`;
+    return `${countLabel} · ${failed}`;
+  }
+  return countLabel;
+}
+
+export function sortThreadListV2NestedChildren<T extends EnvironmentThreadShell>(
+  children: readonly T[],
+): T[] {
+  // .sort() on a copy, not .toSorted(): Hermes doesn't ship the ES2023 method.
+  return [...children].sort((left, right) => {
+    const byStatus =
+      NESTED_CHILD_STATUS_RANK[resolveThreadListV2Status(left)] -
+      NESTED_CHILD_STATUS_RANK[resolveThreadListV2Status(right)];
+    if (byStatus !== 0) return byStatus;
+    return (
+      parseTimestampMs(right.createdAt) - parseTimestampMs(left.createdAt) ||
+      left.id.localeCompare(right.id)
+    );
+  });
+}
+
+export function shouldExpandThreadListV2NestedChildren(input: {
+  readonly children: readonly EnvironmentThreadShell[];
+  readonly selectedThreadKey?: string | null;
+}): boolean {
+  const selectedThreadKey = input.selectedThreadKey ?? null;
+  for (const child of input.children) {
+    if (nestedChildNeedsAttention(resolveThreadListV2Status(child))) return true;
+    if (selectedThreadKey !== null && threadListV2ThreadKey(child) === selectedThreadKey) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function buildThreadListV2NestedGroup(input: {
+  readonly children: readonly EnvironmentThreadShell[];
+  readonly selectedThreadKey?: string | null;
+}): ThreadListV2NestedGroup | null {
+  if (input.children.length === 0) return null;
+  const children = sortThreadListV2NestedChildren(input.children);
+  const selectedThreadKey = input.selectedThreadKey ?? null;
+  let workingCount = 0;
+  let failedCount = 0;
+  let awaitingInputCount = 0;
+  let selectedChildId: ThreadId | null = null;
+  for (const child of children) {
+    const status = resolveThreadListV2Status(child);
+    if (status === "working") workingCount += 1;
+    if (status === "failed") failedCount += 1;
+    if (status === "input" || status === "approval") awaitingInputCount += 1;
+    if (selectedThreadKey !== null && threadListV2ThreadKey(child) === selectedThreadKey) {
+      selectedChildId = child.id;
+    }
+  }
+  return {
+    children,
+    expandedByDefault: shouldExpandThreadListV2NestedChildren({
+      children,
+      selectedThreadKey,
+    }),
+    revealedBySearch: false,
+    nestedCount: children.length,
+    workingCount,
+    failedCount,
+    awaitingInputCount,
+    subtitle: formatThreadListV2NestedSubtitle({
+      nestedCount: children.length,
+      workingCount,
+      failedCount,
+      awaitingInputCount,
+    }),
+    selectedChildId,
+  };
+}
+
+export function attachThreadListV2NestedGroup(
+  thread: EnvironmentThreadShell,
+  nested: ThreadListV2NestedGroup | null,
+): EnvironmentThreadShell {
+  if (nested === null) return thread;
+  return Object.assign({ ...thread }, { [THREAD_LIST_V2_NESTED]: nested });
+}
+
+export function threadListV2NestedGroupOf(
+  thread: EnvironmentThreadShell,
+): ThreadListV2NestedGroup | null {
+  return (thread as ThreadListV2NestedCarrier)[THREAD_LIST_V2_NESTED] ?? null;
+}
+
+/** Route params the child-sheet worker must honor for a nested Home hop. */
+export function threadListV2NestedNavigationParams(input: {
+  readonly thread: Pick<EnvironmentThreadShell, "environmentId" | "id">;
+  readonly parentThreadId: ThreadId;
+}): ThreadListV2NestedNavigationParams {
+  return {
+    environmentId: String(input.thread.environmentId),
+    threadId: String(input.thread.id),
+    nested: true,
+    parentThreadId: String(input.parentThreadId),
+  };
+}
+
+export function threadListV2NestedChildKey(
+  child: Pick<EnvironmentThreadShell, "environmentId" | "id">,
+): string {
+  return `v2-child:${child.environmentId}:${child.id}`;
+}
+
 /** NaN-safe Date.parse for sort comparators: a malformed timestamp must not
     poison the whole ordering, so it sinks to the epoch instead. */
 function parseTimestampMs(isoDate: string): number {
@@ -233,6 +439,7 @@ export function getThreadListV2OrderedSection(input: {
 }): EnvironmentThreadShell[] {
   const threads = input.threads.filter((thread) => {
     if (thread.archivedAt !== null) return false;
+    if (isThreadListV2SubagentThread(thread)) return false;
     if (
       (input.settlementEnvironmentIds?.has(thread.environmentId) ?? true) &&
       thread.settledOverride === "settled" &&
@@ -267,6 +474,8 @@ export interface ThreadListV2Item {
   /** Pinned-block row: renders the pin glyph and offers Unpin. */
   readonly pinned: boolean;
   readonly isLast: boolean;
+  /** Nested subagent shells grouped under this parent. Null when none. */
+  readonly nested: ThreadListV2NestedGroup | null;
 }
 
 export interface ThreadListV2Layout {
@@ -292,8 +501,18 @@ export interface ThreadListV2ThreadListItem {
   readonly type: "v2-thread";
   readonly key: string;
   readonly item: ThreadListV2Item;
+  readonly nestedExpanded: boolean;
   /** Precomputed so recycled-list equality can see a minute-tick change. */
   readonly snoozeWakeLabelText: string | undefined;
+}
+
+export interface ThreadListV2NestedChildListItem {
+  readonly type: "v2-child";
+  readonly key: string;
+  readonly child: EnvironmentThreadShell;
+  readonly parentThreadId: ThreadId;
+  readonly parentThreadTitle: string;
+  readonly selected: boolean;
 }
 
 export interface ThreadListV2PendingListItem {
@@ -320,6 +539,7 @@ export interface ThreadListV2SettledShelfListItem {
 
 export type ThreadListV2ListItem =
   | ThreadListV2ThreadListItem
+  | ThreadListV2NestedChildListItem
   | ThreadListV2PendingListItem
   | ThreadListV2SnoozedShelfListItem
   | ThreadListV2SettledShelfListItem;
@@ -339,16 +559,42 @@ export function buildThreadListV2ListItems(input: {
   readonly settledShelfExpanded?: boolean;
   readonly settledShelfHeaderIndex?: number | null;
   readonly snoozeLabelNow?: string;
+  /** User overrides for the per-parent nested-agent disclosure state. */
+  readonly nestedExpansionOverrides?: ReadonlyMap<string, boolean>;
 }): ThreadListV2ListItem[] {
-  const threadItems = input.items.map((item): ThreadListV2ListItem => ({
-    type: "v2-thread",
-    key: `v2-thread:${item.thread.environmentId}:${item.thread.id}`,
-    item,
-    snoozeWakeLabelText:
-      item.snoozed && item.thread.snoozedUntil != null && input.snoozeLabelNow !== undefined
-        ? snoozeWakeLabel(item.thread.snoozedUntil, { now: input.snoozeLabelNow })
-        : undefined,
-  }));
+  const threadItems = input.items.map((item): ThreadListV2ThreadListItem => {
+    const parentKey = threadListV2ThreadKey(item.thread);
+    return {
+      type: "v2-thread",
+      key: `v2-thread:${item.thread.environmentId}:${item.thread.id}`,
+      item,
+      nestedExpanded:
+        item.nested !== null &&
+        (item.nested.revealedBySearch ||
+          (input.nestedExpansionOverrides?.get(parentKey) ?? item.nested.expandedByDefault)),
+      snoozeWakeLabelText:
+        item.snoozed && item.thread.snoozedUntil != null && input.snoozeLabelNow !== undefined
+          ? snoozeWakeLabel(item.thread.snoozedUntil, { now: input.snoozeLabelNow })
+          : undefined,
+    };
+  });
+  const expandThreadItems = (
+    items: ReadonlyArray<ThreadListV2ThreadListItem>,
+  ): ThreadListV2ListItem[] =>
+    items.flatMap((item) => {
+      if (!item.nestedExpanded || item.item.nested === null) return [item];
+      return [
+        item,
+        ...item.item.nested.children.map((child): ThreadListV2NestedChildListItem => ({
+          type: "v2-child",
+          key: threadListV2NestedChildKey(child),
+          child,
+          parentThreadId: child.lineage.parentThreadId ?? item.item.thread.id,
+          parentThreadTitle: item.item.thread.title,
+          selected: item.item.nested?.selectedChildId === child.id,
+        })),
+      ];
+    });
   const pendingItems = input.pendingTasks.map((pendingTask, index): ThreadListV2ListItem => ({
     type: "v2-pending",
     key: `v2-${pendingTask.key}`,
@@ -361,7 +607,10 @@ export function buildThreadListV2ListItems(input: {
   const settledShelfHeaderIndex = input.settledShelfHeaderIndex ?? null;
   const activeEnd = snoozedShelfHeaderIndex ?? settledShelfHeaderIndex ?? threadItems.length;
   const snoozedEnd = settledShelfHeaderIndex ?? threadItems.length;
-  const result: ThreadListV2ListItem[] = [...threadItems.slice(0, activeEnd), ...pendingItems];
+  const result: ThreadListV2ListItem[] = [
+    ...expandThreadItems(threadItems.slice(0, activeEnd)),
+    ...pendingItems,
+  ];
   if (snoozedShelfHeaderIndex !== null && snoozedCount > 0) {
     result.push({
       type: "v2-snoozed-shelf",
@@ -369,7 +618,7 @@ export function buildThreadListV2ListItems(input: {
       count: snoozedCount,
       expanded: input.snoozedShelfExpanded === true,
     });
-    result.push(...threadItems.slice(snoozedShelfHeaderIndex, snoozedEnd));
+    result.push(...expandThreadItems(threadItems.slice(snoozedShelfHeaderIndex, snoozedEnd)));
   }
   if (settledShelfHeaderIndex !== null && settledCount > 0) {
     result.push({
@@ -378,7 +627,7 @@ export function buildThreadListV2ListItems(input: {
       count: settledCount,
       expanded: input.settledShelfExpanded !== false,
     });
-    result.push(...threadItems.slice(settledShelfHeaderIndex));
+    result.push(...expandThreadItems(threadItems.slice(settledShelfHeaderIndex)));
   }
   return result;
 }
@@ -436,30 +685,59 @@ export function buildThreadListV2Items(input: {
   const projectKeys = input.projectRefs
     ? new Set(input.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`))
     : null;
+  const selectedThreadKey = input.selectedThreadKey ?? null;
+  const matchesSearch = (thread: EnvironmentThreadShell) =>
+    query.length === 0 ||
+    thread.title.toLocaleLowerCase().includes(query) ||
+    input.matchedThreadKeys?.has(
+      threadSearchMatchKey({
+        environmentId: thread.environmentId,
+        threadId: thread.id,
+      }),
+    ) === true;
 
-  const pinned: EnvironmentThreadShell[] = [];
-  const active: EnvironmentThreadShell[] = [];
-  const settled: EnvironmentThreadShell[] = [];
-  const snoozed: EnvironmentThreadShell[] = [];
-  let nextSnoozeWakeAt: string | null = null;
+  const subagentsByParentKey = new Map<string, EnvironmentThreadShell[]>();
+  const visibleCandidates: EnvironmentThreadShell[] = [];
   for (const thread of input.threads) {
     // Callers pass live shells. The server stamps settledOverride for the tail.
     if (input.environmentId !== null && thread.environmentId !== input.environmentId) continue;
     if (projectKeys !== null && !projectKeys.has(`${thread.environmentId}:${thread.projectId}`)) {
       continue;
     }
-    if (
-      query.length > 0 &&
-      !thread.title.toLocaleLowerCase().includes(query) &&
-      input.matchedThreadKeys?.has(
-        threadSearchMatchKey({
-          environmentId: thread.environmentId,
-          threadId: thread.id,
-        }),
-      ) !== true
-    ) {
+    if (thread.archivedAt !== null) continue;
+    if (isThreadListV2SubagentThread(thread)) {
+      const parentThreadId = thread.lineage.parentThreadId;
+      if (parentThreadId === null) continue;
+      const parentKey = `${thread.environmentId}:${parentThreadId}`;
+      const siblings = subagentsByParentKey.get(parentKey);
+      if (siblings) siblings.push(thread);
+      else subagentsByParentKey.set(parentKey, [thread]);
       continue;
     }
+    visibleCandidates.push(thread);
+  }
+
+  const parentKeysRequired = new Set<string>();
+  for (const [parentKey, children] of subagentsByParentKey) {
+    if (children.some((child) => threadListV2ThreadKey(child) === selectedThreadKey)) {
+      parentKeysRequired.add(parentKey);
+    }
+    if (query.length > 0 && children.some(matchesSearch)) {
+      parentKeysRequired.add(parentKey);
+    }
+  }
+
+  const pinned: EnvironmentThreadShell[] = [];
+  const active: EnvironmentThreadShell[] = [];
+  const settled: EnvironmentThreadShell[] = [];
+  const snoozed: EnvironmentThreadShell[] = [];
+  let nextSnoozeWakeAt: string | null = null;
+  const parentMatchedSearch = new Set<string>();
+  for (const thread of visibleCandidates) {
+    const parentKey = threadListV2ThreadKey(thread);
+    const includeForNested = parentKeysRequired.has(parentKey);
+    if (!matchesSearch(thread) && !includeForNested) continue;
+    if (matchesSearch(thread)) parentMatchedSearch.add(parentKey);
     const supportsSettlement = input.settlementEnvironmentIds?.has(thread.environmentId) ?? true;
     const supportsSnooze = input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true;
     // Snooze outranks settlement and pinning until the thread wakes.
@@ -474,8 +752,7 @@ export function buildThreadListV2Items(input: {
       }
       continue;
     }
-    const hasQueuedMessages =
-      input.queuedThreadKeys?.has(`${thread.environmentId}:${thread.id}`) === true;
+    const hasQueuedMessages = input.queuedThreadKeys?.has(parentKey) === true;
     if (supportsSettlement && thread.settledOverride === "settled" && !hasQueuedMessages) {
       settled.push(thread);
     } else if (thread.pinnedAt != null) {
@@ -485,18 +762,68 @@ export function buildThreadListV2Items(input: {
     }
   }
 
+  const nestedByParentKey = new Map<string, ThreadListV2NestedGroup>();
+  const revealOnCollapsedShelf = new Set<string>();
+  const activeParentKeys = new Set(
+    [...pinned, ...active].map((thread) => threadListV2ThreadKey(thread)),
+  );
+  for (const thread of [...pinned, ...active, ...settled, ...snoozed]) {
+    const parentKey = threadListV2ThreadKey(thread);
+    const allChildren = subagentsByParentKey.get(parentKey) ?? [];
+    const children =
+      query.length > 0 && !parentMatchedSearch.has(parentKey)
+        ? allChildren.filter(matchesSearch)
+        : allChildren;
+    const baseNested = buildThreadListV2NestedGroup({ children, selectedThreadKey });
+    const childMatchedSearch = query.length > 0 && !parentMatchedSearch.has(parentKey);
+    const nested =
+      baseNested === null
+        ? null
+        : {
+            ...baseNested,
+            // Attention expands an active parent. A settled shelf remains
+            // quiet until the user opens it, except when search specifically
+            // found a child and must reveal its parent and match.
+            expandedByDefault:
+              childMatchedSearch ||
+              (activeParentKeys.has(parentKey) && baseNested.expandedByDefault),
+            revealedBySearch: childMatchedSearch,
+          };
+    if (nested === null) continue;
+    nestedByParentKey.set(parentKey, nested);
+    if (nested.expandedByDefault) revealOnCollapsedShelf.add(parentKey);
+  }
+
+  const keepVisibleOnCollapsedShelf = (thread: EnvironmentThreadShell) => {
+    const key = threadListV2ThreadKey(thread);
+    return key === selectedThreadKey || revealOnCollapsedShelf.has(key);
+  };
+
+  const toItem = (
+    thread: EnvironmentThreadShell,
+    variant: "card" | "slim",
+    flags: { readonly snoozed: boolean; readonly pinned: boolean },
+  ): ThreadListV2Item => {
+    const nested = nestedByParentKey.get(threadListV2ThreadKey(thread)) ?? null;
+    return {
+      thread: attachThreadListV2NestedGroup(thread, nested),
+      variant,
+      snoozed: flags.snoozed,
+      pinned: flags.pinned,
+      isLast: false,
+      nested,
+    };
+  };
+
   const orderedActive = applyPendingThreadOrder(sortThreadsForListV2(active), "active", pending);
   const orderedSnoozed = [...snoozed].sort(
     (left, right) =>
       parseTimestampMs(left.snoozedUntil ?? "") - parseTimestampMs(right.snoozedUntil ?? ""),
   );
-  const selectedThreadKey = input.selectedThreadKey ?? null;
   const visibleSnoozed =
     input.snoozedShelfExpanded === true
       ? orderedSnoozed
-      : orderedSnoozed.filter(
-          (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
-        );
+      : orderedSnoozed.filter(keepVisibleOnCollapsedShelf);
   const orderedSettled = [...settled].sort(
     (left, right) =>
       parseTimestampMs(resolveSettledThreadTimestamp(right) ?? "") -
@@ -507,14 +834,12 @@ export function buildThreadListV2Items(input: {
     orderedSettled.length > settledLimit ? orderedSettled.slice(0, settledLimit) : orderedSettled;
   const selectedSettled = orderedSettled
     .slice(pagedSettled.length)
-    .find((thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey);
+    .find(keepVisibleOnCollapsedShelf);
   if (selectedSettled !== undefined) pagedSettled.push(selectedSettled);
   const visibleSettled =
     input.settledShelfExpanded !== false
       ? pagedSettled
-      : pagedSettled.filter(
-          (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
-        );
+      : pagedSettled.filter(keepVisibleOnCollapsedShelf);
 
   const items: ThreadListV2Item[] = [];
   for (const thread of applyPendingThreadOrder(
@@ -522,42 +847,18 @@ export function buildThreadListV2Items(input: {
     "pinned",
     pending,
   )) {
-    items.push({
-      thread,
-      variant: "card",
-      snoozed: false,
-      pinned: true,
-      isLast: false,
-    });
+    items.push(toItem(thread, "card", { snoozed: false, pinned: true }));
   }
   for (const thread of orderedActive) {
-    items.push({
-      thread,
-      variant: "card",
-      snoozed: false,
-      pinned: false,
-      isLast: false,
-    });
+    items.push(toItem(thread, "card", { snoozed: false, pinned: false }));
   }
   const snoozedShelfHeaderIndex = orderedSnoozed.length > 0 ? items.length : null;
   for (const thread of visibleSnoozed) {
-    items.push({
-      thread,
-      variant: "slim",
-      snoozed: true,
-      pinned: false,
-      isLast: false,
-    });
+    items.push(toItem(thread, "slim", { snoozed: true, pinned: false }));
   }
   const settledShelfHeaderIndex = orderedSettled.length > 0 ? items.length : null;
   for (const thread of visibleSettled) {
-    items.push({
-      thread,
-      variant: "slim",
-      snoozed: false,
-      pinned: false,
-      isLast: false,
-    });
+    items.push(toItem(thread, "slim", { snoozed: false, pinned: false }));
   }
   const last = items.at(-1);
   if (last) {

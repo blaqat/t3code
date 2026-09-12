@@ -729,6 +729,36 @@ describe("buildHomeThreadGroups", () => {
     expect(groups[0]?.threads.map((candidate) => candidate.id)).toEqual(["thread-content"]);
   });
 
+  it("keeps subagent shells out of legacy Home peers", () => {
+    const environmentId = EnvironmentId.make("environment-1");
+    const project = makeProject({
+      environmentId,
+      id: ProjectId.make("project-1"),
+      title: "T3 Code",
+    });
+    const parent = makeThread({
+      environmentId,
+      id: ThreadId.make("parent"),
+      projectId: project.id,
+      title: "Parent",
+    });
+    const child = makeThread({
+      environmentId,
+      id: ThreadId.make("child"),
+      projectId: project.id,
+      title: "Child",
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent",
+      },
+    });
+
+    expect(buildGroups([project], [child, parent])[0]?.threads.map((thread) => thread.id)).toEqual([
+      parent.id,
+    ]);
+  });
+
   it("targets quick new threads at the group member with the newest thread", () => {
     const laptopEnv = EnvironmentId.make("environment-laptop");
     const desktopEnv = EnvironmentId.make("environment-desktop");

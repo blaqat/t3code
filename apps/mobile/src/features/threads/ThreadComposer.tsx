@@ -86,6 +86,7 @@ import {
 } from "../voice-input/ComposerDictationControl";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
+import { formatMessageReferenceChipLabel, type MessageReferenceChip } from "../../lib/messageLink";
 import {
   type ExistingThreadSettingsRouteSession,
   useExistingThreadSettingsRoutePresentation,
@@ -144,6 +145,8 @@ export interface ThreadComposerProps {
   readonly onUpdateModelSelection: (modelSelection: ModelSelection) => void;
   readonly onUpdateRuntimeMode: (runtimeMode: RuntimeMode) => void;
   readonly onUpdateInteractionMode: (interactionMode: ProviderInteractionMode) => void;
+  readonly messageReferences?: ReadonlyArray<MessageReferenceChip>;
+  readonly onRemoveMessageReference?: (sourceUrl: string) => void;
   readonly onExpandedChange?: (expanded: boolean) => void;
   /** Fires on editor focus/blur; hosts use it to vet stale keyboard state. */
   readonly onEditorFocusChange?: (focused: boolean) => void;
@@ -648,6 +651,24 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
               className={isExpanded ? "px-[14px]" : "min-w-0 flex-1 px-[4px]"}
               layout={COMPOSER_LAYOUT_TRANSITION}
             >
+              {isExpanded && props.messageReferences && props.messageReferences.length > 0 ? (
+                <View className="mb-2 flex-row flex-wrap gap-1.5">
+                  {props.messageReferences.map((reference) => (
+                    <Pressable
+                      key={reference.sourceUrl}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${formatMessageReferenceChipLabel(reference)} reference`}
+                      className="max-w-full flex-row items-center rounded-full border border-border bg-subtle px-2.5 py-1 active:opacity-60"
+                      onPress={() => props.onRemoveMessageReference?.(reference.sourceUrl)}
+                    >
+                      <Text className="shrink text-xs text-foreground-muted" numberOfLines={1}>
+                        {formatMessageReferenceChipLabel(reference)}
+                      </Text>
+                      <Text className="ml-1 text-xs text-foreground-tertiary">×</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
               <ComposerEditor
                 ref={inputRef}
                 multiline

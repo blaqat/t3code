@@ -1,5 +1,4 @@
 import {
-  EnvironmentId,
   ForkFeatureId,
   type ForkUpdateInventory,
   type ForkUpdateSession,
@@ -14,12 +13,9 @@ import {
   describeForkUpdateSession,
   getSettingsRebuildButtonLabel,
   isActiveForkUpdateSession,
-  resolveForkUpdateProject,
   resolveForkUpdateUpstreamBranch,
   unresolvedForkUpdateCollisions,
 } from "./forkUpdate.logic";
-
-const environmentId = EnvironmentId.make("env-1");
 
 function inventory(overrides: Partial<ForkUpdateInventory> = {}): ForkUpdateInventory {
   return {
@@ -37,37 +33,6 @@ describe("forkUpdate.logic", () => {
     expect(resolveForkUpdateUpstreamBranch(undefined)).toBe("main");
     expect(resolveForkUpdateUpstreamBranch("")).toBe("main");
     expect(resolveForkUpdateUpstreamBranch("  feature/try-me  ")).toBe("feature/try-me");
-  });
-
-  it("prefers the project whose workspace matches the server cwd", () => {
-    const matched = {
-      id: "t3code",
-      environmentId,
-      workspaceRoot: "/work/t3code",
-    };
-    const other = { id: "other", environmentId, workspaceRoot: "/work/other" };
-    expect(
-      resolveForkUpdateProject({
-        projects: [other, matched],
-        environmentId,
-        serverCwd: "/work/t3code",
-      }),
-    ).toEqual({ matched, hint: matched });
-  });
-
-  it("does not treat the oldest project as the fork when cwd does not match", () => {
-    const first = {
-      id: "first",
-      environmentId,
-      workspaceRoot: "/work/first",
-    };
-    expect(
-      resolveForkUpdateProject({
-        projects: [first, { id: "other", environmentId, workspaceRoot: "/work/other" }],
-        environmentId,
-        serverCwd: "/unrelated",
-      }),
-    ).toEqual({ matched: null, hint: first });
   });
 
   it("describes inventory and gates starting an update", () => {

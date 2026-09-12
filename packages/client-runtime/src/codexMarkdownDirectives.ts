@@ -68,7 +68,8 @@ export type CodexArtifactTemplateMarkdownSegment =
       readonly kind: "artifact-template";
       readonly sourceOffset: number;
       readonly template: CodexArtifactTemplate;
-    };
+    }
+  | { readonly kind: "app-rebuild"; readonly sourceOffset: number };
 
 function asConstruct(value: Construct | Construct[] | undefined, label: string): Construct {
   const construct = Array.isArray(value) ? value[0] : value;
@@ -477,25 +478,25 @@ export function renderCodexDirectivesForCopy(markdown: string): string {
 export function splitCodexArtifactTemplateMarkdown(
   markdown: string,
 ): ReadonlyArray<CodexArtifactTemplateMarkdownSegment> {
-  if (!markdown.includes(`::${CODEX_ARTIFACT_TEMPLATE_NAME}`)) {
+  if (
+    !markdown.includes(`::${CODEX_ARTIFACT_TEMPLATE_NAME}`) &&
+    !markdown.includes(APP_REBUILD_COMPLETION_MARKER)
+  ) {
     return [{ kind: "markdown", markdown, sourceOffset: 0 }];
   }
 
   const matches: DirectiveMatch[] = [];
   collectDirectiveMatches(parseCodexMarkdown(markdown), matches);
-  const templates = matches
-    .filter(
-      (match): match is DirectiveMatch & { readonly template: CodexArtifactTemplate } =>
-        match.template !== undefined,
-    )
+  const cards = matches
+    .filter((match) => match.template !== undefined || match.strip === true)
     .sort((left, right) => left.start - right.start);
-  if (templates.length === 0) {
+  if (cards.length === 0) {
     return [{ kind: "markdown", markdown, sourceOffset: 0 }];
   }
 
   const segments: CodexArtifactTemplateMarkdownSegment[] = [];
   let cursor = 0;
-  for (const match of templates) {
+  for (const match of cards) {
     if (match.start > cursor) {
       segments.push({
         kind: "markdown",
@@ -503,11 +504,15 @@ export function splitCodexArtifactTemplateMarkdown(
         sourceOffset: cursor,
       });
     }
-    segments.push({
-      kind: "artifact-template",
-      sourceOffset: match.start,
-      template: match.template,
-    });
+    if (match.template !== undefined) {
+      segments.push({
+        kind: "artifact-template",
+        sourceOffset: match.start,
+        template: match.template,
+      });
+    } else if (match.strip === true) {
+      segments.push({ kind: "app-rebuild", sourceOffset: match.start });
+    }
     cursor = match.end;
   }
   if (cursor < markdown.length) {

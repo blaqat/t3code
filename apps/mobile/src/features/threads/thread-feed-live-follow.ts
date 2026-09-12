@@ -27,6 +27,18 @@ export function resolveThreadWorkGroupInitialScroll(
   return index >= 0 && position ? { index, viewOffset: -position.offsetWithinRow } : undefined;
 }
 
+/** Keep the linked message under the header, matching the web timeline offset. */
+export const THREAD_FEED_DEEP_LINK_VIEW_OFFSET = 96;
+
+export function resolveThreadFeedDeepLinkScroll(
+  rows: ReadonlyArray<{ readonly type: string; readonly id: string }>,
+  messageId: string | null,
+) {
+  if (messageId === null) return undefined;
+  const index = rows.findIndex((row) => row.type === "message" && row.id === messageId);
+  return index >= 0 ? { index, viewOffset: THREAD_FEED_DEEP_LINK_VIEW_OFFSET } : undefined;
+}
+
 export function shouldFollowThreadWorkGroupAppend(input: {
   readonly previousRows: ReadonlyArray<{ readonly id: string }>;
   readonly rows: ReadonlyArray<{ readonly id: string }>;

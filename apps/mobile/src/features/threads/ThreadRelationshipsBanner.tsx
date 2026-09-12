@@ -18,12 +18,21 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, View } from "react-nat
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/AppText";
+import { ProviderIcon } from "../../components/ProviderIcon";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
-import { useThreadShells } from "../../state/entities";
+import { useEnvironmentServerConfig, useThreadShells } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useThreadProjection } from "../../state/use-thread-detail";
 import { useArchivedThreadSnapshots } from "../archive/useArchivedThreadSnapshots";
+import { openSubagentSheet } from "./subagentSheetNavigation";
+import {
+  describeThreadLineageModel,
+  relatedThreadOpenParams,
+  threadLineageModelMetaText,
+  threadLineageProviderEntries,
+  type ThreadLineageModelSummary,
+} from "./threadLineageModel";
 
 function relationshipLabel(edge: ThreadRelationshipEdge, currentThreadId: ThreadId): string {
   if (edge.kind === "transfer") {
@@ -51,6 +60,29 @@ function threadAvailability(
   return null;
 }
 
+function relationshipThreadTitle(input: {
+  readonly title: string;
+  readonly isSubagent: boolean;
+}): string {
+  if (!input.isSubagent) return input.title;
+  return input.title.replace(/^Subagent:\s*/i, "");
+}
+
+function ThreadLineageModelMeta(props: { readonly summary: ThreadLineageModelSummary }) {
+  return (
+    <View className="mt-px flex-row items-center gap-1">
+      {props.summary.driverKind ? (
+        <View className="opacity-55">
+          <ProviderIcon provider={props.summary.driverKind} size={10} />
+        </View>
+      ) : null}
+      <Text className="min-w-0 flex-1 text-2xs text-foreground-muted" numberOfLines={1}>
+        {threadLineageModelMetaText(props.summary)}
+      </Text>
+    </View>
+  );
+}
+
 const EMPTY_THREAD_SHELLS: ReadonlyArray<OrchestrationV2ThreadShell> = [];
 
 export function ThreadRelationshipsBanner(props: {
@@ -60,6 +92,11 @@ export function ThreadRelationshipsBanner(props: {
   const scopedProjection = useThreadProjection(props);
   const projection = scopedProjection?.projection ?? null;
   const threadShells = useThreadShells();
+  const serverConfig = useEnvironmentServerConfig(props.environmentId);
+  const instanceEntries = useMemo(
+    () => threadLineageProviderEntries(serverConfig?.providers ?? []),
+    [serverConfig],
+  );
   const environmentIds = useMemo(() => [props.environmentId], [props.environmentId]);
   const archived = useArchivedThreadSnapshots(environmentIds);
   const archivedShells =
@@ -112,7 +149,13 @@ export function ThreadRelationshipsBanner(props: {
     ? `${relationshipLabel(primaryParent.edge, props.threadId)}: ${primaryNode?.thread?.title ?? "related thread"}`
     : "Agent session connected";
 
-  const openThread = (threadId: ThreadId, archivedThread: boolean) => {
+  const currentThreadTitle = graph.nodes.get(props.threadId)?.thread?.title ?? "Parent thread";
+
+  const openThread = (
+    threadId: ThreadId,
+    archivedThread: boolean,
+    edge?: Pick<ThreadRelationshipEdge, "kind" | "sourceThreadId">,
+  ) => {
     setVisible(false);
     void Haptics.selectionAsync();
     if (archivedThread) {
@@ -122,10 +165,29 @@ export function ThreadRelationshipsBanner(props: {
       });
       return;
     }
-    navigation.navigate("Thread", {
-      environmentId: props.environmentId,
-      threadId,
-    });
+    const openingSubagentChild =
+      edge?.kind === "subagent" && edge.sourceThreadId === props.threadId;
+    if (openingSubagentChild) {
+      openSubagentSheet(navigation, {
+        environmentId: String(props.environmentId),
+        threadId: String(threadId),
+        nested: true,
+        parentThreadId: String(props.threadId),
+        parentThreadTitle: currentThreadTitle,
+      });
+      return;
+    }
+    navigation.navigate(
+      "Thread",
+      edge
+        ? relatedThreadOpenParams({
+            environmentId: props.environmentId,
+            currentThreadId: props.threadId,
+            targetThreadId: threadId,
+            edge,
+          })
+        : { environmentId: props.environmentId, threadId },
+    );
   };
 
   const merge = async () => {
@@ -219,19 +281,40 @@ export function ThreadRelationshipsBanner(props: {
             <ScrollView contentContainerStyle={{ gap: 8 }} showsVerticalScrollIndicator={false}>
               {rows.map(({ threadId, edge }) => {
                 const node = graph.nodes.get(threadId);
-                const availability = threadAvailability(
-                  node?.thread ?? null,
-                  node?.missing ?? true,
-                );
+                const relatedThread = node?.thread ?? null;
+                const isSubagent = edge.kind === "subagent";
+                const availability = threadAvailability(relatedThread, node?.missing ?? true);
                 const archivedThread = availability === "Archived";
                 const disabled = availability === "Unavailable" || availability === "Deleted";
+                const relationship = relationshipLabel(edge, props.threadId);
+                const threadTitle = relationshipThreadTitle({
+                  title: relatedThread?.title ?? threadId,
+                  isSubagent,
+                });
+                const modelSummary =
+                  relatedThread === null
+                    ? null
+                    : describeThreadLineageModel({
+                        modelSelection: relatedThread.modelSelection,
+                        providerEntry: instanceEntries.find(
+                          (providerEntry) =>
+                            providerEntry.instanceId === relatedThread.modelSelection.instanceId,
+                        ),
+                        instanceEntries,
+                      });
+                const modelMeta = modelSummary ? threadLineageModelMetaText(modelSummary) : null;
                 return (
                   <Pressable
                     key={`${edge.kind}:${threadId}`}
                     accessibilityRole={disabled ? undefined : "link"}
+                    accessibilityLabel={
+                      disabled
+                        ? undefined
+                        : [relationship, threadTitle, modelMeta].filter(Boolean).join(", ")
+                    }
                     accessibilityState={{ disabled }}
                     disabled={disabled}
-                    onPress={() => openThread(threadId, archivedThread)}
+                    onPress={() => openThread(threadId, archivedThread, edge)}
                     className="min-h-14 flex-row items-center gap-3 rounded-2xl border border-adaptive-neutral-300-a60-white-a12 bg-card px-3 py-2.5"
                   >
                     <View className="h-8 w-8 items-center justify-center rounded-full bg-adaptive-neutral-200-a70-white-a8">
@@ -244,11 +327,12 @@ export function ThreadRelationshipsBanner(props: {
                     </View>
                     <View className="min-w-0 flex-1">
                       <Text className="text-3xs uppercase tracking-wide text-foreground-muted">
-                        {relationshipLabel(edge, props.threadId)}
+                        {relationship}
                       </Text>
                       <Text className="font-t3-medium text-sm text-foreground" numberOfLines={1}>
-                        {node?.thread?.title ?? threadId}
+                        {threadTitle}
                       </Text>
+                      {modelSummary ? <ThreadLineageModelMeta summary={modelSummary} /> : null}
                     </View>
                     {availability ? (
                       <Text className="text-2xs text-foreground-muted">{availability}</Text>

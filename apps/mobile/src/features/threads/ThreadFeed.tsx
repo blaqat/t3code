@@ -1,4 +1,5 @@
 import * as Haptics from "expo-haptics";
+import type { MenuAction } from "@react-native-menu/menu";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import { useViewabilityAmount, type LegendListRef } from "@legendapp/list/react-native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -6,6 +7,7 @@ import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-mes
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   ThreadId,
+  APP_REBUILD_COMPLETION_MARKER,
   type ChatAttachment,
   type ChatFileAttachment,
   type ChatImageAttachment,
@@ -59,6 +61,7 @@ import {
   Alert,
   Image,
   Platform,
+  Share,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -86,6 +89,7 @@ import { useFontFamily } from "../../lib/useFontFamily";
 import { renderAssistantCitationsAsText } from "@t3tools/shared/assistantCitations";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { buildMessageLink } from "../../lib/messageLink";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import { hasWideMarkdownBlock } from "../../lib/wideMarkdownBlocks";
@@ -111,6 +115,7 @@ import {
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "../../components/CopyTextButton";
+import { ControlPillMenu } from "../../components/ControlPill";
 import {
   parseReviewCommentMessageSegments,
   type ReviewInlineComment,
@@ -151,10 +156,12 @@ import {
   threadFeedRunIsUnsettled,
   isContextCompactionActivityGroup,
   type ThreadFeedEntry,
+  type ThreadFeedMessage,
   type ThreadFeedLatestRun,
 } from "../../lib/threadActivity";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import {
+  resolveThreadFeedDeepLinkScroll,
   resolveThreadFeedLiveFollow,
   type ThreadFeedLiveFollowEvent,
   type ThreadWorkGroupScrollPosition,
@@ -169,6 +176,8 @@ import {
   ThreadWorkLog,
   WORK_GROUP_TOGGLE_HEIGHT,
 } from "./thread-work-log";
+import { isV2LifecycleActivity, V2LifecycleRows } from "./V2LifecycleRows";
+import { openSubagentSheet } from "./subagentSheetNavigation";
 import { appendPendingThreadMessages, type PendingThreadFeedEntry } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
@@ -197,6 +206,7 @@ import { waitForThreadShellReady } from "./threadForkNavigation";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import { fileChipMenu, resolveFileChipTarget, type FileChipAction } from "./fileChipMenu";
 import { useFileChipShare } from "./useFileChipShare";
+import { AppRebuildCard, hasAppRebuildOption } from "./AppRebuildCard";
 import {
   MarkdownImageAvailableWidthContext,
   ThreadMarkdownImage,
@@ -269,6 +279,7 @@ export interface ThreadFeedProps {
   readonly listRef: RefObject<LegendListRef | null>;
   readonly freeze: SharedValue<boolean>;
   readonly anchorMessageId: MessageId | null;
+  readonly deepLinkMessageId: MessageId | null;
   readonly submittedMessageId: MessageId | null;
   readonly contentInsetEndAdjustment: SharedValue<number>;
   readonly contentTopInset?: number;
@@ -282,6 +293,32 @@ export interface ThreadFeedProps {
   readonly onEndFollowEnabledChange?: (enabled: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
+  readonly onCiteMessage: (message: ThreadFeedMessage) => void;
+}
+
+const MESSAGE_ACTIONS: MenuAction[] = [
+  { id: "copy-link", title: "Copy link" },
+  { id: "share", title: "Share" },
+  { id: "copy-text", title: "Copy text" },
+  { id: "cite", title: "Cite" },
+];
+
+function MessageActionMenu(props: {
+  readonly message: ThreadFeedMessage;
+  readonly onAction: (message: ThreadFeedMessage, actionId: string) => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <ControlPillMenu
+      actions={MESSAGE_ACTIONS}
+      shouldOpenOnLongPress
+      onPressAction={({ nativeEvent }) => props.onAction(props.message, nativeEvent.event)}
+    >
+      <Pressable accessibilityRole="none" onPress={() => undefined}>
+        {props.children}
+      </Pressable>
+    </ControlPillMenu>
+  );
 }
 
 async function waitForThreadShell(
@@ -850,6 +887,9 @@ interface MarkdownLinkHandlers {
 
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly renderAppRebuild: boolean;
   readonly markdownStyles: MarkdownStyleSet;
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
@@ -870,6 +910,15 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
           onUse={props.onUseArtifactTemplate}
         />
       );
+    }
+    if (segment.kind === "app-rebuild") {
+      return props.renderAppRebuild ? (
+        <AppRebuildCard
+          key={`app-rebuild:${segment.sourceOffset}`}
+          environmentId={props.environmentId}
+          threadId={props.threadId}
+        />
+      ) : null;
     }
     if (segment.markdown.trim().length === 0) return null;
 
@@ -1448,6 +1497,9 @@ function renderFeedEntry(
     readonly onToggleWorkGroup: (groupId: string, anchorKey?: string) => void;
     readonly onToggleWorkRow: (rowId: string, anchorKey?: string) => void;
     readonly onToggleTurnFold: (runId: RunId) => void;
+    readonly onOpenSubagent: (threadId: ThreadId) => void;
+    readonly onOpenThread: (threadId: ThreadId) => void;
+    readonly onMessageAction: (message: ThreadFeedMessage, actionId: string) => void;
     readonly onPressPreview: (source: FilePreviewSource) => void;
     readonly onPressVideo: (attachment: ChatFileAttachment, sourceIdentifier: string) => void;
     readonly markdownLinkHandlers: MarkdownLinkHandlers;
@@ -1522,42 +1574,17 @@ function renderFeedEntry(
     );
   }
 
-  if (entry.type === "activity-group" && isContextCompactionActivityGroup(entry)) {
-    const label = entry.activities[0]!.summary;
-    const active =
-      props.unsettledTurnId !== null &&
-      entry.runId === props.unsettledTurnId &&
-      entry.activities[0]!.projectedItem.item.status === "running";
+  if (
+    entry.type === "activity-group" &&
+    entry.activities.some((activity) => isV2LifecycleActivity(activity))
+  ) {
     return (
-      <View
-        accessible
-        accessibilityLabel={label}
-        className="mb-3 flex-row items-center gap-3 px-1 py-1"
-      >
-        <View className="h-px flex-1 bg-adaptive-neutral-200-a80-white-a8" />
-        <View className="shrink-0 flex-row items-center gap-1.5">
-          <SymbolView
-            name="arrow.down.right.and.arrow.up.left"
-            size={12}
-            tintColor={iconSubtleColor}
-            type="monochrome"
-          />
-          {active ? (
-            <ShimmeringWorkContent
-              className="flex-none"
-              textClassName="font-t3-medium"
-              compact
-              icon="brain"
-              iconSubtleColor={iconSubtleColor}
-              label={label}
-              showIcon={false}
-            />
-          ) : (
-            <Text className="font-t3-medium text-xs text-foreground-muted">{label}</Text>
-          )}
-        </View>
-        <View className="h-px flex-1 bg-adaptive-neutral-200-a80-white-a8" />
-      </View>
+      <V2LifecycleRows
+        activities={entry.activities}
+        iconSubtleColor={iconSubtleColor}
+        onOpenSubagent={props.onOpenSubagent}
+        onOpenThread={props.onOpenThread}
+      />
     );
   }
 
@@ -1566,6 +1593,8 @@ function renderFeedEntry(
     const isUser = message.role === "user";
     const presentation = resolveUserMessagePresentation(message);
     const renderedText = renderAssistantCitationsAsText(presentation.text);
+    const showAppRebuildOption = !isUser && hasAppRebuildOption(renderedText);
+    const markdownText = renderedText;
     const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
     const timestampLabel = formatMessageTime(isUser ? message.createdAt : message.updatedAt);
     const attachments = message.attachments ?? [];
@@ -1575,7 +1604,7 @@ function renderFeedEntry(
     // children during the unclamped pass and never moves them once the width
     // is clamped, so the paragraphs around the block end up drawn on top of
     // each other. Pinning the width removes that pass.
-    const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
+    const hasWideBlock = hasWideMarkdownBlock(markdownText, WIDE_MARKDOWN_BLOCK_OPTIONS);
     const assistantTurnStillInProgress =
       message.role === "assistant" &&
       props.unsettledTurnId !== null &&
@@ -1590,215 +1619,222 @@ function renderFeedEntry(
       const enterAnimated = isFreshTimestamp(message.createdAt);
       const intentBadge = resolveUserMessageIntentBadge(message.inputIntent);
       return (
-        <Animated.View
-          className="mb-5 items-end"
-          {...(enterAnimated ? { entering: FadeInUp.duration(220) } : {})}
-        >
-          {presentation.isAutomation || message.createdBy === "agent" ? (
-            <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
-              {presentation.isAutomation ? "Sent by automation" : "Sent by another agent"}
-            </Text>
-          ) : null}
-          <View
-            className="min-w-0 gap-2 rounded-[20px] px-3.5 py-2.5"
-            style={{
-              backgroundColor: userBubbleColor,
-              maxWidth: props.userBubbleMaxWidth,
-              ...(hasReviewCommentContext
-                ? { width: props.reviewCommentBubbleWidth }
-                : hasWideBlock
-                  ? { width: props.userBubbleMaxWidth }
-                  : null),
-            }}
+        <MessageActionMenu message={message} onAction={props.onMessageAction}>
+          <Animated.View
+            className="mb-5 items-end"
+            {...(enterAnimated ? { entering: FadeInUp.duration(220) } : {})}
           >
-            {presentation.text.trim().length > 0 ? (
-              <MarkdownImageAvailableWidthContext
-                value={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
-              >
-                <UserMessageContent
-                  text={renderedText}
-                  markdownStyles={styles}
-                  reviewCommentColors={props.reviewCommentColors}
-                  skills={props.skills}
-                  linkHandlers={props.markdownLinkHandlers}
-                  renderImage={props.renderMarkdownImage}
-                />
-              </MarkdownImageAvailableWidthContext>
+            {presentation.isAutomation || message.createdBy === "agent" ? (
+              <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
+                {presentation.isAutomation ? "Sent by automation" : "Sent by another agent"}
+              </Text>
             ) : null}
-            {entry.pendingMessage?.attachments.map((attachment) =>
-              attachment.type === "image" && attachment.uploadedAttachmentId ? (
-                <MessageAttachmentImage
-                  key={attachment.id}
-                  environmentId={props.environmentId}
-                  attachmentId={attachment.uploadedAttachmentId}
-                  name={attachment.name}
-                  mimeType={attachment.mimeType}
-                  className="h-[140px] w-[180px] rounded-[14px]"
-                  onPressPreview={props.onPressPreview}
-                />
-              ) : attachment.type === "image" ? (
-                <Image
-                  key={attachment.id}
-                  source={{ uri: attachment.previewUri }}
-                  accessibilityLabel={attachment.name}
-                  style={{ width: 180, height: 140, borderRadius: 14 }}
-                />
-              ) : (
-                <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
-              ),
-            )}
-            {attachments.map((attachment) => {
-              return isImageAttachment(attachment) ? (
-                <MessageAttachmentImage
-                  key={attachment.id}
-                  environmentId={props.environmentId}
-                  attachmentId={attachment.id}
-                  name={attachment.name}
-                  mimeType={attachment.mimeType}
-                  className="aspect-[1.3] w-full rounded-[14px] bg-white/15"
-                  onPressPreview={props.onPressPreview}
-                />
-              ) : isFileAttachment(attachment) ? (
-                <MessageAttachmentFile
-                  key={attachment.id}
-                  environmentId={props.environmentId}
-                  attachment={attachment}
-                  onPressPreview={props.onPressPreview}
-                  onPressVideo={props.onPressVideo}
-                />
-              ) : (
-                <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
-              );
-            })}
-          </View>
-          <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
-            {intentBadge ? (
-              <View
-                accessible
-                accessibilityRole="text"
-                accessibilityLabel={intentBadge.accessibilityLabel}
-                className={cn(
-                  "rounded-full border px-1.5 py-0.5",
-                  intentBadge.tone === "queued"
-                    ? "border-adaptive-amber-500-a25-400-a25 bg-adaptive-amber-500-a10-400-a10"
-                    : "border-adaptive-sky-500-a25-400-a25 bg-adaptive-sky-500-a10-400-a10",
-                )}
-              >
-                <Text
+            <View
+              className="min-w-0 gap-2 rounded-[20px] px-3.5 py-2.5"
+              style={{
+                backgroundColor: userBubbleColor,
+                maxWidth: props.userBubbleMaxWidth,
+                ...(hasReviewCommentContext
+                  ? { width: props.reviewCommentBubbleWidth }
+                  : hasWideBlock
+                    ? { width: props.userBubbleMaxWidth }
+                    : null),
+              }}
+            >
+              {presentation.text.trim().length > 0 ? (
+                <MarkdownImageAvailableWidthContext
+                  value={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
+                >
+                  <UserMessageContent
+                    text={renderedText}
+                    markdownStyles={styles}
+                    reviewCommentColors={props.reviewCommentColors}
+                    skills={props.skills}
+                    linkHandlers={props.markdownLinkHandlers}
+                    renderImage={props.renderMarkdownImage}
+                  />
+                </MarkdownImageAvailableWidthContext>
+              ) : null}
+              {entry.pendingMessage?.attachments.map((attachment) =>
+                attachment.type === "image" && attachment.uploadedAttachmentId ? (
+                  <MessageAttachmentImage
+                    key={attachment.id}
+                    environmentId={props.environmentId}
+                    attachmentId={attachment.uploadedAttachmentId}
+                    name={attachment.name}
+                    mimeType={attachment.mimeType}
+                    className="h-[140px] w-[180px] rounded-[14px]"
+                    onPressPreview={props.onPressPreview}
+                  />
+                ) : attachment.type === "image" ? (
+                  <Image
+                    key={attachment.id}
+                    source={{ uri: attachment.previewUri }}
+                    accessibilityLabel={attachment.name}
+                    style={{ width: 180, height: 140, borderRadius: 14 }}
+                  />
+                ) : (
+                  <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
+                ),
+              )}
+              {attachments.map((attachment) => {
+                return isImageAttachment(attachment) ? (
+                  <MessageAttachmentImage
+                    key={attachment.id}
+                    environmentId={props.environmentId}
+                    attachmentId={attachment.id}
+                    name={attachment.name}
+                    mimeType={attachment.mimeType}
+                    className="aspect-[1.3] w-full rounded-[14px] bg-white/15"
+                    onPressPreview={props.onPressPreview}
+                  />
+                ) : isFileAttachment(attachment) ? (
+                  <MessageAttachmentFile
+                    key={attachment.id}
+                    environmentId={props.environmentId}
+                    attachment={attachment}
+                    onPressPreview={props.onPressPreview}
+                    onPressVideo={props.onPressVideo}
+                  />
+                ) : (
+                  <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
+                );
+              })}
+            </View>
+            <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
+              {intentBadge ? (
+                <View
+                  accessible
+                  accessibilityRole="text"
+                  accessibilityLabel={intentBadge.accessibilityLabel}
                   className={cn(
-                    "font-t3-medium text-2xs tracking-wide",
+                    "rounded-full border px-1.5 py-0.5",
                     intentBadge.tone === "queued"
-                      ? "text-adaptive-amber-700-300"
-                      : "text-adaptive-sky-700-300",
+                      ? "border-adaptive-amber-500-a25-400-a25 bg-adaptive-amber-500-a10-400-a10"
+                      : "border-adaptive-sky-500-a25-400-a25 bg-adaptive-sky-500-a10-400-a10",
                   )}
                 >
-                  {intentBadge.label}
-                </Text>
-              </View>
-            ) : null}
-            <Text className="font-t3-medium text-xs tabular-nums text-adaptive-neutral-600-400">
-              {entry.pendingMessage && !entry.acknowledged ? "Pending" : timestampLabel}
-            </Text>
-            {entry.pendingMessage &&
-            !entry.acknowledged &&
-            !entry.pendingMessage.creation &&
-            entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Edit pending message"
-                hitSlop={8}
-                className="size-7 items-center justify-center"
-                onPress={() => {
-                  if (entry.pendingMessage) props.onEditPendingMessage(entry.pendingMessage);
-                }}
-              >
-                <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
-              </Pressable>
-            ) : null}
-            {presentation.text.trim().length > 0 ? (
-              <CopyTextButton
-                accessibilityLabel="Copy message"
-                text={presentation.text}
-                tintColor={iconSubtleColor}
-                buttonSize={28}
-                iconSize={13}
-              />
-            ) : null}
-          </View>
-        </Animated.View>
+                  <Text
+                    className={cn(
+                      "font-t3-medium text-2xs tracking-wide",
+                      intentBadge.tone === "queued"
+                        ? "text-adaptive-amber-700-300"
+                        : "text-adaptive-sky-700-300",
+                    )}
+                  >
+                    {intentBadge.label}
+                  </Text>
+                </View>
+              ) : null}
+              <Text className="font-t3-medium text-xs tabular-nums text-adaptive-neutral-600-400">
+                {entry.pendingMessage && !entry.acknowledged ? "Pending" : timestampLabel}
+              </Text>
+              {entry.pendingMessage &&
+              !entry.acknowledged &&
+              !entry.pendingMessage.creation &&
+              entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit pending message"
+                  hitSlop={8}
+                  className="size-7 items-center justify-center"
+                  onPress={() => {
+                    if (entry.pendingMessage) props.onEditPendingMessage(entry.pendingMessage);
+                  }}
+                >
+                  <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
+                </Pressable>
+              ) : null}
+              {presentation.text.trim().length > 0 ? (
+                <CopyTextButton
+                  accessibilityLabel="Copy message"
+                  text={presentation.text}
+                  tintColor={iconSubtleColor}
+                  buttonSize={28}
+                  iconSize={13}
+                />
+              ) : null}
+            </View>
+          </Animated.View>
+        </MessageActionMenu>
       );
     }
 
     // Skip empty assistant messages (no text, no attachments) — they would
     // render as an orphaned timestamp and break adjacent activity-group merging.
-    if (renderedText.trim().length === 0 && attachments.length === 0) {
+    if (markdownText.trim().length === 0 && attachments.length === 0 && !showAppRebuildOption) {
       return null;
     }
 
     const enterAnimated = isFreshTimestamp(message.createdAt);
     return (
-      <Animated.View
-        className={cn(showAssistantMeta ? "mb-5 px-1" : "mb-1 px-1")}
-        {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
-      >
-        {renderedText.trim().length > 0 ? (
-          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-            <AssistantMarkdownContent
-              markdown={renderedText}
-              markdownStyles={styles}
-              linkHandlers={props.markdownLinkHandlers}
-              onUseArtifactTemplate={props.onUseArtifactTemplate}
-              renderImage={props.renderMarkdownImage}
-              skills={props.skills}
-            />
-          </MarkdownImageAvailableWidthContext>
-        ) : null}
-        {attachments.map((attachment) => {
-          return isImageAttachment(attachment) ? (
-            <MessageAttachmentImage
-              key={attachment.id}
-              environmentId={props.environmentId}
-              attachmentId={attachment.id}
-              name={attachment.name}
-              mimeType={attachment.mimeType}
-              className="mt-1.5 aspect-[1.3] w-full rounded-[18px] bg-adaptive-neutral-200-800"
-              onPressPreview={props.onPressPreview}
-            />
-          ) : isFileAttachment(attachment) ? (
-            <MessageAttachmentFile
-              key={attachment.id}
-              environmentId={props.environmentId}
-              attachment={attachment}
-              onPressPreview={props.onPressPreview}
-              onPressVideo={props.onPressVideo}
-            />
-          ) : (
-            <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
-          );
-        })}
-        {showAssistantMeta ? (
-          <View className="mt-1 flex-row items-center gap-1">
-            {message.projectedItem ? (
-              <AssistantForkButton
+      <MessageActionMenu message={message} onAction={props.onMessageAction}>
+        <Animated.View
+          className={cn(showAssistantMeta ? "mb-5 px-1" : "mb-1 px-1")}
+          {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
+        >
+          {markdownText.trim().length > 0 ? (
+            <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+              <AssistantMarkdownContent
+                markdown={markdownText}
                 environmentId={props.environmentId}
-                iconColor={iconSubtleColor}
-                projectedItem={message.projectedItem}
-                sourceTitle={props.threadTitle}
+                threadId={props.threadId}
+                renderAppRebuild={showAppRebuildOption}
+                markdownStyles={styles}
+                linkHandlers={props.markdownLinkHandlers}
+                onUseArtifactTemplate={props.onUseArtifactTemplate}
+                renderImage={props.renderMarkdownImage}
+                skills={props.skills}
               />
-            ) : null}
-            <CopyTextButton
-              accessibilityLabel="Copy message"
-              text={renderedText}
-              tintColor={iconSubtleColor}
-              buttonSize={28}
-              iconSize={13}
-            />
-            <Text className="font-t3-medium text-xs tabular-nums text-adaptive-neutral-600-400">
-              {timestampLabel}
-            </Text>
-          </View>
-        ) : null}
-      </Animated.View>
+            </MarkdownImageAvailableWidthContext>
+          ) : null}
+          {attachments.map((attachment) => {
+            return isImageAttachment(attachment) ? (
+              <MessageAttachmentImage
+                key={attachment.id}
+                environmentId={props.environmentId}
+                attachmentId={attachment.id}
+                name={attachment.name}
+                mimeType={attachment.mimeType}
+                className="mt-1.5 aspect-[1.3] w-full rounded-[18px] bg-adaptive-neutral-200-800"
+                onPressPreview={props.onPressPreview}
+              />
+            ) : isFileAttachment(attachment) ? (
+              <MessageAttachmentFile
+                key={attachment.id}
+                environmentId={props.environmentId}
+                attachment={attachment}
+                onPressPreview={props.onPressPreview}
+                onPressVideo={props.onPressVideo}
+              />
+            ) : (
+              <MessageAttachmentUnknown key={attachment.id} name={attachment.name} />
+            );
+          })}
+          {showAssistantMeta ? (
+            <View className="mt-1 flex-row items-center gap-1">
+              {message.projectedItem ? (
+                <AssistantForkButton
+                  environmentId={props.environmentId}
+                  iconColor={iconSubtleColor}
+                  projectedItem={message.projectedItem}
+                  sourceTitle={props.threadTitle}
+                />
+              ) : null}
+              <CopyTextButton
+                accessibilityLabel="Copy message"
+                text={renderedText}
+                tintColor={iconSubtleColor}
+                buttonSize={28}
+                iconSize={13}
+              />
+              <Text className="font-t3-medium text-xs tabular-nums text-adaptive-neutral-600-400">
+                {timestampLabel}
+              </Text>
+            </View>
+          ) : null}
+        </Animated.View>
+      </MessageActionMenu>
     );
   }
 
@@ -2140,6 +2176,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const previousLatestTurnRef = useRef(props.latestRun);
   const userScrollSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headerMaterialVisibleRef = useRef(false);
+  const handledDeepLinkMessageIdRef = useRef<MessageId | null>(null);
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const { appearance } = useAppearancePreferences();
   const workRowSizing = useMemo(
@@ -2166,8 +2203,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // which yanked users off history they were reading every time a stream chunk
   // grew a row. Follow breaks when the user scrolls up and away, and re-arms
   // only when the list actually returns to the end (or on send / thread switch).
-  const [endFollowEnabled, setEndFollowEnabled] = useState(true);
-  const endFollowEnabledRef = useRef(true);
+  const [endFollowEnabled, setEndFollowEnabled] = useState(props.deepLinkMessageId == null);
+  const endFollowEnabledRef = useRef(props.deepLinkMessageId == null);
   // A "user scroll session" spans from drag start through the end of its
   // momentum; scroll events only break follow inside that session, so MVCP
   // compensations and programmatic scrolls never strand a follower.
@@ -2582,12 +2619,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   // A thread switch opens pinned to the end; a send explicitly returns to the
   // live edge (ThreadDetailScreen scrolls the new message into place). Both
-  // re-arm follow regardless of where the user had scrolled before.
+  // re-arm follow regardless of where the user had scrolled before. A copied
+  // message link must not re-arm follow, or maintainScrollAtEnd would yank
+  // the list back to the latest message after we scroll to the target.
   useEffect(() => {
     clearUserScrollSettle();
     userScrollSessionRef.current = false;
-    transitionEndFollow({ type: "reset" });
-  }, [clearUserScrollSettle, feedThreadKey, transitionEndFollow]);
+    if (props.deepLinkMessageId == null) {
+      transitionEndFollow({ type: "reset" });
+    }
+  }, [clearUserScrollSettle, feedThreadKey, props.deepLinkMessageId, transitionEndFollow]);
   useEffect(() => {
     if (props.submittedMessageId !== null) {
       clearUserScrollSettle();
@@ -2655,6 +2696,52 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       ),
     [presentedFeed, props.anchorMessageId, anchorTopInset],
   );
+  const deepLinkScroll = useMemo(
+    () => resolveThreadFeedDeepLinkScroll(presentedFeed, props.deepLinkMessageId),
+    [presentedFeed, props.deepLinkMessageId],
+  );
+  const deepLinkScrollPending = props.deepLinkMessageId != null;
+  useEffect(() => {
+    if (deepLinkScroll === undefined) {
+      return;
+    }
+    if (handledDeepLinkMessageIdRef.current === props.deepLinkMessageId) {
+      return;
+    }
+    const targetThreadKey = feedThreadKey;
+    let cancelled = false;
+    const attemptScroll = (remainingFrames: number) => {
+      if (cancelled) return;
+      if (scopedThreadKey(props.environmentId, props.threadId) !== targetThreadKey) {
+        return;
+      }
+      const list = props.listRef.current;
+      if (list) {
+        handledDeepLinkMessageIdRef.current = props.deepLinkMessageId;
+        setEndFollow(false);
+        list.scrollToIndex({
+          index: deepLinkScroll.index,
+          animated: false,
+          viewOffset: deepLinkScroll.viewOffset,
+        });
+      } else if (remainingFrames > 0) {
+        requestAnimationFrame(() => attemptScroll(remainingFrames - 1));
+      }
+    };
+    const frame = requestAnimationFrame(() => attemptScroll(24));
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [
+    deepLinkScroll,
+    feedThreadKey,
+    props.deepLinkMessageId,
+    props.environmentId,
+    props.listRef,
+    props.threadId,
+    setEndFollow,
+  ]);
   const terminalAssistantMessageIds = useMemo(() => {
     const terminalIdsByTurn = new Map<RunId, string>();
     for (const entry of props.feed) {
@@ -2826,6 +2913,60 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     [suspendEndScrollMaintenanceForDisclosure],
   );
 
+  const onOpenSubagent = useCallback(
+    (threadId: ThreadId) => {
+      openSubagentSheet(navigation, {
+        environmentId: String(props.environmentId),
+        threadId: String(threadId),
+        nested: true,
+        parentThreadId: String(props.threadId),
+        parentThreadTitle: props.threadTitle,
+      });
+    },
+    [navigation, props.environmentId, props.threadId, props.threadTitle],
+  );
+
+  const onOpenThread = useCallback(
+    (threadId: ThreadId) => {
+      navigation.navigate("Thread", {
+        environmentId: String(props.environmentId),
+        threadId: String(threadId),
+      });
+    },
+    [navigation, props.environmentId],
+  );
+
+  const onMessageAction = useCallback(
+    (message: ThreadFeedMessage, actionId: string) => {
+      const link = buildMessageLink({
+        environmentId: props.environmentId,
+        threadId: props.threadId,
+        messageId: message.id,
+      });
+      const text = renderAssistantCitationsAsText(resolveUserMessagePresentation(message).text);
+      switch (actionId) {
+        case "copy-link":
+          copyTextWithHaptic(link, { target: "message link" });
+          break;
+        case "share":
+          void Share.share({ message: link }).catch((error: unknown) => {
+            Alert.alert(
+              "Could not share message",
+              error instanceof Error ? error.message : "Try again.",
+            );
+          });
+          break;
+        case "copy-text":
+          copyTextWithHaptic(text, { target: "message text" });
+          break;
+        case "cite":
+          props.onCiteMessage(message);
+          break;
+      }
+    },
+    [props.environmentId, props.onCiteMessage, props.threadId],
+  );
+
   const onPressPreview = useCallback((source: FilePreviewSource) => {
     setExpandedFile((current) => current ?? source);
   }, []);
@@ -2902,6 +3043,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onToggleWorkGroup,
             onToggleWorkRow,
             onToggleTurnFold,
+            onOpenSubagent,
+            onOpenThread,
+            onMessageAction,
             onPressPreview,
             onPressVideo,
             markdownLinkHandlers,
@@ -2947,6 +3091,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       onPressPreview,
       onPressVideo,
       onToggleTurnFold,
+      onOpenSubagent,
+      onOpenThread,
+      onMessageAction,
       onToggleWorkGroup,
       onToggleWorkRow,
       props.environmentId,
@@ -3088,7 +3235,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             // composer instead of under the header. No effect on threads that
             // overflow the viewport (the padding clamps to zero).
             alignItemsAtEnd
-            initialScrollAtEnd
+            initialScrollAtEnd={!deepLinkScrollPending}
+            {...(deepLinkScroll ? { initialScrollIndex: deepLinkScroll } : {})}
             onScroll={handleScroll}
             onScrollBeginDrag={handleScrollBeginDrag}
             onScrollEndDrag={handleScrollEndDrag}

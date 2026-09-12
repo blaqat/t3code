@@ -13,6 +13,7 @@ import type { MenuAction } from "@react-native-menu/menu";
 import { useAtomValue } from "@effect/atom-react";
 import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
 import type { LayoutChangeEvent } from "react-native";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -75,6 +76,7 @@ import {
 } from "./thread-list-items";
 import {
   ThreadListV2PendingRow,
+  ThreadListV2NestedChildRow,
   ThreadListV2Row,
   ThreadListV2SettledShelfHeader,
   ThreadListV2SnoozedShelfHeader,
@@ -89,6 +91,7 @@ import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
   type ThreadListV2ListItem,
 } from "./threadListV2";
+import { openSubagentSheet } from "./subagentSheetNavigation";
 
 /** The sidebar list serves both lists: v1 grouped items or, when the Thread
     List v2 beta is on, flat v2 rows with queued tasks spliced in, and a settled
@@ -147,6 +150,7 @@ function NativeSidebarContainer(props: ThreadNavigationSidebarProps) {
 function ThreadNavigationSidebarPane(
   props: ThreadNavigationSidebarProps & { readonly nativeChrome: boolean },
 ) {
+  const navigation = useNavigation();
   const { materialYouStyleLayoutActive, themeVariables: materialTheme } =
     useAppearancePreferences();
   const screenColor = materialTheme["--color-screen"];
@@ -400,6 +404,28 @@ function ThreadNavigationSidebarPane(
     toggleSettledShelf,
     toggleSnoozedShelf,
   } = useThreadListV2ShelfPreferences();
+  const [nestedExpansionOverrides, setNestedExpansionOverrides] = useState<
+    ReadonlyMap<string, boolean>
+  >(() => new Map());
+  const handleToggleNested = useCallback((thread: EnvironmentThreadShell, expanded: boolean) => {
+    setNestedExpansionOverrides((previous) => {
+      const next = new Map(previous);
+      next.set(`${thread.environmentId}:${thread.id}`, expanded);
+      return next;
+    });
+  }, []);
+  const handleSelectNestedChild = useCallback(
+    (child: EnvironmentThreadShell, parentThreadId: string, parentThreadTitle: string) => {
+      openSubagentSheet(navigation, {
+        environmentId: String(child.environmentId),
+        threadId: String(child.id),
+        nested: true,
+        parentThreadId: String(parentThreadId),
+        parentThreadTitle,
+      });
+    },
+    [navigation],
+  );
   // The queued-start and snooze helpers need a clock while the pane stays open.
   const [nowMinute, setNowMinute] = useState(() => new Date().toISOString().slice(0, 16));
   // Snooze wake times are second-precise; a counter bumped exactly at the
@@ -604,6 +630,7 @@ function ThreadNavigationSidebarPane(
       settledShelfExpanded,
       settledShelfHeaderIndex: threadListV2Layout.settledShelfHeaderIndex,
       snoozeLabelNow: `${nowMinute}:00.000Z`,
+      nestedExpansionOverrides,
     });
     if (settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0) {
       items.push({
@@ -615,6 +642,7 @@ function ThreadNavigationSidebarPane(
     return items;
   }, [
     listLayout.items,
+    nestedExpansionOverrides,
     nowMinute,
     options.selectedEnvironmentId,
     pendingTasks,
@@ -811,7 +839,17 @@ function ThreadNavigationSidebarPane(
           previous.item.variant === item.item.variant &&
           previous.item.snoozed === item.item.snoozed &&
           previous.item.pinned === item.item.pinned &&
+          previous.nestedExpanded === item.nestedExpanded &&
           previous.snoozeWakeLabelText === item.snoozeWakeLabelText
+        );
+      }
+      if (previous.type === "v2-child" && item.type === "v2-child") {
+        return (
+          previous.key === item.key &&
+          previous.child === item.child &&
+          previous.parentThreadId === item.parentThreadId &&
+          previous.parentThreadTitle === item.parentThreadTitle &&
+          previous.selected === item.selected
         );
       }
       if (previous.type === "v2-show-more" && item.type === "v2-show-more") {
@@ -831,11 +869,13 @@ function ThreadNavigationSidebarPane(
       }
       if (
         previous.type === "v2-thread" ||
+        previous.type === "v2-child" ||
         previous.type === "v2-show-more" ||
         previous.type === "v2-pending" ||
         previous.type === "v2-snoozed-shelf" ||
         previous.type === "v2-settled-shelf" ||
         item.type === "v2-thread" ||
+        item.type === "v2-child" ||
         item.type === "v2-show-more" ||
         item.type === "v2-pending" ||
         item.type === "v2-snoozed-shelf" ||
@@ -867,6 +907,17 @@ function ThreadNavigationSidebarPane(
   const renderListItem = useCallback(
     ({ item }: { readonly item: SidebarListItem }) => {
       switch (item.type) {
+        case "v2-child":
+          return (
+            <ThreadListV2NestedChildRow
+              child={item.child}
+              onSelect={(child) =>
+                handleSelectNestedChild(child, item.parentThreadId, item.parentThreadTitle)
+              }
+              pane={materialYouStyleLayoutActive ? "screen" : "sidebar"}
+              selected={item.selected}
+            />
+          );
         case "v2-pending": {
           const pendingScopeKey = scopedProjectKey(
             item.pendingTask.environmentId,
@@ -907,6 +958,8 @@ function ThreadNavigationSidebarPane(
               pinned={item.item.pinned}
               snoozePresetMinute={nowMinute}
               snoozeWakeLabelText={item.snoozeWakeLabelText}
+              nestedExpanded={item.nestedExpanded}
+              onToggleNested={(expanded) => handleToggleNested(thread, expanded)}
               project={projectByKey.get(scopeKey) ?? null}
               projectTitle={projectTitleByProjectKey.get(scopeKey)}
               providerDrivers={resolveThreadListV2ProviderDrivers(
@@ -1077,6 +1130,8 @@ function ThreadNavigationSidebarPane(
       materialYouStyleLayoutActive,
       archiveThread,
       activeReorderEnvironmentIds,
+      handleSelectNestedChild,
+      handleToggleNested,
       threadMovePlanners,
       pendingOrder,
       queuedThreadKeys,

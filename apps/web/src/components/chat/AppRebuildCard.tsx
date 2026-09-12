@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import type {
   AppRebuildArtifactState,
   AppRebuildThreadTag,
@@ -45,7 +45,14 @@ function appRebuildActionLabel(action: AppRebuildCardAction): string {
 function appRebuildStatusCopy(
   tag: AppRebuildThreadTag,
   state: AppRebuildArtifactState | null,
+  desktopConnected: boolean,
 ): { readonly title: string; readonly detail: string } {
+  if (!desktopConnected) {
+    return {
+      title: "Rebuild T3 Code",
+      detail: `Waiting for Litter on your Mac. Build from ${tag.repoRoot}.`,
+    };
+  }
   if (state?.status === "building") {
     return {
       title: "Building desktop artifact",
@@ -90,51 +97,29 @@ function toastRebuildFailure(title: string, description: string): void {
 }
 
 export function AppRebuildCard(props: { readonly threadRef: ScopedThreadRef | undefined }) {
-  const { tag, state, bridge } = useAppRebuildThread(props.threadRef);
-  const [isPending, setIsPending] = useState(false);
+  const {
+    tag,
+    state,
+    desktopConnected,
+    isPending,
+    runAction: executeAction,
+  } = useAppRebuildThread(props.threadRef);
 
   const runAction = useCallback(
     async (action: AppRebuildCardAction) => {
-      if (tag === undefined || bridge === undefined || isPending) return;
-      setIsPending(true);
-      try {
-        const result =
-          action === "build"
-            ? await bridge.build({ repoRoot: tag.repoRoot })
-            : action === "install"
-              ? await bridge.install()
-              : await bridge.relaunch();
-        if (!result.accepted) {
-          toastRebuildFailure(
-            "Could not start rebuild",
-            result.state.message ?? "Another rebuild step is already running.",
-          );
-          return;
-        }
-        if (result.state.status === "error") {
-          toastRebuildFailure(
-            "Rebuild failed",
-            result.state.message ?? "The desktop rebuild did not finish.",
-          );
-        }
-      } catch (error) {
-        toastRebuildFailure(
-          "Rebuild failed",
-          error instanceof Error ? error.message : "An unexpected error occurred.",
-        );
-      } finally {
-        setIsPending(false);
-      }
+      if (tag === undefined || isPending) return;
+      await executeAction(action);
     },
-    [bridge, isPending, tag],
+    [executeAction, isPending, tag],
   );
 
   if (tag === undefined) return null;
 
   const action = resolveAppRebuildCardAction(state);
   const busy = isAppRebuildBusy(state) || isPending;
-  const copy = appRebuildStatusCopy(tag, state);
-  const canAct = bridge !== undefined && action !== null && !busy;
+  const copy = appRebuildStatusCopy(tag, state, desktopConnected);
+  const canAct = action !== null && !busy;
+  const offline = !desktopConnected;
 
   return (
     <div
@@ -156,9 +141,7 @@ export function AppRebuildCard(props: { readonly threadRef: ScopedThreadRef | un
           <span className="block truncate text-sm font-medium text-foreground">{copy.title}</span>
           <span className="block text-xs text-muted-foreground">{copy.detail}</span>
         </span>
-        {bridge === undefined ? (
-          <span className="shrink-0 text-xs text-muted-foreground">Desktop app only</span>
-        ) : action !== null ? (
+        {action !== null ? (
           <Button
             type="button"
             size="sm"
@@ -170,7 +153,7 @@ export function AppRebuildCard(props: { readonly threadRef: ScopedThreadRef | un
             }}
           >
             {action === "relaunch" ? <RotateCwIcon aria-hidden className="size-3.5" /> : null}
-            {appRebuildActionLabel(action)}
+            {offline ? "Retry" : appRebuildActionLabel(action)}
           </Button>
         ) : null}
       </div>

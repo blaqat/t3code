@@ -24,15 +24,24 @@ import { describe, expect, it } from "vite-plus/test";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import {
+  attachThreadListV2NestedGroup,
   buildThreadListV2Items,
   buildThreadListV2ListItems,
+  buildThreadListV2NestedGroup,
+  filterThreadListV2VisibleThreads,
+  formatThreadListV2NestedSubtitle,
   getThreadListV2OrderedSection,
+  isThreadListV2SubagentThread,
   resolveThreadListV2Enabled,
   resolveThreadListV2SnoozeMenuSelection,
   resolveThreadListV2SnoozeGateExpiryMs,
   resolveThreadListV2Status,
   resolveThreadListV2SwipeActions,
+  shouldExpandThreadListV2NestedChildren,
   sortThreadsForListV2,
+  threadListV2NestedGroupOf,
+  threadListV2NestedChildKey,
+  threadListV2NestedNavigationParams,
 } from "./threadListV2";
 
 const environmentId = EnvironmentId.make("environment-1");
@@ -378,6 +387,23 @@ describe("getThreadListV2OrderedSection", () => {
         (thread) => thread.id,
       ),
     ).toEqual(["pinned-first", "pinned-later"]);
+  });
+
+  it("keeps subagent shells out of every peer section", () => {
+    const parent = makeThread({ id: ThreadId.make("parent"), title: "Parent" });
+    const child = makeThread({
+      id: ThreadId.make("child"),
+      title: "Child",
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent",
+      },
+    });
+
+    expect(
+      getThreadListV2OrderedSection({ threads: [child, parent], section: "active", now: NOW }),
+    ).toEqual([parent]);
   });
 });
 
@@ -1017,15 +1043,135 @@ describe("buildThreadListV2ListItems", () => {
           ? item.pendingTask.title
           : item.type === "v2-thread"
             ? item.item.thread.id
-            : item.type === "v2-snoozed-shelf"
-              ? "snoozed-shelf"
-              : "settled-shelf",
+            : item.type === "v2-child"
+              ? item.child.id
+              : item.type === "v2-snoozed-shelf"
+                ? "snoozed-shelf"
+                : "settled-shelf",
       ),
     ).toEqual(["active", "queued-1", "queued-2", "settled-shelf", "settled"]);
     // Only the leading queued row labels the section, exactly like Settled.
     expect(
       items.filter((item) => item.type === "v2-pending" && item.showPendingDivider),
     ).toHaveLength(1);
+  });
+
+  it("flattens an auto-expanded active child with its stable child key", () => {
+    const parent = makeThread({ id: ThreadId.make("parent"), title: "Parent" });
+    const child = makeThread({
+      id: ThreadId.make("child"),
+      title: "Child",
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent",
+      },
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-child"),
+        providerName: "Codex",
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        lastError: null,
+        updatedAt: NOW,
+      },
+    });
+    const layout = buildThreadListV2Items({
+      threads: [parent, child],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+    });
+    const items = buildThreadListV2ListItems({ items: layout.items, pendingTasks: [] });
+
+    expect(items.map((item) => item.key)).toEqual([
+      `v2-thread:${environmentId}:parent`,
+      threadListV2NestedChildKey(child),
+    ]);
+    expect(items[1]).toMatchObject({
+      type: "v2-child",
+      parentThreadId: parent.id,
+      parentThreadTitle: parent.title,
+    });
+  });
+
+  it("keeps settled children collapsed until search finds the child", () => {
+    const parent = makeThread({
+      id: ThreadId.make("parent"),
+      title: "Parent",
+      settledOverride: "settled",
+      settledAt: NOW,
+    });
+    const child = makeThread({
+      id: ThreadId.make("child"),
+      title: "Needle child",
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent",
+      },
+    });
+    const collapsedLayout = buildThreadListV2Items({
+      threads: [parent, child],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      settledShelfExpanded: false,
+    });
+    expect(
+      buildThreadListV2ListItems({
+        items: collapsedLayout.items,
+        pendingTasks: [],
+        settledCount: collapsedLayout.settledCount,
+        settledShelfHeaderIndex: collapsedLayout.settledShelfHeaderIndex,
+      }).map((item) => item.type),
+    ).toEqual(["v2-settled-shelf"]);
+
+    const searchLayout = buildThreadListV2Items({
+      threads: [parent, child],
+      environmentId: null,
+      searchQuery: "needle",
+      now: NOW,
+      settledShelfExpanded: false,
+    });
+    expect(
+      buildThreadListV2ListItems({
+        items: searchLayout.items,
+        pendingTasks: [],
+        settledCount: searchLayout.settledCount,
+        settledShelfHeaderIndex: searchLayout.settledShelfHeaderIndex,
+      }).map((item) => item.type),
+    ).toEqual(["v2-settled-shelf", "v2-thread", "v2-child"]);
+  });
+
+  it("reveals a search-matched child even when the parent was collapsed", () => {
+    const parent = makeThread({
+      id: ThreadId.make("parent"),
+      title: "Parent",
+    });
+    const child = makeThread({
+      id: ThreadId.make("child"),
+      title: "Needle child",
+      lineage: {
+        rootThreadId: parent.id,
+        parentThreadId: parent.id,
+        relationshipToParent: "subagent",
+      },
+    });
+    const searchLayout = buildThreadListV2Items({
+      threads: [parent, child],
+      environmentId: null,
+      searchQuery: "needle",
+      now: NOW,
+    });
+    const parentKey = `${environmentId}:${parent.id}`;
+
+    expect(
+      buildThreadListV2ListItems({
+        items: searchLayout.items,
+        pendingTasks: [],
+        nestedExpansionOverrides: new Map([[parentKey, false]]),
+      }).map((item) => item.type),
+    ).toEqual(["v2-thread", "v2-child"]);
   });
 
   it("ends the list with queued tasks when nothing has settled yet", () => {

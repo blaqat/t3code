@@ -107,6 +107,10 @@
       "types": "./src/state/assets.ts",
       "default": "./src/state/assets.ts"
     },
+    "./state/app-rebuild": {
+      "types": "./src/state/appRebuild.ts",
+      "default": "./src/state/appRebuild.ts"
+    },
     "./state/attachments": {
       "types": "./src/state/attachments.ts",
       "default": "./src/state/attachments.ts"

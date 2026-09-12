@@ -62,6 +62,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
@@ -70,6 +71,12 @@ import { CHAT_CONTENT_MAX_WIDTH, type LayoutVariant } from "../../lib/layout";
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import {
+  buildMessageLink,
+  collectMessageLinks,
+  parseMessageLink,
+  type MessageReferenceChip,
+} from "../../lib/messageLink";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type {
@@ -77,6 +84,7 @@ import type {
   PendingUserInput,
   PendingUserInputDraftAnswer,
   ThreadFeedEntry,
+  ThreadFeedMessage,
   ThreadFeedLatestRun,
 } from "../../lib/threadActivity";
 import { PendingApprovalCard } from "./PendingApprovalCard";
@@ -106,6 +114,7 @@ import { ThreadRelationshipsBanner } from "./ThreadRelationshipsBanner";
 import { ThreadQueueControl } from "./ThreadQueueControl";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-live-follow";
+import { V2ParentThreadDivider } from "./V2LifecycleRows";
 
 export interface ThreadDetailScreenProps {
   readonly selectedThread: EnvironmentThreadShell;
@@ -181,6 +190,11 @@ export interface ThreadDetailScreenProps {
   ) => void;
   readonly onSubmitUserInput: () => Promise<unknown>;
   readonly onDismissUserInput: () => Promise<unknown>;
+  readonly initialMessageId?: MessageId | null;
+  readonly parentThreadLink?: {
+    readonly title: string;
+    readonly onOpen: () => void;
+  };
   readonly showContent?: boolean;
 }
 
@@ -315,9 +329,9 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
     },
     [handleOwnedInputFocusChange],
   );
+  const [endFollowEnabled, setEndFollowEnabled] = useState(props.initialMessageId == null);
   const [anchorMessageId, setAnchorMessageId] = useState<MessageId | null>(null);
   const [submittedMessageId, setSubmittedMessageId] = useState<MessageId | null>(null);
-  const [endFollowEnabled, setEndFollowEnabled] = useState(true);
   // Android keys the safe-area padding on keyboard visibility (#5988): the
   // back gesture closes the keyboard while the editor stays focused, and a
   // focus-keyed inset would leave the toolbar under the gesture bar. iOS must
@@ -707,9 +721,9 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
     setAnchorMessageId(null);
     setSubmittedMessageId(null);
     lastScrolledSubmittedMessageIdRef.current = null;
-    setEndFollowEnabled(true);
+    setEndFollowEnabled(props.initialMessageId == null);
     freeze.set(false);
-  }, [freeze, selectedThreadKey]);
+  }, [freeze, props.initialMessageId, selectedThreadKey]);
 
   useEffect(() => {
     if (
@@ -840,6 +854,68 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
     [props.onChangeDraftMessage],
   );
 
+  const messageReferences = useMemo<ReadonlyArray<MessageReferenceChip>>(() => {
+    const references: MessageReferenceChip[] = [];
+    for (const sourceUrl of collectMessageLinks(props.draftMessage)) {
+      const ref = parseMessageLink(sourceUrl);
+      if (
+        ref === null ||
+        ref.environmentId !== props.environmentId ||
+        ref.threadId !== props.selectedThread.id
+      ) {
+        continue;
+      }
+      const message = props.selectedThreadFeed.find(
+        (entry) => entry.type === "message" && entry.message.id === ref.messageId,
+      );
+      if (message?.type !== "message") continue;
+      references.push({
+        sourceUrl,
+        role: message.message.role,
+        threadTitle: props.selectedThread.title,
+      });
+    }
+    return references;
+  }, [props.draftMessage, props.selectedThread.title, props.selectedThreadFeed]);
+
+  const handleCiteMessage = useCallback(
+    (message: ThreadFeedMessage) => {
+      const sourceUrl = buildMessageLink({
+        environmentId: props.environmentId,
+        threadId: props.selectedThread.id,
+        messageId: message.id,
+      });
+      const current = draftMessageRef.current;
+      if (current.includes(sourceUrl)) {
+        composerEditorRef.current?.focus();
+        return;
+      }
+      const separator = current.length === 0 || /\s$/.test(current) ? "" : "\n\n";
+      const nextDraft = `${current}${separator}${sourceUrl}`;
+      draftMessageRef.current = nextDraft;
+      props.onChangeDraftMessage(nextDraft);
+      requestAnimationFrame(() => {
+        composerEditorRef.current?.focus();
+        composerEditorRef.current?.setSelection({ start: nextDraft.length, end: nextDraft.length });
+      });
+    },
+    [props.environmentId, props.onChangeDraftMessage, props.selectedThread.id],
+  );
+
+  const handleRemoveMessageReference = useCallback(
+    (sourceUrl: string) => {
+      const current = draftMessageRef.current;
+      const nextDraft = current
+        .replace(sourceUrl, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+      if (nextDraft === current) return;
+      draftMessageRef.current = nextDraft;
+      props.onChangeDraftMessage(nextDraft);
+    },
+    [props.onChangeDraftMessage],
+  );
+
   const handleScrollToEnd = useCallback(() => {
     void Haptics.selectionAsync();
     void scrollMessageToEnd({ animated: true, closeKeyboard: false }).catch(() => {
@@ -849,6 +925,7 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
 
   const showScrollToEndButton = contentPresentationKind === "ready" && !endFollowEnabled;
   const { themeAppearance } = useAppearancePreferences();
+  const theme = useUniwindTheme();
   const isDarkMode = themeAppearance === "dark";
 
   const handleFeedTouchStart = useCallback((event: GestureResponderEvent) => {
@@ -908,6 +985,8 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
             listRef={listRef}
             freeze={freeze}
             anchorMessageId={anchorMessageId}
+            deepLinkMessageId={props.initialMessageId ?? null}
+            onCiteMessage={handleCiteMessage}
             submittedMessageId={submittedMessageId}
             contentInsetEndAdjustment={combinedContentInsetEndAdjustment}
             contentTopInset={0}
@@ -917,10 +996,21 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
             contentMaxWidth={contentMaxWidth}
             historyControls={props.historyControls}
             topAccessory={
-              <ThreadRelationshipsBanner
-                environmentId={props.environmentId}
-                threadId={props.selectedThread.id}
-              />
+              <>
+                {props.parentThreadLink ? (
+                  <V2ParentThreadDivider
+                    parentTitle={props.parentThreadLink.title}
+                    iconSubtleColor={theme["--color-icon-subtle"]}
+                    onOpenParent={props.parentThreadLink.onOpen}
+                  />
+                ) : null}
+                {props.parentThreadLink ? null : (
+                  <ThreadRelationshipsBanner
+                    environmentId={props.environmentId}
+                    threadId={props.selectedThread.id}
+                  />
+                )}
+              </>
             }
             layoutVariant={layoutVariant}
             usesAutomaticContentInsets={props.usesAutomaticContentInsets}
@@ -1089,6 +1179,8 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
                   onUpdateModelSelection={props.onUpdateThreadModelSelection}
                   onUpdateRuntimeMode={props.onUpdateThreadRuntimeMode}
                   onUpdateInteractionMode={props.onUpdateThreadInteractionMode}
+                  messageReferences={messageReferences}
+                  onRemoveMessageReference={handleRemoveMessageReference}
                   onExpandedChange={setComposerExpanded}
                   onEditorFocusChange={handleComposerFocusChange}
                 />

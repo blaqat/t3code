@@ -6,6 +6,7 @@ import {
   ProviderInstanceId,
   ProviderDriverKind,
   ProviderThreadId,
+  ContextHandoffId,
   RunId,
   RunAttemptId,
   ScheduledTaskId,
@@ -472,7 +473,7 @@ describe("buildThreadFeed", () => {
     ).toBe("turn_start");
   });
 
-  it("hides the interruption request and keeps the terminal result", () => {
+  it("keeps both interruption lifecycle rows in authoritative order", () => {
     const request = projected(
       {
         ...base("item-interrupt-request", "2026-06-20T00:00:02.000Z", 1),
@@ -494,21 +495,29 @@ describe("buildThreadFeed", () => {
       entry.type === "activity-group" ? entry.activities : [],
     );
 
-    expect(activities).toHaveLength(1);
-    expect(activities[0]?.summary).toBe("Run interrupted");
-    expect(activities[0]?.detail).toBe("Run interrupted before provider start");
+    expect(activities).toHaveLength(2);
+    expect(activities[0]?.summary).toBe("Interrupt requested");
+    expect(activities[0]?.detail).toBe("Interrupt requested");
+    expect(activities[1]?.summary).toBe("Run interrupted");
+    expect(activities[1]?.detail).toBe("Run interrupted before provider start");
+    const presented = deriveThreadFeedPresentation(
+      buildThreadFeed([request, result]),
+      {
+        runId,
+        status: "interrupted",
+        startedAt: "2026-06-20T00:00:01.000Z",
+        completedAt: "2026-06-20T00:00:03.000Z",
+      },
+      new Set(),
+    );
+    expect(presented.some((entry) => entry.type === "run-fold")).toBe(false);
     expect(
-      deriveThreadFeedPresentation(
-        buildThreadFeed([request, result]),
-        {
-          runId,
-          status: "interrupted",
-          startedAt: "2026-06-20T00:00:01.000Z",
-          completedAt: "2026-06-20T00:00:03.000Z",
-        },
-        new Set(),
-      ).some((entry) => entry.type === "run-fold"),
-    ).toBe(false);
+      presented.flatMap((entry) =>
+        entry.type === "activity-group"
+          ? entry.activities.map((activity) => activity.projectedItem.item.type)
+          : [],
+      ),
+    ).toEqual(["run_interrupt_result"]);
   });
 
   it("preserves authoritative V2 order instead of sorting reconstructed collections", () => {
@@ -609,6 +618,56 @@ describe("buildThreadFeed", () => {
       "synthetic",
     ]);
     expect(activities.at(-1)?.prominent).toBe(true);
+  });
+
+  it("keeps context-handoff dividers visible when a completed run is folded", () => {
+    const feed = buildThreadFeed([
+      projected(userMessage(), 0),
+      projected(command(), 1),
+      projected(
+        {
+          ...base("item-handoff", "2026-06-20T00:00:02.500Z", 2),
+          type: "handoff",
+          contextHandoffId: ContextHandoffId.make("handoff-1"),
+          fromProviderThreadIds: [ProviderThreadId.make("from-thread")],
+          toProviderThreadId: ProviderThreadId.make("to-thread"),
+          fromProviderInstanceIds: [ProviderInstanceId.make("codex")],
+          toProviderInstanceId: ProviderInstanceId.make("claudeAgent"),
+          strategy: "delta_since_target_last_seen",
+          summary: "Codex completed the setup work.",
+        },
+        2,
+      ),
+      projected(assistantMessage(), 3),
+    ]);
+
+    const collapsed = deriveThreadFeedPresentation(
+      feed,
+      {
+        runId,
+        status: "completed",
+        startedAt: "2026-06-20T00:00:01.000Z",
+        completedAt: "2026-06-20T00:00:03.000Z",
+      },
+      new Set(),
+    );
+
+    expect(
+      collapsed.some(
+        (entry) =>
+          entry.type === "activity-group" &&
+          entry.activities.some((activity) => activity.projectedItem.item.type === "handoff"),
+      ),
+    ).toBe(true);
+    expect(
+      collapsed.some(
+        (entry) =>
+          entry.type === "activity-group" &&
+          entry.activities.some(
+            (activity) => activity.projectedItem.item.type === "command_execution",
+          ),
+      ),
+    ).toBe(false);
   });
 
   it("keeps orchestration relationship cards visible when a completed run is folded", () => {

@@ -35,6 +35,8 @@ import {
   threadHasUnseenCompletion,
   resolveThreadListV2Status,
   resolveThreadListV2SwipeActions,
+  threadListV2NestedGroupOf,
+  type ThreadListV2NestedGroup,
   type ThreadListV2Status,
 } from "./threadListV2";
 import { QueuedMessageIcon } from "./queued-message-icon";
@@ -64,6 +66,16 @@ const STATUS_LABEL_BY_STATUS: Partial<
   working: { label: "Working", className: "text-adaptive-sky-600-400" },
   failed: { label: "Failed", className: "text-danger-foreground" },
 };
+
+const NESTED_CHILD_STATUS_LABEL: Record<ThreadListV2Status, { label: string; className: string }> =
+  {
+    approval: { label: "approval", className: "text-warning-foreground" },
+    input: { label: "input", className: "text-foreground-secondary" },
+    working: { label: "running", className: "text-adaptive-sky-600-400" },
+    waiting: { label: "waiting", className: "text-foreground-tertiary" },
+    failed: { label: "failed", className: "text-danger-foreground" },
+    ready: { label: "done", className: "text-foreground-tertiary" },
+  };
 
 function threadTimeLabel(thread: EnvironmentThreadShell): string {
   return relativeTime(thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt);
@@ -338,9 +350,68 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
 });
 
+export const ThreadListV2NestedChildRow = memo(function ThreadListV2NestedChildRow(props: {
+  readonly child: EnvironmentThreadShell;
+  readonly pane?: "screen" | "sidebar";
+  readonly selected: boolean;
+  readonly onSelect: (child: EnvironmentThreadShell) => void;
+}) {
+  const status = resolveThreadListV2Status(props.child);
+  const statusLabel = NESTED_CHILD_STATUS_LABEL[status];
+  const sidebarPane = props.pane === "sidebar";
+  return (
+    <Pressable
+      accessibilityHint="Opens this nested agent without listing it as a Home chat."
+      accessibilityLabel={`Open ${props.child.title}, ${statusLabel.label}`}
+      accessibilityRole="button"
+      accessibilityState={{ selected: props.selected }}
+      className={sidebarPane ? "active:bg-subtle" : undefined}
+      onPress={() => props.onSelect(props.child)}
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+    >
+      <View
+        className={cn("flex-row items-center gap-2 py-1.5", sidebarPane ? "pl-10 pr-3" : "pr-5")}
+        style={sidebarPane ? undefined : { paddingLeft: 38 }}
+      >
+        <View className="h-[22px] w-[22px] items-center justify-center">
+          <SymbolView
+            name="cpu"
+            size={16}
+            tintColorClassName="accent-foreground-tertiary"
+            type="monochrome"
+          />
+        </View>
+        <Text
+          className={cn(
+            "min-w-0 flex-1 text-xs",
+            props.selected ? "text-foreground" : "text-foreground-secondary",
+          )}
+          numberOfLines={1}
+        >
+          {props.child.title}
+        </Text>
+        <View className="flex-row items-center gap-1">
+          <SymbolView
+            name="circle.fill"
+            size={7}
+            tintColorClassName={statusLabel.className.replace("text-", "accent-")}
+            type="monochrome"
+          />
+          <Text className={cn("text-xs", statusLabel.className)}>{statusLabel.label}</Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+});
+
 export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly thread: EnvironmentThreadShell;
   readonly variant: "card" | "slim";
+  /** Grouped nested agents. Defaults to the list-model stamp on `thread`. */
+  readonly nested?: ThreadListV2NestedGroup | null;
+  /** Controlled disclosure state for the flattened child rows. */
+  readonly nestedExpanded?: boolean;
+  readonly onToggleNested?: (expanded: boolean) => void;
   /** A message for this thread is waiting in the outbox. */
   readonly hasQueuedMessages?: boolean;
   /** Snoozed-shelf row: shows its wake time and offers Wake. */
@@ -438,6 +509,25 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   } = props;
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
+  const nested = props.nested === undefined ? threadListV2NestedGroupOf(thread) : props.nested;
+  const nestedDefaultExpanded = nested?.expandedByDefault === true;
+  const [nestedUserExpanded, setNestedUserExpanded] = useState<boolean | null>(null);
+  useEffect(() => {
+    setNestedUserExpanded(null);
+  }, [thread.environmentId, thread.id]);
+  useEffect(() => {
+    if (nestedDefaultExpanded) setNestedUserExpanded(null);
+  }, [nestedDefaultExpanded]);
+  const nestedExpanded =
+    nested !== null && (props.nestedExpanded ?? nestedUserExpanded ?? nestedDefaultExpanded);
+  const handleToggleNested = useCallback(() => {
+    const nextExpanded = !(props.nestedExpanded ?? nestedUserExpanded ?? nestedDefaultExpanded);
+    if (props.onToggleNested) {
+      props.onToggleNested(nextExpanded);
+    } else {
+      setNestedUserExpanded(nextExpanded);
+    }
+  }, [nestedDefaultExpanded, nestedUserExpanded, props.nestedExpanded, props.onToggleNested]);
 
   const pr = useThreadPr(thread);
 
@@ -793,6 +883,21 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       >
         {thread.title}
       </Text>
+      {nested?.subtitle ? (
+        <Text
+          className={cn(
+            "mt-1 text-xs",
+            selected
+              ? materialYouStyleLayoutActive
+                ? "text-thread-selected-foreground-muted"
+                : "text-user-bubble-foreground-muted"
+              : "text-foreground-muted",
+          )}
+          numberOfLines={1}
+        >
+          {nested.subtitle}
+        </Text>
+      ) : null}
       {props.searchMatch ? (
         <View className="mt-1">
           <ThreadSearchMatchExcerpt
@@ -962,7 +1067,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
              actions reveal behind the row. */
           <View className={materialYouStyleLayoutActive ? undefined : "bg-screen"}>
             <View className="px-5 py-2.5">{cardContent}</View>
-            {props.showTrailingDivider !== false ? (
+            {!nestedExpanded && props.showTrailingDivider !== false ? (
               <View className="ml-5 h-px bg-border-subtle" />
             ) : null}
           </View>
@@ -1029,6 +1134,21 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             >
               {thread.title}
             </Text>
+            {nested?.subtitle ? (
+              <Text
+                className={cn(
+                  "text-xs",
+                  selected
+                    ? materialYouStyleLayoutActive
+                      ? "text-thread-selected-foreground-muted"
+                      : "text-user-bubble-foreground-muted"
+                    : "text-foreground-muted",
+                )}
+                numberOfLines={1}
+              >
+                {nested.subtitle}
+              </Text>
+            ) : null}
             {props.searchMatch ? (
               <ThreadSearchMatchExcerpt
                 match={props.searchMatch}
@@ -1060,60 +1180,86 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     );
 
   return (
-    <>
-      <ThreadSwipeable
-        threadKey={`${thread.environmentId}:${thread.id}`}
-        backgroundColor={sidebarPane ? drawerColor : screenColor}
-        compactActions={variant === "slim"}
-        containerStyle={
-          sidebarPane ? { borderRadius: SIDEBAR_V2_ROW_RADIUS, overflow: "hidden" } : undefined
-        }
-        enableTrackpadSwipe
-        // Full swipe commits the advertised lifecycle action (Settle /
-        // Un-settle), never the secondary snooze action.
-        fullSwipeAction="primary"
-        fullSwipeWidth={props.fullSwipeWidth ?? windowWidth - 32}
-        onDelete={handleDelete}
-        onSwipeableClose={props.onSwipeableClose}
-        onSwipeableWillOpen={props.onSwipeableWillOpen}
-        primaryAction={primaryAction}
-        secondaryAction={secondaryAction}
-        resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}`}
-        simultaneousWithExternalGesture={props.simultaneousSwipeGesture}
-        threadTitle={thread.title}
-      >
-        {(close) => (
-          <ControlPillMenu
-            actions={[
-              ...(thread.branch
-                ? [
-                    {
-                      id: "new-thread-on-branch",
-                      title:
-                        Platform.OS === "ios"
-                          ? "New thread on branch"
-                          : `New thread on ${thread.branch}`,
-                      image: "square.and.pencil",
-                    },
-                  ]
-                : []),
-              ...(snoozedRow
-                ? snoozedMenuActions
-                : !props.settlementSupported
-                  ? legacyMenuActions
-                  : canUnsettle
-                    ? slimMenuActions
-                    : swipeActions.secondary === "snooze"
-                      ? snoozableCardMenuActions
-                      : cardMenuActions),
-            ]}
-            onPressAction={handleMenuAction}
-            shouldOpenOnLongPress
+    <View>
+      <View className="flex-row items-stretch">
+        <View className="min-w-0 flex-1">
+          <ThreadSwipeable
+            threadKey={`${thread.environmentId}:${thread.id}`}
+            backgroundColor={sidebarPane ? drawerColor : screenColor}
+            compactActions={variant === "slim"}
+            containerStyle={
+              sidebarPane ? { borderRadius: SIDEBAR_V2_ROW_RADIUS, overflow: "hidden" } : undefined
+            }
+            enableTrackpadSwipe
+            // Full swipe commits the advertised lifecycle action (Settle /
+            // Un-settle), never the secondary snooze action.
+            fullSwipeAction="primary"
+            fullSwipeWidth={props.fullSwipeWidth ?? windowWidth - 32}
+            onDelete={handleDelete}
+            onSwipeableClose={props.onSwipeableClose}
+            onSwipeableWillOpen={props.onSwipeableWillOpen}
+            primaryAction={primaryAction}
+            secondaryAction={secondaryAction}
+            resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}`}
+            simultaneousWithExternalGesture={props.simultaneousSwipeGesture}
+            threadTitle={thread.title}
           >
-            {rowContent(close)}
-          </ControlPillMenu>
-        )}
-      </ThreadSwipeable>
-    </>
+            {(close) => (
+              <ControlPillMenu
+                actions={[
+                  ...(thread.branch
+                    ? [
+                        {
+                          id: "new-thread-on-branch",
+                          title:
+                            Platform.OS === "ios"
+                              ? "New thread on branch"
+                              : `New thread on ${thread.branch}`,
+                          image: "square.and.pencil",
+                        },
+                      ]
+                    : []),
+                  ...(snoozedRow
+                    ? snoozedMenuActions
+                    : !props.settlementSupported
+                      ? legacyMenuActions
+                      : canUnsettle
+                        ? slimMenuActions
+                        : swipeActions.secondary === "snooze"
+                          ? snoozableCardMenuActions
+                          : cardMenuActions),
+                ]}
+                onPressAction={handleMenuAction}
+                shouldOpenOnLongPress
+              >
+                {rowContent(close)}
+              </ControlPillMenu>
+            )}
+          </ThreadSwipeable>
+        </View>
+        {nested !== null ? (
+          <Pressable
+            accessibilityHint={
+              nestedExpanded ? "Collapses nested agents." : "Expands nested agents."
+            }
+            accessibilityLabel={nested.subtitle ?? "Nested agents"}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: nestedExpanded }}
+            className={cn("items-center justify-center", sidebarPane ? "pr-3" : "pr-5")}
+            hitSlop={8}
+            onPress={handleToggleNested}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+          >
+            <SymbolView
+              name="chevron.down"
+              size={12}
+              tintColorClassName="accent-icon-muted"
+              type="monochrome"
+              style={{ transform: [{ rotate: nestedExpanded ? "180deg" : "0deg" }] }}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
   );
 });

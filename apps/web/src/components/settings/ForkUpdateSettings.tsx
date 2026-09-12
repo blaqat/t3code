@@ -222,7 +222,12 @@ export function ForkUpdateSettingsSection() {
   const readSession = useAtomCommand(getForkUpdateSession, { reportFailure: false });
   const cancelUpdate = useAtomCommand(cancelForkUpdate, { reportFailure: false });
   const applyUpdate = useAtomCommand(finalizeForkUpdate, { reportFailure: false });
-  const { state: rebuildState, bridge, isPending, runAction } = useDesktopAppRebuild(repoRoot);
+  const {
+    state: rebuildState,
+    desktopConnected,
+    isPending,
+    runAction,
+  } = useDesktopAppRebuild(repoRoot);
   const rebuildAction = resolveAppRebuildCardAction(rebuildState);
   const rebuildBusy = isAppRebuildBusy(rebuildState) || isPending;
 
@@ -546,37 +551,34 @@ export function ForkUpdateSettingsSection() {
       <SettingsRow
         {...searchableSetting("rebuild-app")}
         description={
-          bridge === undefined
-            ? "Build and install this checkout. Available in the desktop app."
+          !desktopConnected
+            ? "Waiting for Litter on your Mac"
             : repoRoot === null
               ? "Open the T3 Code project to rebuild from its checkout."
               : (rebuildState?.message ??
                 "Build and install the running desktop app from this checkout.")
         }
         control={
-          bridge === undefined ? (
-            <span className="text-xs text-muted-foreground">Desktop app only</span>
-          ) : (
-            <Button
-              size="sm"
-              variant={rebuildState?.status === "error" ? "warning-outline" : "default"}
-              disabled={
-                rebuildBusy ||
-                rebuildAction === null ||
-                (rebuildAction === "build" && repoRoot === null)
-              }
-              onClick={handleRebuild}
-            >
-              {rebuildBusy ? (
-                <LoaderIcon className="size-3.5 animate-spin" />
-              ) : rebuildAction === "relaunch" ? (
-                <CircleCheckIcon className="size-3.5" />
-              ) : (
-                <HammerIcon className="size-3.5" />
-              )}
-              {getSettingsRebuildButtonLabel(rebuildState)}
-            </Button>
-          )
+          <Button
+            size="sm"
+            variant={rebuildState?.status === "error" ? "warning-outline" : "default"}
+            disabled={
+              rebuildBusy ||
+              !desktopConnected ||
+              rebuildAction === null ||
+              (rebuildAction === "build" && repoRoot === null)
+            }
+            onClick={handleRebuild}
+          >
+            {rebuildBusy ? (
+              <LoaderIcon className="size-3.5 animate-spin" />
+            ) : rebuildAction === "relaunch" ? (
+              <CircleCheckIcon className="size-3.5" />
+            ) : (
+              <HammerIcon className="size-3.5" />
+            )}
+            {getSettingsRebuildButtonLabel(rebuildState)}
+          </Button>
         }
       />
     </SettingsSection>

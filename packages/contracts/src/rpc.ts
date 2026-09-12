@@ -27,6 +27,13 @@ import {
   ForkUpdateStartInput,
 } from "./forkUpdate.ts";
 import {
+  AppRebuildRelayReportStateInputSchema,
+  AppRebuildRelayRequestSchema,
+  AppRebuildRelayRequestResultSchema,
+  AppRebuildRelaySubscribeInputSchema,
+  AppRebuildRelayStateSchema,
+} from "./appRebuild.ts";
+import {
   AuthAccessStreamError,
   AuthAccessStreamEvent,
   EnvironmentAuthorizationError,
@@ -374,6 +381,13 @@ export const WS_METHODS = {
   forkUpdateFinalize: "forkUpdate.finalize",
   forkUpdateCancel: "forkUpdate.cancel",
 
+  // Fork rebuilds are executed by the paired desktop shell. Clients request
+  // actions over WS; the desktop listener reports its existing IPC state.
+  appRebuildSubscribeState: "appRebuild.subscribeState",
+  appRebuildListen: "appRebuild.listen",
+  appRebuildRequest: "appRebuild.request",
+  appRebuildReportState: "appRebuild.reportState",
+
   serverGetTraceDiagnostics: "server.getTraceDiagnostics",
   serverGetProcessDiagnostics: "server.getProcessDiagnostics",
   serverGetHostResources: "server.getHostResources",
@@ -628,6 +642,32 @@ export const WsForkUpdateCancelRpc = Rpc.make(WS_METHODS.forkUpdateCancel, {
   payload: ForkUpdateCancelInput,
   success: ForkUpdateSessionResult,
   error: Schema.Union([ForkUpdateError, EnvironmentAuthorizationError]),
+});
+
+const WsAppRebuildSubscribeStateRpc = Rpc.make(WS_METHODS.appRebuildSubscribeState, {
+  payload: AppRebuildRelaySubscribeInputSchema,
+  success: AppRebuildRelayStateSchema,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsAppRebuildListenRpc = Rpc.make(WS_METHODS.appRebuildListen, {
+  payload: AppRebuildRelaySubscribeInputSchema,
+  success: AppRebuildRelayRequestSchema,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsAppRebuildRequestRpc = Rpc.make(WS_METHODS.appRebuildRequest, {
+  payload: AppRebuildRelayRequestSchema,
+  success: AppRebuildRelayRequestResultSchema,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsAppRebuildReportStateRpc = Rpc.make(WS_METHODS.appRebuildReportState, {
+  payload: AppRebuildRelayReportStateInputSchema,
+  success: Schema.Struct({}),
+  error: EnvironmentAuthorizationError,
 });
 
 const WsServerGetTraceDiagnosticsRpc = Rpc.make(WS_METHODS.serverGetTraceDiagnostics, {
@@ -1510,4 +1550,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsForkUpdateRetryStepRpc,
   WsForkUpdateFinalizeRpc,
   WsForkUpdateCancelRpc,
+  WsAppRebuildSubscribeStateRpc,
+  WsAppRebuildListenRpc,
+  WsAppRebuildRequestRpc,
+  WsAppRebuildReportStateRpc,
 );

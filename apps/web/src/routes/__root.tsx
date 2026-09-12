@@ -41,6 +41,7 @@ import { resolveAndPersistPreferredEditor } from "../editorPreferences";
 import { applyAppearanceFontVariables } from "~/appearanceFonts";
 import { applyAppearanceContrast } from "~/appearanceContrast";
 import { useDesktopThreadUiSounds } from "../audio/useDesktopThreadUiSounds";
+import { useDesktopAppRebuildRelay } from "../hooks/useDesktopAppRebuildRelay";
 import { useClientSettings } from "../hooks/useSettings";
 import { PlanAgentSelectionHeal } from "../planAgentSelectionHeal";
 import {
@@ -110,6 +111,7 @@ export const Route = createRootRoute({
 });
 
 function RootRouteView() {
+  useDesktopAppRebuildRelay();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { authGateState } = Route.useRouteContext();
   const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";

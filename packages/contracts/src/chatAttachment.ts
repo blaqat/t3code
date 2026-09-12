@@ -155,6 +155,23 @@ export const ChatImageAttachment = Schema.Struct({
 });
 export type ChatImageAttachment = typeof ChatImageAttachment.Type;
 
+/**
+ * MCP `inputSchema` cannot advertise `SnapShotAccessibilityNode`'s recursive
+ * `$ref`. OpenCode and Muse reject the whole toolkit at session start. Stored
+ * snapshots stay recursive; MCP callers send an opaque object that still
+ * decodes as `SnapShotSource`.
+ */
+const McpSnapShotSourceJson = Schema.Record(Schema.String, Schema.Unknown).annotate({
+  description:
+    "Optional SnapShot capture metadata as a JSON object. Ordinary image uploads should omit source.",
+});
+
+export const McpChatImageAttachment = Schema.Struct({
+  ...ChatImageAttachment.fields,
+  source: Schema.optional(McpSnapShotSourceJson.pipe(Schema.decodeTo(SnapShotSource))),
+});
+export type McpChatImageAttachment = typeof McpChatImageAttachment.Type;
+
 export const ChatFileAttachment = Schema.Struct({
   type: Schema.Literal("file"),
   id: ChatAttachmentId,
@@ -166,6 +183,9 @@ export const ChatFileAttachment = Schema.Struct({
   ),
 });
 export type ChatFileAttachment = typeof ChatFileAttachment.Type;
+
+export const McpChatAttachment = Schema.Union([McpChatImageAttachment, ChatFileAttachment]);
+export type McpChatAttachment = typeof McpChatAttachment.Type;
 
 /**
  * Catch-all for attachment types this build does not know. Attachments ride on

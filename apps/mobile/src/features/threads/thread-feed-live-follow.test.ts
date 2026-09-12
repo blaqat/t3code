@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  resolveThreadFeedDeepLinkScroll,
   resolveThreadFeedLiveFollow,
   resolveThreadFeedSubmissionAnchor,
   resolveThreadWorkGroupInitialScroll,
   shouldFollowThreadWorkGroupAppend,
+  THREAD_FEED_DEEP_LINK_VIEW_OFFSET,
 } from "./thread-feed-live-follow";
 
 describe("tool-group scroll restoration", () => {
@@ -79,6 +81,27 @@ describe("tool-group append following", () => {
     },
   ])("does not steal the reader's position when $name", ({ changes }) => {
     expect(shouldFollowThreadWorkGroupAppend({ ...atEnd, ...changes })).toBe(false);
+  });
+});
+
+describe("resolveThreadFeedDeepLinkScroll", () => {
+  const rows = [
+    { type: "divider", id: "divider-1" },
+    { type: "message", id: "first" },
+    { type: "activity-group", id: "work" },
+    { type: "message", id: "later" },
+  ];
+
+  it("scrolls to a later message, not only the first row", () => {
+    expect(resolveThreadFeedDeepLinkScroll(rows, "later")).toEqual({
+      index: 3,
+      viewOffset: THREAD_FEED_DEEP_LINK_VIEW_OFFSET,
+    });
+  });
+
+  it("ignores missing and empty targets", () => {
+    expect(resolveThreadFeedDeepLinkScroll(rows, "missing")).toBeUndefined();
+    expect(resolveThreadFeedDeepLinkScroll(rows, null)).toBeUndefined();
   });
 });
 

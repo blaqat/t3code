@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ForkUpdateSessionId } from "./forkUpdate.ts";
+import { AppRebuildArtifactStateSchema } from "./ipc.ts";
 
 /**
  * Threads that exist to get the app rebuilt — resolving an update collision,
@@ -75,3 +76,38 @@ export function isAppRebuildThread(
 ): boolean {
   return findAppRebuildTag(tags) !== undefined;
 }
+
+export const AppRebuildActionSchema = Schema.Literals(["build", "install", "relaunch"]);
+export type AppRebuildAction = typeof AppRebuildActionSchema.Type;
+
+export const AppRebuildRelayStateSchema = Schema.Struct({
+  state: AppRebuildArtifactStateSchema,
+  desktopConnected: Schema.Boolean,
+  activeRequestId: Schema.NullOr(TrimmedNonEmptyString),
+});
+export type AppRebuildRelayState = typeof AppRebuildRelayStateSchema.Type;
+
+export const AppRebuildRelayRequestResultSchema = Schema.Struct({
+  ...AppRebuildRelayStateSchema.fields,
+  accepted: Schema.Boolean,
+});
+export type AppRebuildRelayRequestResult = typeof AppRebuildRelayRequestResultSchema.Type;
+
+export const AppRebuildRelaySubscribeInputSchema = Schema.Struct({
+  role: Schema.Literals(["client", "desktop"]),
+});
+export type AppRebuildRelaySubscribeInput = typeof AppRebuildRelaySubscribeInputSchema.Type;
+
+export const AppRebuildRelayRequestSchema = Schema.Struct({
+  requestId: TrimmedNonEmptyString,
+  action: AppRebuildActionSchema,
+  repoRoot: Schema.NullOr(TrimmedNonEmptyString),
+});
+export type AppRebuildRelayRequest = typeof AppRebuildRelayRequestSchema.Type;
+
+export const AppRebuildRelayReportStateInputSchema = Schema.Struct({
+  role: Schema.Literal("desktop"),
+  requestId: Schema.NullOr(TrimmedNonEmptyString),
+  state: AppRebuildArtifactStateSchema,
+});
+export type AppRebuildRelayReportStateInput = typeof AppRebuildRelayReportStateInputSchema.Type;

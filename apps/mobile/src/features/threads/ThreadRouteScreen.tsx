@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  MessageId,
   ThreadId,
   type ProjectScript,
 } from "@t3tools/contracts";
@@ -112,11 +113,16 @@ function OpeningThreadLoadingScreen() {
 type ThreadRouteScreenRouteProps = StaticScreenProps<{
   readonly environmentId: string;
   readonly threadId: string;
+  readonly message?: string;
+  readonly nested?: boolean | string;
+  readonly parentThreadId?: string | string[];
+  readonly parentThreadTitle?: string | string[];
 }>;
 
-interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
+export interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
   readonly onReturnToThread?: () => void;
   readonly renderInspector?: (headerInset: number) => ReactNode;
+  readonly nestedRouteAlreadySheet?: boolean;
 }
 
 function ThreadUnavailableScreen() {
@@ -139,7 +145,48 @@ function ThreadUnavailableScreen() {
   );
 }
 
+function isNestedRoute(value: boolean | string | undefined): boolean {
+  return value === true || value === "true";
+}
+
+function NestedThreadRouteRedirect(props: ThreadRouteScreenProps) {
+  const navigation = useNavigation();
+  const params = props.route.params;
+  const environmentId = firstRouteParam(params.environmentId);
+  const threadId = firstRouteParam(params.threadId);
+  const parentThreadId = firstRouteParam(params.parentThreadId);
+  const parentThreadTitle = firstRouteParam(params.parentThreadTitle) ?? "Parent thread";
+
+  useEffect(() => {
+    if (!environmentId || !threadId || !parentThreadId) return;
+    navigation.dispatch(
+      StackActions.replace("Thread", {
+        environmentId,
+        threadId: parentThreadId,
+      }),
+    );
+    navigation.dispatch(
+      StackActions.push("SubagentSheet", {
+        environmentId,
+        threadId,
+        nested: true,
+        parentThreadId,
+        parentThreadTitle,
+      }),
+    );
+  }, [environmentId, navigation, parentThreadId, parentThreadTitle, threadId]);
+
+  return <OpeningThreadLoadingScreen />;
+}
+
 export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
+  if (
+    !props.nestedRouteAlreadySheet &&
+    isNestedRoute(props.route.params.nested) &&
+    firstRouteParam(props.route.params.parentThreadId) !== null
+  ) {
+    return <NestedThreadRouteRedirect {...props} />;
+  }
   const { state: workspaceState } = useWorkspaceState();
   const { connectionState } = useRemoteConnectionStatus();
   const { selectedThread } = useThreadSelection();
@@ -245,8 +292,18 @@ function ThreadRouteContent(
   const environmentIdRaw = firstRouteParam(params.environmentId);
   const environmentId = environmentIdRaw ? EnvironmentId.make(environmentIdRaw) : null;
   const threadId = firstRouteParam(params.threadId);
+  const initialMessageId = firstRouteParam(params.message);
   const routeThreadIdentity =
     environmentIdRaw !== null && threadId !== null ? `${environmentIdRaw}:${threadId}` : null;
+  const parentThreadIdRaw = firstRouteParam(params.parentThreadId);
+  const parentThreadTitle = firstRouteParam(params.parentThreadTitle);
+  const parentThreadLink =
+    isNestedRoute(params.nested) && parentThreadIdRaw !== null
+      ? {
+          title: parentThreadTitle ?? "Parent thread",
+          onOpen: () => navigation.goBack(),
+        }
+      : undefined;
   const [inspectorSelection, setInspectorSelection] = useState<ThreadInspectorSelection | null>(
     () => (props.renderInspector ? { routeThreadIdentity, mode: "route" } : null),
   );
@@ -907,6 +964,8 @@ function ThreadRouteContent(
           onChangeUserInputCustomAnswer={requests.onChangeUserInputCustomAnswer}
           onSubmitUserInput={requests.onSubmitUserInput}
           onDismissUserInput={requests.onDismissUserInput}
+          parentThreadLink={parentThreadLink}
+          initialMessageId={initialMessageId ? MessageId.make(initialMessageId) : null}
         />
       </View>
     </>
@@ -921,6 +980,7 @@ function ThreadRouteContent(
           // Android draws its own in-flow header (AndroidScreenHeader below);
           // the native stack header stays iOS-only.
           headerShown: Platform.OS !== "android",
+          headerBackTitle: parentThreadLink?.title ?? "",
           headerTitle: selectedThread.title,
           headerTitleStyle: usesNativeHeaderGlass
             ? {

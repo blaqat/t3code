@@ -35,6 +35,14 @@ import { ControlPillMenu } from "../../components/ControlPill";
 import { SymbolView } from "../../components/AppSymbol";
 import type { UsageChartMetric } from "./usageChartData";
 import { PROVIDER_LABEL, useProviderColors } from "./usageProviders";
+import {
+  implicitModelSort,
+  initialDirForModelSort,
+  nextTableSort,
+  sortUsageModels,
+  type ModelSortKey,
+  type TableSort,
+} from "./usageTableSort";
 
 type UsageTab = "usage" | "limits";
 const TAB_OPTIONS = [
@@ -72,6 +80,7 @@ export function UsageRouteScreen() {
     window: makeWindow(30),
   }));
   const [metric, setMetric] = useState<UsageChartMetric>("cost");
+  const [modelSort, setModelSort] = useState<TableSort<ModelSortKey> | null>(null);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
@@ -104,6 +113,11 @@ export function UsageRouteScreen() {
           }))
         : merged.daily,
     [isPast24Hours, merged.daily, merged.hourly],
+  );
+  const resolvedModelSort = modelSort ?? implicitModelSort(metric === "tokens" ? "tokens" : "cost");
+  const breakdownModels = useMemo(
+    () => sortUsageModels(merged.models, resolvedModelSort),
+    [merged.models, resolvedModelSort],
   );
 
   const [refreshingUsage, setRefreshingUsage] = useState(false);
@@ -307,7 +321,20 @@ export function UsageRouteScreen() {
                   />
                   <ProviderSection merged={merged} metric={metric} />
                   <TotalsSection merged={merged} isPast24Hours={isPast24Hours} />
-                  <ModelsSection merged={merged} />
+                  <ModelsSection
+                    models={breakdownModels}
+                    sort={resolvedModelSort}
+                    onSort={(key) =>
+                      setModelSort((current) =>
+                        nextTableSort(
+                          current,
+                          key,
+                          implicitModelSort(metric === "tokens" ? "tokens" : "cost"),
+                          initialDirForModelSort(key),
+                        ),
+                      )
+                    }
+                  />
                 </>
               )}
             </>
@@ -582,38 +609,114 @@ function MetricCell(props: {
   );
 }
 
-function ModelsSection(props: { readonly merged: MergedUsage }) {
-  const { merged } = props;
+function ModelsSection(props: {
+  readonly models: MergedUsage["models"];
+  readonly sort: TableSort<ModelSortKey>;
+  readonly onSort: (key: ModelSortKey) => void;
+}) {
   const colors = useProviderColors();
-  if (merged.models.length === 0) return null;
+  if (props.models.length === 0) return null;
 
   return (
     <SettingsSection title="By model" card>
-      {merged.models.map((model, index) => (
-        <View
-          key={`${model.provider}:${model.model}`}
-          className={
-            index === 0
-              ? "flex-row items-center gap-3 p-4"
-              : "flex-row items-center gap-3 border-t border-border-subtle p-4"
-          }
-        >
-          <View
-            className="size-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: colors[model.provider] }}
-          />
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text className="text-base text-foreground" numberOfLines={1}>
-              {model.model}
-            </Text>
-            <Text className="text-sm text-foreground-muted">
-              {formatPercent(model.costShare)} of cost · {formatTokens(model.totalTokens)} tokens
-            </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false}>
+        <View>
+          <View className="flex-row border-b border-border-subtle px-4 py-2">
+            <UsageTableHeader
+              label="Model"
+              width={220}
+              active={props.sort.key === "model"}
+              direction={props.sort.dir}
+              onPress={() => props.onSort("model")}
+            />
+            <UsageTableHeader
+              label="Cost"
+              width={100}
+              align="right"
+              active={props.sort.key === "cost"}
+              direction={props.sort.dir}
+              onPress={() => props.onSort("cost")}
+            />
+            <UsageTableHeader
+              label="Share"
+              width={100}
+              align="right"
+              active={props.sort.key === "share"}
+              direction={props.sort.dir}
+              onPress={() => props.onSort("share")}
+            />
+            <UsageTableHeader
+              label="Tokens"
+              width={100}
+              align="right"
+              active={props.sort.key === "tokens"}
+              direction={props.sort.dir}
+              onPress={() => props.onSort("tokens")}
+            />
           </View>
-          <Text className="text-base tabular-nums text-foreground">{formatUsd(model.costUsd)}</Text>
+          {props.models.map((model) => (
+            <View
+              key={`${model.provider}:${model.model}`}
+              className="flex-row items-center border-b border-border-subtle px-4 py-3"
+            >
+              <View className="w-[220px] flex-row items-center gap-2 pr-3">
+                <View
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: colors[model.provider] }}
+                />
+                <Text className="min-w-0 flex-1 text-sm text-foreground" numberOfLines={1}>
+                  {model.model}
+                </Text>
+              </View>
+              <Text className="w-[100px] text-right text-sm tabular-nums text-foreground">
+                {formatUsd(model.costUsd)}
+              </Text>
+              <Text className="w-[100px] text-right text-sm tabular-nums text-foreground-muted">
+                {formatPercent(model.costShare)}
+              </Text>
+              <Text className="w-[100px] text-right text-sm tabular-nums text-foreground-muted">
+                {formatTokens(model.totalTokens)}
+              </Text>
+            </View>
+          ))}
         </View>
-      ))}
+      </ScrollView>
     </SettingsSection>
+  );
+}
+
+function UsageTableHeader(props: {
+  readonly label: string;
+  readonly width: number;
+  readonly align?: "left" | "right";
+  readonly active: boolean;
+  readonly direction: "asc" | "desc";
+  readonly onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Sort by ${props.label}`}
+      accessibilityState={{ selected: props.active }}
+      onPress={props.onPress}
+      className={cn(
+        "flex-row items-center gap-1",
+        props.align === "right" ? "justify-end" : "justify-start",
+      )}
+      style={{ width: props.width }}
+    >
+      <Text className="text-xs text-foreground-muted">{props.label}</Text>
+      {props.active ? (
+        <SymbolView
+          name={props.direction === "asc" ? "chevron.up" : "chevron.down"}
+          size={12}
+          tintColorClassName="accent-icon"
+          type="monochrome"
+        />
+      ) : (
+        <Text className="text-xs text-foreground-tertiary">↕</Text>
+      )}
+    </Pressable>
   );
 }
 
