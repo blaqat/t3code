@@ -320,6 +320,24 @@
         "type": "derived"
       },
       "dependsOn": []
+    },
+    {
+      "id": "mcp-opaque-snapshot-source",
+      "title": "Opaque MCP SnapShot source schema",
+      "summary": "MCP image-attachment parameters advertise SnapShot source as an opaque object so OpenCode and Muse can load T3 tools, while stored snapshot trees stay recursive.",
+      "stability": "stable",
+      "paths": [
+        "packages/contracts/src/chatAttachment.ts",
+        "packages/contracts/src/chatAttachment.test.ts",
+        "apps/server/src/mcp/toolkits/attachment/tools.ts",
+        "apps/server/src/mcp/toolkits/project/tools.ts",
+        "apps/server/src/mcp/toolkits/core.test.ts",
+        "fork-features.json"
+      ],
+      "source": {
+        "type": "derived"
+      },
+      "dependsOn": []
     }
   ]
 }
