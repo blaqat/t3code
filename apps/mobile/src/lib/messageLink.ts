@@ -1,4 +1,4 @@
-import { EnvironmentId, MessageId, ThreadId, type OrchestrationMessage } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 
 export interface MessageLinkRef {
   readonly environmentId: EnvironmentId;
@@ -8,8 +8,7 @@ export interface MessageLinkRef {
 
 export interface MessageReferenceChip {
   readonly sourceUrl: string;
-  readonly role: OrchestrationMessage["role"];
-  readonly threadTitle: string;
+  readonly text: string;
 }
 
 const MOBILE_MESSAGE_LINK_PROTOCOLS = new Set(["t3code:", "t3code-dev:", "t3code-preview:"]);
@@ -59,22 +58,14 @@ export function parseMessageLink(candidate: string): MessageLinkRef | null {
   }
 }
 
-export function formatMessageReferenceRoleLabel(
-  role: OrchestrationMessage["role"] | null | undefined,
-): string {
-  if (role === "assistant") return "assistant";
-  if (role === "user") return "user";
-  if (role === "system") return "system";
-  return "message";
-}
-
 export function formatMessageReferenceChipLabel(input: {
-  readonly role?: OrchestrationMessage["role"] | null;
-  readonly threadTitle?: string | null;
+  readonly text?: string | null;
+  readonly unavailable?: boolean;
 }): string {
-  const role = formatMessageReferenceRoleLabel(input.role);
-  const title = input.threadTitle?.trim();
-  return title ? `⊗ ${role} · ${title}` : `⊗ ${role}`;
+  if (input.unavailable) return "Message unavailable";
+  const preview = (input.text ?? "").replace(/\s+/g, " ").trim();
+  if (!preview) return "Message";
+  return preview.length > 64 ? `${preview.slice(0, 64)}…` : preview;
 }
 
 export function collectMessageLinks(text: string): string[] {

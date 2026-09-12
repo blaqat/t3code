@@ -37,9 +37,12 @@ describe("mobile message links", () => {
     expect(collectMessageLinks(`Explain this ${link} please`)).toEqual([link]);
   });
 
-  it("formats the native reference chip label", () => {
-    expect(formatMessageReferenceChipLabel({ role: "assistant", threadTitle: "Fix auth" })).toBe(
-      "⊗ assistant · Fix auth",
-    );
+  it("formats the native reference chip label from message text", () => {
+    expect(
+      formatMessageReferenceChipLabel({
+        text: "The refresh race is gone once concurrent 401s queue behind one promise.",
+      }),
+    ).toBe("The refresh race is gone once concurrent 401s queue behind one p…");
+    expect(formatMessageReferenceChipLabel({ unavailable: true })).toBe("Message unavailable");
   });
 });

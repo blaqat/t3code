@@ -658,13 +658,13 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
                       key={reference.sourceUrl}
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${formatMessageReferenceChipLabel(reference)} reference`}
-                      className="max-w-full flex-row items-center rounded-full border border-border bg-subtle px-2.5 py-1 active:opacity-60"
+                      className="max-w-full flex-row items-center rounded-lg border border-primary/20 bg-primary/8 px-2 py-1 active:opacity-60"
                       onPress={() => props.onRemoveMessageReference?.(reference.sourceUrl)}
                     >
-                      <Text className="shrink text-xs text-foreground-muted" numberOfLines={1}>
+                      <Text className="shrink text-xs font-medium text-primary" numberOfLines={1}>
                         {formatMessageReferenceChipLabel(reference)}
                       </Text>
-                      <Text className="ml-1 text-xs text-foreground-tertiary">×</Text>
+                      <Text className="ml-1 text-xs text-primary/80">×</Text>
                     </Pressable>
                   ))}
                 </View>

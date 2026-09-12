@@ -3,7 +3,6 @@ import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 
 import {
   buildMessageLink,
-  clampMessageReferencePreviewText,
   collectMessageLinks,
   expandMessageReferences,
   formatMessageReferenceChipLabel,
@@ -72,11 +71,14 @@ describe("message links", () => {
 
 describe("message references", () => {
   it("formats compact labels and previews", () => {
-    expect(formatMessageReferenceChipLabel(SNAPSHOT)).toBe("Fix auth token refresh · assistant");
+    expect(formatMessageReferenceChipLabel({ text: "Keep the quote short." })).toBe(
+      "Keep the quote short.",
+    );
+    expect(formatMessageReferenceChipLabel(SNAPSHOT)).toBe(
+      "The refresh race is gone once concurrent 401s queue behind one p…",
+    );
     expect(formatMessageReferenceChipLabel({ unavailable: true })).toBe("Message unavailable");
-    const preview = clampMessageReferencePreviewText(`${"line\n".repeat(20)}${"x".repeat(600)}`);
-    expect(preview.split("\n").length).toBeLessThanOrEqual(7);
-    expect(preview.length).toBeLessThanOrEqual(480);
+    expect(formatMessageReferenceChipLabel({ text: `${"word ".repeat(20)}tail` }).length).toBe(65);
   });
 
   it("formats bounded quoted blocks with provenance", () => {

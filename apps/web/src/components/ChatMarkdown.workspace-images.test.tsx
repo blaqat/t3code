@@ -1,4 +1,5 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -29,10 +30,20 @@ vi.mock("../state/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/session")>()),
   usePreparedConnection: () => ({ _tag: "Loading" }),
 }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, className }: { children?: ReactNode; className?: string }) => (
+    <a className={className} href="#message-reference">
+      {children}
+    </a>
+  ),
+  useNavigate: () => () => undefined,
+}));
 vi.mock("../state/entities", () => ({
   readThreadShell: () => null,
   useProjects: () => [],
   useThreadShell: () => null,
+  useThreadProjection: () => null,
+  useThreadStatus: () => "live",
 }));
 vi.mock("../remoteOpen", () => ({
   useRemoteOpenResolution: () => ({ state: { mode: "local-exec" }, isResolved: true }),

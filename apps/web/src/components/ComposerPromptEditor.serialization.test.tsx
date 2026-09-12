@@ -15,6 +15,10 @@ vi.mock("./chat/ComposerPendingTerminalContexts", () => ({
   ComposerPendingTerminalContextChip: () => null,
 }));
 vi.mock("./chat/AssistantCitationChip", () => ({ AssistantCitationChip: () => null }));
+vi.mock("./chat/ComposerMessageReferenceChip", () => ({
+  ComposerMessageReferenceChip: () => null,
+  MessageReferenceChip: () => null,
+}));
 
 let lexicalEditor: LexicalEditor;
 // Keep the real composer, registered nodes, updates, and snapshot API. Only the

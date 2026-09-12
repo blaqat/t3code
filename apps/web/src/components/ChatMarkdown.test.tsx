@@ -52,11 +52,21 @@ const threadShellState = vi.hoisted(() => ({
   project: null as { readonly workspaceRoot: string } | null,
 }));
 
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, className }: { children?: ReactNode; className?: string }) => (
+    <a className={className} href="#message-reference">
+      {children}
+    </a>
+  ),
+  useNavigate: () => () => undefined,
+}));
 vi.mock("../state/entities", () => ({
   readThreadShell: () => null,
   useProjects: () => [],
   useThreadShell: () => threadShellState.current,
   useProject: () => threadShellState.project,
+  useThreadProjection: () => null,
+  useThreadStatus: () => "live",
 }));
 vi.mock("../remoteOpen", () => ({
   useRemoteOpenResolution: () => ({ state: { mode: "local-exec" }, isResolved: true }),
@@ -829,5 +839,23 @@ describe("ChatMarkdown Windows file links", () => {
     expect(html).not.toContain("javascript:");
     expect(html).not.toContain("d:alert");
     expect(html).not.toContain("chat-markdown-file-link");
+  });
+});
+
+describe("ChatMarkdown message reference chips", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("renders trusted message links with the citation chip chrome", () => {
+    const origin = "http://localhost:4773";
+    vi.stubGlobal("window", {
+      location: { origin },
+      desktopBridge: undefined,
+    });
+    const html = renderToStaticMarkup(
+      <ChatMarkdown cwd="/tmp/project" text={`See ${origin}/env-1/thread-1?message=msg-1`} />,
+    );
+    expect(html).toContain("data-message-reference-chip");
+    expect(html).toContain("data-markdown-copy");
+    expect(html).not.toContain(`${origin}/env-1/thread-1?message=msg-1</a>`);
   });
 });

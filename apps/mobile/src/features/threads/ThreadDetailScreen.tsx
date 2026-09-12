@@ -871,12 +871,11 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
       if (message?.type !== "message") continue;
       references.push({
         sourceUrl,
-        role: message.message.role,
-        threadTitle: props.selectedThread.title,
+        text: message.message.text,
       });
     }
     return references;
-  }, [props.draftMessage, props.selectedThread.title, props.selectedThreadFeed]);
+  }, [props.draftMessage, props.selectedThread.id, props.selectedThreadFeed]);
 
   const handleCiteMessage = useCallback(
     (message: ThreadFeedMessage) => {

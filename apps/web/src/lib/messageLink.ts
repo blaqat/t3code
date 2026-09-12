@@ -29,8 +29,6 @@ export type MessageReferenceLookup = (ref: MessageLinkRef) => MessageReferenceSn
 const MESSAGE_LINK_URL_CANDIDATE_REGEX = /https?:\/\/[^\s<>"'()[\]]+/g;
 const TRAILING_PROSE_PUNCTUATION_REGEX = /[.,;:!?]+$/;
 const MAX_QUOTED_MESSAGE_CHARS = 2000;
-const MAX_PREVIEW_MESSAGE_CHARS = 480;
-const MAX_PREVIEW_MESSAGE_LINES = 6;
 const NON_THREAD_PATH_PREFIXES = new Set(["settings", "connect", "pair", "draft"]);
 
 function httpOriginFromBaseUrl(baseUrl: string | null | undefined): string | null {
@@ -82,38 +80,14 @@ export function buildMessageLink(ref: MessageLinkRef, origin: string): string {
   return `${origin}/${path}?message=${encodeURIComponent(ref.messageId)}`;
 }
 
-export function formatMessageReferenceRoleLabel(
-  role: OrchestrationMessage["role"] | null | undefined,
-): string {
-  if (role === "assistant") return "assistant";
-  if (role === "user") return "user";
-  if (role === "system") return "system";
-  return "message";
-}
-
 export function formatMessageReferenceChipLabel(input: {
-  readonly threadTitle?: string | null;
-  readonly role?: OrchestrationMessage["role"] | null;
+  readonly text?: string | null;
   readonly unavailable?: boolean;
 }): string {
   if (input.unavailable) return "Message unavailable";
-  const title = input.threadTitle?.trim();
-  const role = formatMessageReferenceRoleLabel(input.role);
-  return title ? `${title} · ${role}` : role;
-}
-
-export function clampMessageReferencePreviewText(text: string): string {
-  const normalized = text.replace(/\r\n/g, "\n").trim();
-  if (!normalized) return "(no text)";
-  const lines = normalized.split("\n");
-  const limitedLines =
-    lines.length > MAX_PREVIEW_MESSAGE_LINES
-      ? [...lines.slice(0, MAX_PREVIEW_MESSAGE_LINES), "…"]
-      : lines;
-  const joined = limitedLines.join("\n");
-  return joined.length <= MAX_PREVIEW_MESSAGE_CHARS
-    ? joined
-    : `${joined.slice(0, MAX_PREVIEW_MESSAGE_CHARS - 1)}…`;
+  const preview = (input.text ?? "").replace(/\s+/g, " ").trim();
+  if (!preview) return "Message";
+  return preview.length > 64 ? `${preview.slice(0, 64)}…` : preview;
 }
 
 function makeMessageLinkRef(
